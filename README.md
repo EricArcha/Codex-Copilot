@@ -91,9 +91,8 @@ Enabling it requires copy mode; symlink installs use the repository default `off
 The optional full install adds seven custom agents, the `codex-copilot` command, and a few managed Codex settings for multi-agent work. Copy mode is the default and needs no administrator rights. On macOS/Linux:
 
 ```bash
-git clone https://github.com/EricArcha/Codex-Copilot.git
+git clone --branch v1.2.0 https://github.com/EricArcha/Codex-Copilot.git
 cd Codex-Copilot
-git checkout codex/installation-quota-diagnostics
 ./bin/codex-copilot install --dry-run  # look first
 ./bin/codex-copilot install            # confirm in the terminal
 ```
@@ -101,9 +100,8 @@ git checkout codex/installation-quota-diagnostics
 On Windows PowerShell:
 
 ```powershell
-git clone https://github.com/EricArcha/Codex-Copilot.git
+git clone --branch v1.2.0 https://github.com/EricArcha/Codex-Copilot.git
 cd Codex-Copilot
-git checkout codex/installation-quota-diagnostics
 .\bin\codex-copilot.cmd install --dry-run
 .\bin\codex-copilot.cmd install
 & "$HOME\.local\bin\codex-copilot.cmd" doctor --json
