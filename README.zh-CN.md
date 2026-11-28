@@ -89,9 +89,8 @@ Skill，加载可能读取额度、创建运行状态的指令。默认关闭是
 完整安装是可选的：它会加入七个自定义 agents、`codex-copilot` 命令，以及少量多代理所需的 Codex 受管设置。默认 copy 模式无需管理员权限。macOS/Linux 使用：
 
 ```bash
-git clone https://github.com/EricArcha/Codex-Copilot.git
+git clone --branch v1.2.0 https://github.com/EricArcha/Codex-Copilot.git
 cd Codex-Copilot
-git checkout codex/installation-quota-diagnostics
 ./bin/codex-copilot install --dry-run  # 先看看会发生什么
 ./bin/codex-copilot install            # 在终端确认后安装
 ```
@@ -99,9 +98,8 @@ git checkout codex/installation-quota-diagnostics
 Windows PowerShell 使用：
 
 ```powershell
-git clone https://github.com/EricArcha/Codex-Copilot.git
+git clone --branch v1.2.0 https://github.com/EricArcha/Codex-Copilot.git
 cd Codex-Copilot
-git checkout codex/installation-quota-diagnostics
 .\bin\codex-copilot.cmd install --dry-run
 .\bin\codex-copilot.cmd install
 & "$HOME\.local\bin\codex-copilot.cmd" doctor --json
