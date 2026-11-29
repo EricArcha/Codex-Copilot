@@ -11,11 +11,11 @@ This workflow is for Codex Desktop. Only the user may manually redeem a reset cr
 
 ## Classify first
 
-Read applicable repository instructions and inspect the smallest useful scope. Identify authorized work, risk, acceptance and independent-review requirements using [routing.md](references/routing.md).
+Read applicable repository instructions and inspect the smallest useful scope. Before a run or write, compare the intended observable behavior with the current behavior and identify authorized work, risk, acceptance and independent-review requirements using [routing.md](references/routing.md).
 
 - Ordinary questions and L0 micro-edits that permit self-verification exit orchestration before doctor, quota, ledger or dispatch. Honor any known quota pause. If a micro-edit requires independent review, use the managed L0 review route.
 - For read-only work, keep the requested scope read-only. Delegate diagnosis only when it has an independent, bounded result.
-- For other work, classify first. L1 has bounded implementation, ordinary L2 crosses existing module boundaries, and heavy L2/L3 needs independent planning and final review. Review is required by default. Never reduce classification because of quota.
+- For other work, classify first. A bounded change to accepted inputs, outputs or error behavior is at least L1. Ordinary L2 crosses existing module boundaries, and heavy L2/L3 needs independent planning and final review. Review is required by default. Never reduce classification because of quota.
 
 ## Route and execute
 

@@ -4,6 +4,12 @@
 
 Use the same entry gate for implicit and explicit invocation. Read applicable repository constraints, confirm authorization and examine only the likely entry point, shared paths and acceptance checks.
 
+Before beginning a run or writing, compare the requested observable behavior with
+the current behavior. A bounded implementation that changes accepted inputs,
+outputs or error behavior is at least L1, even for a single file, a temporary
+sample, a small patch or a request for independent review. Apply the higher level
+when other scope or risk factors require it.
+
 | Scope | Treatment |
 | --- | --- |
 | Ordinary questions, explanations, translations, or plans without implementation | Exit orchestration. No quota query or run state. |
