@@ -22,7 +22,8 @@ APPLICATION_ID = 0x43435045
 SCHEMA = 1
 STAGES = ("offline", "smoke", "pilot", "batch")
 CATEGORIES = {"research", "generation", "validation", "repair", "scoring", "probe", "review", "subagent"}
-PHASES = {"exploration", "implementation", "final_review", "evaluation"}
+PHASES = {"exploration", "planning", "implementation", "final_review", "evaluation"}
+WORKFLOW_LEVELS = {"light": {"L0", "L1"}, "standard": {"L2"}, "heavy": {"L2", "L3"}}
 BAND_ORDER = {"green": 0, "yellow": 1, "unknown": 2, "red": 3, "critical": 4}
 OUTCOMES = {"success", "failure", "cancelled", "unknown"}
 
@@ -39,6 +40,15 @@ def opaque_id(value: str) -> str:
     if canonical != value:
         raise ExecutionDenied("Identifier must be a canonical opaque UUID")
     return canonical
+
+
+def _desktop_parent() -> str:
+    return opaque_id(os.environ.get("CODEX_THREAD_ID"))
+
+
+def _check_parent(data: dict[str, Any]) -> None:
+    if data.get("workflow") and data["parent_session_id"] != _desktop_parent():
+        raise ExecutionDenied("This run is bound to its original Desktop thread")
 
 
 def _integer(value: int, minimum: int = 0) -> bool:
@@ -121,7 +131,8 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
           quota_limit_pp: float | None = None, quota_reserve_pp: float = 0,
           resume_consumed: int | None = None, smoke_calls: int = 3,
           pilot_calls: int = 3, batch_calls: int = 3,
-          task_level: str | None = None, profile: str | None = None) -> dict[str, Any]:
+          task_level: str | None = None, profile: str | None = None,
+          workflow: str | None = None, self_review: bool = False) -> dict[str, Any]:
     run_id = opaque_id(run_id)
     if task_level not in {None, "L0", "L1", "L2", "L3"} or profile not in {None, "balanced", "conservative", "premium"}:
         raise ExecutionDenied("Invalid initial task level or profile")
@@ -137,6 +148,13 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
         raise ExecutionDenied("Invalid call budget")
     if not planned and reserve_calls:
         raise ExecutionDenied("Offline-only runs cannot reserve model calls")
+    if workflow is not None and (task_level not in WORKFLOW_LEVELS.get(workflow, ()) or not profile or
+                                 comparison or not planned or reserve_calls < 1 or
+                                 (workflow == "heavy" and (call_limit < 2 or call_limit <= reserve_calls))):
+        raise ExecutionDenied("Desktop workflow needs a matching level, profile and closing reserve")
+    if type(self_review) is not bool or (self_review and (workflow, task_level) != ("light", "L1")):
+        raise ExecutionDenied("Only a light L1 may declare self-review")
+    parent_session_id = _desktop_parent() if workflow else None
     if quota_limit_pp is not None and (not _number(quota_limit_pp) or quota_limit_pp <= 0):
         raise ExecutionDenied("Invalid observed quota limit")
     if not _number(quota_reserve_pp) or (quota_limit_pp is None and quota_reserve_pp) or (
@@ -149,10 +167,13 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
                   quota_reserve_pp=quota_reserve_pp, resume_consumed=resume_consumed,
                   smoke_calls=smoke_calls, pilot_calls=pilot_calls, batch_calls=batch_calls,
                   initial_task_level=task_level, initial_profile=profile)
+    if workflow is not None:
+        policy.update(initial_workflow=workflow, initial_self_review=self_review)
     with _database(create=True) as db:
         row = db.execute("SELECT payload FROM runs WHERE run_id=?", (run_id,)).fetchone()
         if row:
             data = _load(db, run_id)
+            _check_parent(data)
             expected = dict(data["policy"], resume_consumed=resume_consumed)
             resuming = data["status"] == "paused" and resume_consumed is not None
             if data["policy"] != policy and (expected != policy or not resuming):
@@ -193,7 +214,14 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
                     evidence=[], blocker=None, blocker_count=0, paused=False,
                     batch_start=0, engineering="pending", effect="pending" if comparison else "not_required", review="pending",
                     task_level=legacy[0].get("task_level") if legacy else task_level,
-                    profile=legacy[0].get("profile", "balanced") if legacy else profile)
+                    profile=legacy[0].get("profile", "balanced") if legacy else profile,
+                    requires_heavy_l3=not legacy)
+        if workflow is not None:
+            if legacy:
+                raise ExecutionDenied("Finish the legacy workflow before enabling new Desktop gates")
+            data.update(workflow=workflow, independent_review=not self_review, plan_evidence=None,
+                        primary_writer=False, writing_started=False, plan_after=0, review_after=0,
+                        parent_session_id=parent_session_id)
         db.execute("INSERT INTO runs VALUES (?,?)", (run_id, json.dumps(data, sort_keys=True)))
         return _summary(data)
 
@@ -204,13 +232,150 @@ def _summary(data: dict[str, Any]) -> dict[str, Any]:
             "quota_guard_blocked", "stage", "passed", "blocker", "blocker_count", "paused",
             "engineering", "effect", "review", "task_level", "profile")} | {
         "publication_eligible": data["status"] == "completed" and data["engineering"] == "passed"
-        and data["effect"] in {"passed", "not_required"} and data["review"] == "passed",
-        "configuration_label": "declared", "calls": data["calls"], "grants": data["grants"]}
+        and data["effect"] in {"passed", "not_required"} and _review_satisfied(data),
+        "configuration_label": "declared", "calls": data["calls"], "grants": data["grants"]} | {
+        key: data[key] for key in ("workflow", "independent_review", "plan_evidence", "writing_started", "requires_heavy_l3") if key in data}
 
 
 def status(run_id: str) -> dict[str, Any]:
     with _database(read_only=True) as db:
         return _summary(_load(db, run_id))
+
+
+def _review_satisfied(data: dict[str, Any]) -> bool:
+    if data.get("workflow") and not data["independent_review"]:
+        return data["review"] == "self_passed"
+    return data["review"] == "passed"
+
+
+def _active_desktop(db: sqlite3.Connection, run_id: str) -> dict[str, Any]:
+    data = _load(db, run_id)
+    if not data.get("workflow") or data["status"] != "active":
+        raise ExecutionDenied("An active Desktop workflow is required")
+    _check_parent(data)
+    return data
+
+
+def _latest_phase(data: dict[str, Any], phase: str) -> dict[str, Any] | None:
+    return next((call for call in reversed(data["calls"]) if call["phase"] == phase), None)
+
+
+def _bound_success(call: dict[str, Any] | None) -> bool:
+    return bool(call and call["outcome"] == "success" and call["session_id"])
+
+
+def _writer_unresolved(data: dict[str, Any]) -> bool:
+    return any(call["phase"] == "implementation" and call["outcome"] in {None, "unknown"} for call in data["calls"])
+
+
+def accept_plan(run_id: str, evidence_id: str) -> dict[str, Any]:
+    evidence_id = opaque_id(evidence_id)
+    with _database() as db:
+        data = _active_desktop(db, run_id)
+        planner = _latest_phase(data, "planning")
+        if (data["workflow"] != "heavy" or not _bound_success(planner) or planner["level"] != data["task_level"] or
+                planner["ordinal"] <= data["plan_after"] or
+                _writer_unresolved(data) or evidence_id in data["evidence"]):
+            raise ExecutionDenied("Plan acceptance requires new evidence from a completed independent planning session")
+        data["plan_evidence"] = evidence_id
+        data["evidence"].append(evidence_id)
+        data.update(engineering="pending", review="pending", review_after=data["consumed"], plan_after=planner["ordinal"])
+        _save(db, data)
+        return _summary(data)
+
+
+def reclassify(run_id: str, level: str | None = None, workflow: str | None = None) -> dict[str, Any]:
+    with _database() as db:
+        data = _active_desktop(db, run_id)
+        level = level or data["task_level"]
+        workflow = workflow or data["workflow"]
+        changed = (level, workflow) != (data["task_level"], data["workflow"])
+        if level not in WORKFLOW_LEVELS.get(workflow, ()) or (data["workflow"] == "heavy" and workflow != "heavy") or (
+                data["writing_started"] and level < data["task_level"]):
+            raise ExecutionDenied("Cannot lower the approved Desktop workflow after writing")
+        if _writer_unresolved(data):
+            raise ExecutionDenied("Release the active writer before reclassifying")
+        data.update(task_level=level, workflow=workflow, independent_review=True, engineering="pending",
+                    review="pending", review_after=data["consumed"])
+        if changed or workflow == "heavy":
+            data.update(plan_evidence=None, plan_after=data["consumed"])
+        _save(db, data)
+        return _summary(data)
+
+
+def _review_capacity(data: dict[str, Any], astra_unavailable: bool, *, after_calls: int = 0) -> None:
+    if not data["independent_review"]:
+        return
+    from .delegation import desktop_role_allowed, final_role
+    from .routing import Profile, TaskLevel
+    _check_allowance(data, final=True)
+    band = QuotaBand(data["effective_band"])
+    role = final_role(TaskLevel(data["task_level"]), Profile(data["profile"]), astra_unavailable)
+    limit = data["policy"]["call_limit"]
+    yellow_pair = (after_calls == 1 and band is QuotaBand.YELLOW and data["workflow"] == "light" and
+                   data["task_level"] == "L1" and data["child_consumed"] == 0)
+    if data["consumed"] + after_calls >= limit or not (
+            yellow_pair or desktop_role_allowed(data, band, role, "final_review", astra_unavailable)):
+        raise ExecutionDenied("The required independent review cannot be reserved")
+    reviewer = _latest_phase(data, "final_review")
+    if reviewer and (reviewer["role"] != role or reviewer["level"] != data["task_level"] or
+                     not reviewer["session_id"] or reviewer["outcome"] in {None, "unknown"}):
+        raise ExecutionDenied("The existing reviewer cannot continue for the current scope")
+
+
+def _check_allowance(data: dict[str, Any], *, final: bool) -> None:
+    policy = data["policy"]
+    if policy["quota_limit_pp"] is not None:
+        threshold = policy["quota_limit_pp"] - (0 if final else policy["quota_reserve_pp"])
+        if data["quota_guard_blocked"] or data["quota_delta_pp"] >= threshold:
+            raise ExecutionDenied("Observed allowance guard reached or window is no longer comparable")
+
+
+def _check_write(data: dict[str, Any], astra_unavailable: bool, *, child: bool = False) -> None:
+    if _writer_unresolved(data) or (child and data["primary_writer"]):
+        raise ExecutionDenied("The current writer must finish before another writer starts")
+    if data["effective_band"] == "critical" or (data["workflow"] != "light" and data["effective_band"] == "red"):
+        raise ExecutionDenied("Quota route pauses this workflow before writing")
+    if data["workflow"] == "heavy" and not data["plan_evidence"]:
+        raise ExecutionDenied("Accept the completed independent Plan + Spec before writing")
+    if (not child and data["effective_band"] == "yellow" and data["workflow"] == "light" and
+            data["task_level"] == "L1" and data["independent_review"]):
+        raise ExecutionDenied("Yellow L1 with required review must use the Terra and reviewer pair")
+    _check_allowance(data, final=False)
+    _review_capacity(data, astra_unavailable, after_calls=int(child))
+
+
+def authorize_write(run_id: str, snapshot: QuotaSnapshot, *, astra_unavailable: bool = False) -> dict[str, Any]:
+    with _database() as db:
+        data = _active_desktop(db, run_id)
+        _observe(data, snapshot)
+        _save(db, data)
+        _check_write(data, astra_unavailable)
+        data.update(primary_writer=True, writing_started=True, engineering="pending", review="pending",
+                    review_after=data["consumed"])
+        _save(db, data)
+        return _summary(data)
+
+
+def verify_desktop(run_id: str, *, engineering: str | None = None, review: str | None = None) -> dict[str, Any]:
+    if engineering not in {None, "passed", "failed"} or review not in {None, "passed", "failed", "self_passed"}:
+        raise ExecutionDenied("Invalid Desktop verification result")
+    with _database() as db:
+        data = _active_desktop(db, run_id)
+        if _writer_unresolved(data):
+            raise ExecutionDenied("Finish the active write before verification")
+        reviewer = _latest_phase(data, "final_review")
+        if review == "passed" and (not data["independent_review"] or not _bound_success(reviewer) or
+                                   reviewer["ordinal"] <= data["review_after"]):
+            raise ExecutionDenied("Independent review requires a completed bound reviewer session")
+        if review == "self_passed" and data["independent_review"]:
+            raise ExecutionDenied("This workflow requires independent review")
+        if engineering is not None:
+            data["engineering"] = engineering
+        if review is not None:
+            data["review"] = review
+        _save(db, data)
+        return _summary(data)
 
 
 def grant(*, run_id: str, grant_id: str, phase: str, category: str, count: int = 1,
@@ -223,6 +388,7 @@ def grant(*, run_id: str, grant_id: str, phase: str, category: str, count: int =
         raise ExecutionDenied("Invalid bounded grant")
     with _database() as db:
         data = _load(db, run_id)
+        _check_parent(data)
         if data["status"] != "active":
             raise ExecutionDenied("Run is closed")
         prior = next((g for g in data["grants"] if g["grant_id"] == grant_id), None)
@@ -253,8 +419,11 @@ def checkpoint(*, run_id: str, stage: str, outcome: str, evidence_id: str | None
         raise ExecutionDenied("Invalid acceptance status")
     with _database() as db:
         data = _load(db, run_id)
+        _check_parent(data)
         if data["status"] != "active":
             raise ExecutionDenied("Run is closed")
+        if data.get("workflow") and any(value is not None for value in (engineering, effect, review)):
+            raise ExecutionDenied("Record Desktop engineering and review through run verify")
         index = STAGES.index(stage)
         recovering = data["paused"] and stage == "offline" and outcome == "success"
         if not recovering and stage != data["stage"]:
@@ -306,12 +475,13 @@ def close(*, run_id: str, outcome: str) -> dict[str, Any]:
         raise ExecutionDenied("Invalid run close outcome")
     with _database() as db:
         data = _load(db, run_id)
+        _check_parent(data)
         if data["status"] != "active":
             if data["status"] != outcome:
                 raise ExecutionDenied("Run already closed with a different outcome")
             return _summary(data)
         if outcome == "completed" and (data["engineering"] != "passed" or data["effect"] not in {"passed", "not_required"}
-                                       or data["review"] != "passed" or any(c["outcome"] in {None, "unknown"} for c in data["calls"])):
+                                       or not _review_satisfied(data) or any(c["outcome"] in {None, "unknown"} for c in data["calls"])):
             raise ExecutionDenied("Engineering, effect, review or call completion evidence is incomplete")
         data["status"] = outcome
         _save(db, data)
@@ -351,16 +521,23 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
     if kind not in {"subagent", "model"} or category not in CATEGORIES or phase not in PHASES:
         raise ExecutionDenied("Invalid call kind, category or phase")
     # Role/config validation happens at the entry point, before any quota override.
-    from .delegation import _allow_role, validate_role, _ROLE_CONFIGURATION, _WRITER_ROLES
+    from .delegation import _allow_role, desktop_role_allowed, validate_role, _ROLE_CONFIGURATION, _WRITER_ROLES
     from .routing import Profile, TaskLevel
     if kind == "subagent":
-        validate_role(TaskLevel(level), role, phase, Profile(profile), astra_unavailable=astra_unavailable, band="unknown")
         if _ROLE_CONFIGURATION.get(role) != (model, effort) or category != ("review" if phase == "final_review" else "subagent"):
             raise ExecutionDenied("Subagent configuration or category violates role policy")
+        if read_only and role in _WRITER_ROLES:
+            raise ExecutionDenied("A read-only request cannot reserve a writer")
     elif (role, model, effort, phase) != ("data_model", "gpt-6.2-sol", "medium", "evaluation") or category in {"subagent", "review"}:
         raise ExecutionDenied("Invalid data-plane model configuration")
     with _database() as db:
         data = _load(db, run_id)
+        _check_parent(data)
+        workflow = data.get("workflow")
+        if kind == "subagent" and level == "L3" and data.get("requires_heavy_l3") and workflow != "heavy":
+            raise ExecutionDenied("New L3 dispatch requires an explicitly budgeted heavy workflow")
+        if workflow and kind == "model":
+            raise ExecutionDenied("Use a separate data-plane run for bulk model work")
         identity = dict(kind=kind, category=category, phase=phase, role=role, model=model, effort=effort,
                         level=level, profile=profile, grant_id=grant_id, followup_id=followup_id,
                         astra_unavailable=astra_unavailable, read_only=read_only)
@@ -376,7 +553,8 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
         _observe(data, snapshot)
         _save(db, data)
         if kind == "subagent":
-            validate_role(TaskLevel(level), role, phase, Profile(profile), astra_unavailable=astra_unavailable, band=data["effective_band"])
+            validate_role(TaskLevel(level), role, phase, Profile(profile), astra_unavailable=astra_unavailable,
+                          band=data["effective_band"], workflow=workflow)
         policy = data["policy"]
         if not policy["call_limit"]:
             raise ExecutionDenied("No model budget: only offline preflight is permitted")
@@ -386,10 +564,7 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
         ceiling = policy["call_limit"] if final else policy["call_limit"] - policy["reserve_calls"]
         if data["consumed"] >= ceiling:
             raise ExecutionDenied("Total call limit or closing reserve reached")
-        if policy["quota_limit_pp"] is not None:
-            threshold = policy["quota_limit_pp"] - (0 if final else policy["quota_reserve_pp"])
-            if data["quota_guard_blocked"] or data["quota_delta_pp"] >= threshold:
-                raise ExecutionDenied("Observed allowance guard reached or window is no longer comparable")
+        _check_allowance(data, final=final)
         if kind == "model":
             if snapshot.source not in {"app-server", "cache-fallback", "cache"} or snapshot.band == "unknown":
                 raise ExecutionDenied("Bulk model work requires trusted available quota")
@@ -417,13 +592,27 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
         fresh_final_review_used = (kind == "subagent" and phase == "final_review" and parent is None and
                                   any(c["kind"] == "subagent" and c["phase"] == "final_review" for c in data["calls"]))
         if kind == "subagent":
-            allowed = _allow_role(TaskLevel(level), effective, role, phase, data["child_consumed"], astra_unavailable, Profile(profile))
-            if effective is QuotaBand.YELLOW and level in {"L1", "L2"} and read_only:
+            allowed = (desktop_role_allowed(data, effective, role, phase, astra_unavailable) if workflow else
+                       _allow_role(TaskLevel(level), effective, role, phase, data["child_consumed"], astra_unavailable, Profile(profile)))
+            if workflow not in {"light", "heavy"} and effective is QuotaBand.YELLOW and level in {"L1", "L2"} and read_only:
                 allowed = role in {"copilot_scout", "copilot_investigator"} and phase == "exploration" and not data["child_consumed"]
             if fresh_final_review_used:
                 allowed = False
         else:
             allowed = effective in {QuotaBand.GREEN, QuotaBand.YELLOW}
+        if workflow:
+            if not allowed:
+                raise ExecutionDenied("The role, order or quota band does not permit this Desktop call")
+            if phase == "planning":
+                if _writer_unresolved(data) or (_latest_phase(data, "planning") and not followup_id and
+                                                 _latest_phase(data, "planning")["level"] == level):
+                    raise ExecutionDenied("Continue the existing planner after its session and writer are resolved")
+                _review_capacity(data, astra_unavailable, after_calls=1)
+            if phase == "implementation":
+                _check_write(data, astra_unavailable, child=True)
+            if phase == "final_review" and (_writer_unresolved(data) or data["engineering"] != "passed" or
+                                             (workflow == "heavy" and not data["plan_evidence"])):
+                raise ExecutionDenied("Complete implementation, required planning and engineering verification before review")
         if grant_id:
             authorization = next((g for g in data["grants"] if g["grant_id"] == grant_id), None)
             if not authorization or authorization["phase"] != phase or authorization["category"] != category or authorization["stage"] != data["stage"] or (
@@ -435,6 +624,14 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
             raise ExecutionDenied("Route paused or cumulative child cap reached; a bounded user grant is required")
         if grant_id:
             authorization["remaining"] -= 1
+        if workflow and phase in {"planning", "implementation"}:
+            data.update(engineering="pending", review="pending", review_after=data["consumed"] + 1)
+            if phase == "planning":
+                data["plan_evidence"] = None
+            else:
+                data["writing_started"] = True
+        if workflow and phase == "final_review":
+            data["review"] = "pending"
         data.update(task_level=level, profile=profile, consumed=data["consumed"] + 1)
         if kind == "subagent":
             data["child_consumed"] += 1
@@ -470,10 +667,15 @@ def complete(*, run_id: str, request_id: str, outcome: str, session_id: str | No
         opaque_id(session_id)
     with _database() as db:
         data = _load(db, run_id)
+        _check_parent(data)
+        if session_id and data.get("parent_session_id") == session_id:
+            raise ExecutionDenied("A child receipt must identify a separate session from the parent")
         call = next((c for c in data["calls"] if c["request_id"] == opaque_id(request_id)), None)
         if not call:
             raise ExecutionDenied("No call reservation found")
-        if call["outcome"] is not None:
+        resolving_unknown = (data.get("workflow") and call["kind"] == "subagent" and
+                             call["outcome"] == "unknown" and outcome != "unknown" and session_id is not None)
+        if call["outcome"] is not None and not resolving_unknown:
             if call["outcome"] != outcome or (session_id is not None and session_id != call["session_id"]):
                 raise ExecutionDenied("Completion conflicts with the existing receipt")
             return call

@@ -28,7 +28,8 @@ class ExecutionTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.env = patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": self.tmp.name})
+        self.parent = uid()
+        self.env = patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": self.tmp.name, "CODEX_THREAD_ID": self.parent})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.run = uid()
@@ -36,7 +37,13 @@ class ExecutionTests(unittest.TestCase):
     def begin(self, **kwargs):
         options = dict(run_id=self.run, normal_calls=3, worst_calls=6, call_limit=6)
         options.update(kwargs)
-        return ex.begin(**options)
+        result = ex.begin(**options)
+        if "workflow" not in kwargs:
+            with ex._database() as db:
+                record = ex._load(db, self.run)
+                record.pop("requires_heavy_l3", None)
+                ex._save(db, record)
+        return result
 
     def reserve(self, **kwargs):
         options = dict(run_id=self.run, request_id=uid(), kind="model", category="generation",
@@ -57,6 +64,157 @@ class ExecutionTests(unittest.TestCase):
         options = dict(run_id=self.run, grant_id=uid(), phase="evaluation", category="generation", user_authorized=True)
         options.update(kwargs)
         return ex.grant(**options)
+
+    def desktop(self, level, workflow, **kwargs):
+        self.begin(task_level=level, workflow=workflow, profile="balanced", reserve_calls=1, **kwargs)
+
+    def desktop_call(self, role, phase, level, band="green", **kwargs):
+        from codex_copilot.delegation import _ROLE_CONFIGURATION
+        model, effort = _ROLE_CONFIGURATION[role]
+        return self.reserve(kind="subagent", role=role, phase=phase, level=level, model=model,
+                            effort=effort, category="review" if phase == "final_review" else "subagent",
+                            snapshot=quota(band), **kwargs)
+
+    def test_yellow_light_pair_and_self_review_elevation(self):
+        self.desktop("L1", "light", call_limit=2, self_review=True)
+        worker = self.desktop_call("copilot_terra_worker", "implementation", "L1", "yellow")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "writer"):
+            ex.authorize_write(self.run, quota("yellow"))
+        self.finish(worker, session_id=uid())
+        ex.verify_desktop(self.run, engineering="passed", review="self_passed")
+        self.assertEqual(ex.reclassify(self.run)["consumed"], 1)
+        with self.assertRaisesRegex(ex.ExecutionDenied, "independent review"):
+            ex.verify_desktop(self.run, review="self_passed")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "incomplete"):
+            ex.close(run_id=self.run, outcome="completed")
+        ex.verify_desktop(self.run, engineering="passed")
+        review = self.desktop_call("copilot_reviewer", "final_review", "L1", "yellow")
+        self.finish(review, session_id=uid())
+        ex.verify_desktop(self.run, review="passed")
+        self.assertTrue(ex.close(run_id=self.run, outcome="completed")["publication_eligible"])
+
+    def test_yellow_mandatory_pair_requires_a_closing_reserve(self):
+        self.desktop("L1", "light", call_limit=1)
+        with self.assertRaisesRegex(ex.ExecutionDenied, "closing reserve"):
+            self.desktop_call("copilot_terra_worker", "implementation", "L1", "yellow")
+        self.assertEqual(ex.status(self.run)["consumed"], 0)
+        with self.assertRaisesRegex(ex.ExecutionDenied, "Terra and reviewer pair"):
+            ex.authorize_write(self.run, quota("yellow"))
+        ex.verify_desktop(self.run, engineering="passed")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "quota band"):
+            self.desktop_call("copilot_reviewer", "final_review", "L1", "yellow")
+        self.assertFalse(ex.status(self.run)["writing_started"])
+
+    def test_light_l0_only_allows_required_review(self):
+        self.desktop("L0", "light", call_limit=1)
+        ex.authorize_write(self.run, quota("yellow"))
+        ex.verify_desktop(self.run, engineering="passed")
+        review = self.desktop_call("copilot_reviewer", "final_review", "L0", "yellow")
+        self.finish(review, session_id=uid())
+        self.assertEqual(ex.verify_desktop(self.run, review="passed")["consumed"], 1)
+
+    def test_heavy_green_plans_writes_and_reviews_in_distinct_sessions(self):
+        self.desktop("L3", "heavy", call_limit=3)
+        with self.assertRaisesRegex(ex.ExecutionDenied, r"Plan \+ Spec"):
+            ex.authorize_write(self.run, quota())
+        planner = self.desktop_call("copilot_planner", "planning", "L3")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "completed independent"):
+            ex.accept_plan(self.run, uid())
+        with self.assertRaisesRegex(ex.ExecutionDenied, "separate session"):
+            self.finish(planner, session_id=self.parent)
+        planner_session = uid()
+        self.finish(planner, session_id=planner_session)
+        evidence = uid()
+        self.assertEqual(ex.accept_plan(self.run, evidence)["plan_evidence"], evidence)
+        worker = self.desktop_call("copilot_terra_worker", "implementation", "L3")
+        self.finish(worker, session_id=uid())
+        ex.verify_desktop(self.run, engineering="passed")
+        review = self.desktop_call("copilot_final_reviewer", "final_review", "L3")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "already bound"):
+            self.finish(review, session_id=planner_session)
+        self.finish(review, session_id=uid())
+        ex.verify_desktop(self.run, review="passed")
+        self.assertEqual(ex.close(run_id=self.run, outcome="completed")["consumed"], 3)
+
+    def test_heavy_yellow_has_no_planning_or_writer_even_with_grant(self):
+        self.desktop("L2", "heavy", call_limit=3)
+        grant = self.grant(phase="planning", category="subagent")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "quota band"):
+            self.desktop_call("copilot_planner", "planning", "L2", "yellow", grant_id=grant["grant_id"])
+        with self.assertRaises(ex.ExecutionDenied):
+            ex.authorize_write(self.run, quota())
+        state = ex.status(self.run)
+        self.assertEqual((state["consumed"], state["writing_started"], state["effective_band"]), (0, False, "yellow"))
+
+    def test_new_native_l3_cannot_skip_the_heavy_workflow(self):
+        ex.begin(run_id=self.run, normal_calls=1, worst_calls=1, call_limit=1, reserve_calls=1)
+        with self.assertRaisesRegex(ex.ExecutionDenied, "budgeted heavy workflow"):
+            self.desktop_call("copilot_final_reviewer", "final_review", "L3")
+        self.assertEqual(ex.status(self.run)["consumed"], 0)
+
+    def test_heavy_parent_keeps_review_slot_and_rejects_second_writer(self):
+        self.desktop("L2", "heavy", call_limit=3)
+        planner = self.desktop_call("copilot_planner", "planning", "L2")
+        self.finish(planner, session_id=uid())
+        ex.accept_plan(self.run, uid())
+        ex.authorize_write(self.run, quota())
+        with self.assertRaisesRegex(ex.ExecutionDenied, "current writer"):
+            self.desktop_call("copilot_terra_worker", "implementation", "L2")
+        ex.verify_desktop(self.run, engineering="passed")
+        self.assertEqual(self.desktop_call("copilot_reviewer", "final_review", "L2")["child_ordinal"], 2)
+
+    def test_heavy_parent_preflight_honors_observed_allowance_and_window(self):
+        with patch("codex_copilot.execution.cached_quota", return_value=quota()):
+            self.desktop("L2", "heavy", call_limit=3, quota_limit_pp=10, quota_reserve_pp=2)
+        planner = self.desktop_call("copilot_planner", "planning", "L2")
+        self.finish(planner, session_id=uid())
+        ex.accept_plan(self.run, uid())
+        for snapshot in (quota(used=18), quota(used=21), quota(reset=2000)):
+            with self.subTest(snapshot=snapshot), self.assertRaisesRegex(ex.ExecutionDenied, "allowance guard"):
+                ex.authorize_write(self.run, snapshot)
+        self.assertFalse(ex.status(self.run)["writing_started"])
+
+    def test_reclassified_parent_cannot_reopen_when_reviewer_cannot_follow(self):
+        self.desktop("L1", "light", call_limit=2)
+        ex.authorize_write(self.run, quota())
+        ex.verify_desktop(self.run, engineering="passed")
+        review = self.desktop_call("copilot_reviewer", "final_review", "L1")
+        self.finish(review, session_id=uid())
+        ex.reclassify(self.run, "L2", "standard")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "existing reviewer cannot continue"):
+            ex.authorize_write(self.run, quota())
+
+    def test_parent_cannot_write_while_final_reviewer_is_active(self):
+        self.desktop("L3", "heavy", call_limit=3)
+        planner = self.desktop_call("copilot_planner", "planning", "L3")
+        self.finish(planner, session_id=uid())
+        ex.accept_plan(self.run, uid())
+        ex.authorize_write(self.run, quota())
+        ex.verify_desktop(self.run, engineering="passed")
+        self.desktop_call("copilot_final_reviewer", "final_review", "L3")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "existing reviewer cannot continue"):
+            ex.authorize_write(self.run, quota())
+        self.assertEqual(ex.status(self.run)["consumed"], 2)
+
+    def test_desktop_write_is_bound_to_parent_and_rejects_read_only_worker(self):
+        self.desktop("L1", "light", call_limit=2)
+        with self.assertRaisesRegex(ex.ExecutionDenied, "read-only request"):
+            self.desktop_call("copilot_terra_worker", "implementation", "L1", read_only=True)
+        ex.authorize_write(self.run, quota())
+        with patch.dict(os.environ, {"CODEX_THREAD_ID": uid()}):
+            with self.assertRaisesRegex(ex.ExecutionDenied, "original Desktop thread"):
+                ex.authorize_write(self.run, quota())
+        self.assertEqual(ex.status(self.run)["consumed"], 0)
+
+    def test_managed_unknown_writer_must_have_a_bound_definitive_receipt(self):
+        self.desktop("L1", "light", call_limit=2, self_review=True)
+        worker = self.desktop_call("copilot_terra_worker", "implementation", "L1")
+        ex.complete(run_id=self.run, request_id=worker["request_id"], outcome="unknown")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "current writer"):
+            ex.authorize_write(self.run, quota())
+        ex.complete(run_id=self.run, request_id=worker["request_id"], outcome="cancelled", session_id=uid())
+        self.assertTrue(ex.authorize_write(self.run, quota())["writing_started"])
+        self.assertEqual(ex.status(self.run)["consumed"], 1)
 
     def test_missing_or_partial_budget_permits_only_offline(self):
         ex.begin(run_id=self.run)
@@ -244,7 +402,8 @@ class ExecutionTests(unittest.TestCase):
 
     def worker(self, role, **kwargs):
         options = dict(kind="subagent", role=role, phase="implementation", category="subagent",
-                       model="gpt-6.1-terra" if role == "copilot_terra_worker" else "gpt-6.2-sol", level="L1")
+                       model="gpt-6.1-terra" if role == "copilot_terra_worker" else "gpt-6.2-sol",
+                       effort="high" if role == "copilot_terra_worker" else "medium", level="L1")
         options.update(kwargs)
         return self.reserve(**options)
 

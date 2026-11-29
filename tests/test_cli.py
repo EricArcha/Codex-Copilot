@@ -107,7 +107,7 @@ class CliTests(unittest.TestCase):
                 self.assertFalse(any(SYMLINK_RISK_WARNING in warning for warning in copied["warnings"]))
 
                 require_symlinks(self, temp)
-                install(mode="symlink")
+                install(mode="symlink", implicit_invocation="off")
                 linked = doctor()
                 linked_checks = {check["name"]: check for check in linked["checks"]}
                 self.assertTrue(linked_checks["installation_integrity"]["ok"])
@@ -301,7 +301,7 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
             for args, expected_reload in (
                 (["install", "--dry-run"], None),
-                (["install", "--yes"], RESTART_NOTICE),
+                (["install", "--implicit-invocation", "off", "--yes"], RESTART_NOTICE),
                 (["install", "--implicit-invocation", "on", "--yes"], IMPLICIT_INVOCATION_RELOAD_NOTICE),
                 (["install"], None),
             ):
@@ -322,7 +322,7 @@ class CliTests(unittest.TestCase):
                     main(["doctor", "--json"])
                 return json.loads(output.getvalue())["implicit_invocation"]
             self.assertEqual(reported(), "unknown")
-            install()
+            install(implicit_invocation="off")
             self.assertEqual(reported(), "off")
             install(implicit_invocation="on")
             self.assertEqual(reported(), "on")
@@ -340,13 +340,13 @@ class CliTests(unittest.TestCase):
                 distribution = Path(env["CODEX_COPILOT_SHARE_DIR"])
                 stdout, stderr = StringIO(), StringIO()
                 with redirect_stdout(stdout), redirect_stderr(stderr):
-                    self.assertEqual(main(["install", "--mode", "symlink", "--dry-run"]), 0)
+                    self.assertEqual(main(["install", "--mode", "symlink", "--implicit-invocation", "off", "--dry-run"]), 0)
                 self.assertIn("remove obsolete copied distribution", stdout.getvalue())
                 self.assertTrue(distribution.exists())
 
                 require_symlinks(self, temp)
                 with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-                    self.assertEqual(main(["install", "--mode", "symlink", "--yes"]), 0)
+                    self.assertEqual(main(["install", "--mode", "symlink", "--implicit-invocation", "off", "--yes"]), 0)
                 self.assertFalse(distribution.exists())
 
     def test_install_decline_leaves_no_state(self):
@@ -441,12 +441,22 @@ class CliTests(unittest.TestCase):
     def test_delegate_accepts_the_astra_fallback_flag(self):
         with tempfile.TemporaryDirectory() as temp:
             env = self.environment(temp)
+            env["CODEX_THREAD_ID"] = "77777777-7777-4777-8777-777777777777"
             with patch.dict(os.environ, env, clear=False), patch(
-                "codex_copilot.delegation.get_quota", return_value=self.yellow_snapshot()
+                "codex_copilot.delegation.get_quota", return_value=replace(self.yellow_snapshot(), band="green")
             ):
                 install()
-                from codex_copilot.execution import begin
-                begin(run_id="11111111-1111-4111-8111-111111111111", normal_calls=1, worst_calls=1, call_limit=1)
+                from codex_copilot import execution, delegation
+                from codex_copilot.routing import Profile
+                run_id = "11111111-1111-4111-8111-111111111111"
+                execution.begin(run_id=run_id, normal_calls=2, worst_calls=2, call_limit=2, reserve_calls=1,
+                                workflow="heavy", task_level="L3", profile="premium")
+                plan = delegation.dispatch(run_id=run_id, level=TaskLevel.L3, role="copilot_planner",
+                                           phase="planning", profile=Profile.PREMIUM)
+                delegation.complete(run_id=run_id, ordinal=plan["subagent_ordinal"], outcome="success",
+                                    session_id="22222222-2222-4222-8222-222222222222")
+                execution.accept_plan(run_id, "33333333-3333-4333-8333-333333333333")
+                execution.verify_desktop(run_id, engineering="passed")
                 denied = StringIO()
                 with redirect_stderr(denied):
                     self.assertEqual(main([

@@ -57,17 +57,19 @@ class DelegationTests(unittest.TestCase):
         agents = home / "agents"
         agents.mkdir(parents=True)
         specs = {
-            "copilot-scout": ("gpt-6-luna", "low"),
+            "copilot-scout": ("gpt-6-luna", "high"),
             "copilot-investigator": ("gpt-6.2-sol", "medium"),
+            "copilot-planner": ("gpt-6.2-sol", "high"),
             "copilot-worker": ("gpt-6.2-sol", "medium"),
-            "copilot-terra-worker": ("gpt-6.1-terra", "medium"),
+            "copilot-terra-worker": ("gpt-6.1-terra", "high"),
             "copilot-reviewer": ("gpt-6.2-sol", "high"),
             "copilot-final-reviewer": ("gpt-6.2-sol", "high"),
             "copilot-astra-final-reviewer": ("gpt-6.2-astra", "high"),
         }
         for name, (model, effort) in specs.items():
+            sandbox = "workspace-write" if name.endswith("worker") else "read-only"
             (agents / f"{name}.toml").write_text(
-                f'name = "{name}"\nmodel = "{model}"\nmodel_reasoning_effort = "{effort}"\n'
+                f'name = "{name}"\nmodel = "{model}"\nmodel_reasoning_effort = "{effort}"\nsandbox_mode = "{sandbox}"\n'
             )
         self.environment = patch.dict(
             os.environ,
@@ -81,6 +83,10 @@ class DelegationTests(unittest.TestCase):
         self.addCleanup(self.environment.stop)
         for run_id in (self.RUN_1, self.RUN_2, self.RUN_3, self.RUN_4, self.RUN_5):
             execution.begin(run_id=run_id, normal_calls=2, worst_calls=3, call_limit=3)
+            with execution._database() as database:
+                record = execution._load(database, run_id)
+                record.pop("requires_heavy_l3")
+                execution._save(database, record)
 
 
     def test_green_l3_reserves_final_sol_review_and_traces_declared_config(self):
@@ -184,7 +190,7 @@ class DelegationTests(unittest.TestCase):
             role = path.stem.replace("-", "_")
             spec = dispatch_spec(role, Profile.PREMIUM)
             if role == "copilot_terra_worker":
-                self.assertEqual((spec.model, spec.effort), ("gpt-6.1-terra", "medium"))
+                self.assertEqual((spec.model, spec.effort), ("gpt-6.1-terra", "high"))
             elif role not in {"copilot_scout", "copilot_astra_final_reviewer"}:
                 self.assertEqual(spec.model, "gpt-6.2-sol")
                 self.assertIn(spec.effort, {"medium", "high"})
@@ -209,7 +215,7 @@ class DelegationTests(unittest.TestCase):
                               role="copilot_terra_worker", phase="implementation")
             self.assertTrue(replay["replayed"])
             self.assertEqual(reader.call_count, 1)
-            self.assertEqual((first["subagent_model"], first["subagent_effort"]), ("gpt-6.1-terra", "medium"))
+            self.assertEqual((first["subagent_model"], first["subagent_effort"]), ("gpt-6.1-terra", "high"))
             complete(run_id=self.RUN_1, ordinal=first["subagent_ordinal"], outcome="success")
             with self.assertRaises(DelegationDenied):
                 dispatch(run_id=self.RUN_1, level=TaskLevel.L1, role="copilot_scout", phase="exploration")
@@ -248,7 +254,7 @@ class DelegationTests(unittest.TestCase):
         path = Path(os.environ["CODEX_HOME"]) / "agents/copilot-terra-worker.toml"
         for model, effort in (("gpt-6.2-sol", "medium"), ("gpt-5.6-terra", "medium"),
                               ("gpt-6.1-terra", "none"), ("gpt-6.1-terra", "low"),
-                              ("gpt-6.1-terra", "high"), ("gpt-6.1-terra", "max"),
+                              ("gpt-6.1-terra", "medium"), ("gpt-6.1-terra", "max"),
                               ("gpt-6.1-terra", "ultra")):
             with self.subTest(model=model, effort=effort):
                 path.write_text(f'model = "{model}"\nmodel_reasoning_effort = "{effort}"\n')

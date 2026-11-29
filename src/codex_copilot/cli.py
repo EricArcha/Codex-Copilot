@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import VERSION, execution, model
+from . import VERSION, delegation, execution, model
 from .release_identity import check as check_release_identity
 from .config_edit import parse_toml
 from .config_policy import config_checks, require_dispatch_config
@@ -52,7 +52,7 @@ def _parser() -> argparse.ArgumentParser:
     install_parser.add_argument("--set-default-model", action="store_true",
                                 help="After installation, set the recommended model as the default for new chats")
     install_parser.add_argument("--add-to-path", action="store_true", help="Opt in to managed Windows user PATH changes")
-    install_parser.add_argument("--implicit-invocation", choices=("on", "off"), help="Allow Codex to start the skill implicitly (default: off; preserves the installed choice)")
+    install_parser.add_argument("--implicit-invocation", choices=("on", "off"), help="Allow automatic skill invocation (new copy installs: on; preserves the installed choice)")
 
     default_parser = sub.add_parser("default-model", help="Preview the Desktop default recommendation or apply a confirmed preview")
     default_parser.add_argument("--json", action="store_true")
@@ -107,10 +107,13 @@ def _parser() -> argparse.ArgumentParser:
     profile_parser.add_argument("profile", nargs="?", choices=tuple(profile.value for profile in Profile))
 
     run = sub.add_parser("run", help="Manage a durable bounded execution run")
-    run.add_argument("action", choices=("begin", "status", "checkpoint", "close"))
+    run.add_argument("action", choices=("begin", "status", "checkpoint", "close", "accept-plan", "authorize-write", "reclassify", "verify"))
     run.add_argument("--run-id", required=True)
     run.add_argument("--task-level", choices=tuple(level.value for level in TaskLevel))
     run.add_argument("--profile", choices=tuple(profile.value for profile in Profile))
+    run.add_argument("--workflow", choices=tuple(execution.WORKFLOW_LEVELS))
+    run.add_argument("--self-review", action="store_true")
+    run.add_argument("--astra-unavailable", action="store_true")
     run.add_argument("--normal-calls", type=int)
     run.add_argument("--worst-calls", type=int)
     run.add_argument("--call-limit", type=int)
@@ -128,8 +131,9 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--paired", action="store_true")
     run.add_argument("--scored", action="store_true")
     run.add_argument("--blocker", choices=("protocol", "interface", "quality", "runtime", "budget"))
-    for field in ("engineering", "effect", "review"):
+    for field in ("engineering", "effect"):
         run.add_argument("--" + field, choices=("pending", "passed", "failed", "not_required"))
+    run.add_argument("--review", choices=("pending", "passed", "failed", "not_required", "self_passed"))
     run.add_argument("--json", action="store_true")
 
     grant = sub.add_parser("grant", help="Declare an explicitly user-authorized bounded route exception")
@@ -682,7 +686,7 @@ def main(argv: list[str] | None = None) -> int:
                     comparison=args.comparison, quota_limit_pp=args.quota_limit_pp,
                     quota_reserve_pp=args.quota_reserve_pp, resume_consumed=args.resume_consumed,
                     smoke_calls=args.smoke_calls, pilot_calls=args.pilot_calls, batch_calls=args.batch_calls,
-                    task_level=args.task_level, profile=args.profile)
+                    task_level=args.task_level, profile=args.profile, workflow=args.workflow, self_review=args.self_review)
                 if args.quota_limit_pp is not None:
                     print("Optional local account allowance observation guard enabled; percentages are not exact task costs.", file=sys.stderr)
             elif args.action == "status":
@@ -691,6 +695,14 @@ def main(argv: list[str] | None = None) -> int:
                 result = execution.checkpoint(run_id=args.run_id, stage=args.stage, outcome=args.outcome,
                     evidence_id=args.evidence_id, paired=args.paired, scored=args.scored,
                     blocker=args.blocker, engineering=args.engineering, effect=args.effect, review=args.review)
+            elif args.action == "accept-plan":
+                result = execution.accept_plan(args.run_id, args.evidence_id)
+            elif args.action == "authorize-write":
+                result = delegation.authorize_write(args.run_id, astra_unavailable=args.astra_unavailable)
+            elif args.action == "reclassify":
+                result = execution.reclassify(args.run_id, args.task_level, args.workflow)
+            elif args.action == "verify":
+                result = execution.verify_desktop(args.run_id, engineering=args.engineering, review=args.review)
             else:
                 result = execution.close(run_id=args.run_id, outcome=args.outcome)
             print(json.dumps(result, indent=2))

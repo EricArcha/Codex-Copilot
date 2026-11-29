@@ -23,13 +23,13 @@
 </p>
 <p align="center"><sub>24 秒，从任务请求走到有证据的交付。GIF 预览无声。</sub></p>
 
-## 当前源码版本 1.3.4
+## 当前源码版本 1.4.0
 
-源码 1.3.4 按实际变更提示重新加载桌面功能，并明确升级交付的完整流程。已发布版本与标签见 [GitHub Releases](https://github.com/EricArcha/Codex-Copilot/releases)。
+源码 1.4.0 在读取额度前先分级，明确的小修复默认派 Terra，重任务保留独立规划和终审。已发布版本与标签见 [GitHub Releases](https://github.com/EricArcha/Codex-Copilot/releases)。
 
 Codex-Copilot 1.0.0 建立了安装、CLI/JSON 兼容性及发布边界。GitHub Release 已撤回，源码版本和标签保留。参见[变更记录](CHANGELOG.md)、[兼容承诺](docs/compatibility.md)、[发布规则](docs/releasing.md)和[贡献入口](CONTRIBUTING.md)。
 
-Codex-Copilot 按四类模型分工：**Terra** 用于 Green/Yellow 的 L0 主线程建议及可选的明确 L1 小修复；**Luna** 用于定向探索，也是默认子代理；**GPT-6.2 Sol** 负责常规开发、诊断与独立审查；**GPT-6.2 Astra** 负责 premium L3 的复杂工作和最终审查。Terra 要求 Codex CLI 0.159.0+ 及模型访问权限。已安装用户请更新受管安装，再重启 Desktop 并新开任务。主线程模型建议不会自动切换当前聊天。
+**Terra High** 实现有明确边界的改动，**Luna High** 做定向只读排查，**Sol High** 负责独立规划与审查，**Astra High** 用于显式选择 Premium 的 L3 终审。Terra 要求 Codex CLI 0.159.0+ 和账户模型权限。当前聊天的模型和 effort 由用户在 Desktop 选择。
 
 ## 项目里程碑
 
@@ -37,6 +37,7 @@ Codex-Copilot 按四类模型分工：**Terra** 用于 Green/Yellow 的 L0 主�
 
 | 日期 | 里程碑 | 主要变化 |
 | --- | --- | --- |
+| 2026-11-28 | [1.4.0 源码：Desktop 任务路由](CHANGELOG.md#140---2026-11-28) | 新 copy 安装自动触发，Terra 实现，重任务独立规划与终审。 |
 | 2026-11-19 | [1.3.4 源码：升级交付](CHANGELOG.md#134---2026-11-19) | 覆盖合并、清理分支和本地同步，只在对应功能发生变更时提示重新加载。 |
 | 2026-11-19 | [1.3.3 源码：桌面端模型确认](CHANGELOG.md#133---2026-11-19) | Desktop 聊天在安装后展示本次推荐，并单独确认是否应用。 |
 | 2026-11-19 | [1.3.2 源码：单独确认默认模型](CHANGELOG.md#132---2026-11-19) | 安装完成后，先询问用户再更改新聊天的默认模型。 |
@@ -79,14 +80,9 @@ Skill-only 提供工作流指引。CLI 的真实额度查询、受管角色和�
 
 ## 想开启完整驾驶舱？
 
-隐式调用默认 **关闭**，请用 `$codex-copilot` 显式启动。开启后，Codex 可以自行启动
-Skill，加载可能读取额度、创建运行状态的指令。默认关闭是为了避免误触发消耗额度。
-用 `codex-copilot install --implicit-invocation on|off` 切换，随后重启 Codex Desktop；
-用 `codex-copilot doctor --json` 的 `implicit_invocation` 字段检查。升级保留已记录的选择；
-没有该字段的旧安装会提示并切换为关闭，除非指定 `--implicit-invocation on`。
-开启需要 copy 模式；symlink 模式沿用仓库默认的关闭设置。
+新 copy 安装默认开启自动触发。普通问答和符合条件的微改在读额度或创建运行记录前退出。可用 `$codex-copilot` 显式启动，也可用 `codex-copilot install --implicit-invocation on|off` 切换。升级保留已记录的选择。无记录的旧安装和 symlink 安装默认显式调用。用 `codex-copilot doctor --json` 查看当前设置。
 
-完整安装是可选的：它会加入七个自定义 agents、`codex-copilot` 命令，以及少量多代理所需的 Codex 受管设置。默认 copy 模式无需管理员权限。macOS/Linux 使用：
+完整安装是可选的：它会加入八个自定义 agents、`codex-copilot` 命令，以及少量多代理所需的 Codex 受管设置。默认 copy 模式无需管理员权限。macOS/Linux 使用：
 
 ```bash
 git clone --branch v1.2.0 https://github.com/EricArcha/Codex-Copilot.git
@@ -118,7 +114,7 @@ Windows 启动器动态发现 `py -3` 或 `python`，不嵌入特定版本的解
 
 - 开启多代理能力
 - 最多同时运行 3 个子代理任务
-- 使用轻量默认子代理（`gpt-6-luna`、low reasoning）
+- 设置受管默认子代理（`gpt-6-luna`、High 推理）
 - Desktop 聊天在安装结束后展示本次推荐，并单独确认是否将它应用于新聊天。交互式终端也提供这个选择。
 - 保留用户的 service_tier 偏好；托管策略继续关闭 fast mode
 
@@ -181,7 +177,7 @@ PowerShell 先设置 `$env:PYTHONPATH = 'src'`，再执行 `python -m unittest d
 
 ## 安装验收与升级
 
-已有源码目录先保留本地改动，获取标签并选择目标源码版本，再按平台运行安装预览和安装。完成后重启 Desktop 并新开聊天；确认版本为 1.2.0，`doctor --json` 为 complete。启动器不在 PATH 时使用安装器展示的完整路径。
+已有源码目录先保留本地改动，再选择要安装的发行标签或已审查的源码版本。先预览，再安装。安装器提示需要重新加载 Desktop 时，重启应用并新开聊天验证受影响的功能。核对 `codex-copilot --version` 与所选源码的 `VERSION` 一致，且 `doctor --json` 报告 `complete`。启动器不在 PATH 时使用安装器展示的完整路径。
 
 `status --refresh --json` 应返回真实窗口且 source=app-server。安装完整不代表额度或模型权限已验证。权限或状态初始化失败时，按[额度访问](skill/codex-copilot/references/quota.md)对必要命令申请宿主受控执行；unknown 只用于临时降级，Desktop 百分比不能代替可执行门禁。缓存写入警告保留真实观测，但写 trace 前仍需解决状态目录访问。
 

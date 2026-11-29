@@ -223,14 +223,17 @@ class NativeInstallTests(unittest.TestCase):
             preview = installer.install(dry_run=True)
             self.assertEqual(tomllib.loads((Path(os.environ["CODEX_HOME"]) / "agents/copilot-reviewer.toml").read_text(encoding="utf-8"))["model"], "gpt-6.1-sol")
             self.assertTrue(installer.install(expected_plan_token=preview["plan_token"])["changed"])
-            self.assertEqual(config.read_bytes(), before)
+            self.assertEqual(config.read_bytes(), before.replace(
+                b'default_subagent_reasoning_effort = "low"', b'default_subagent_reasoning_effort = "high"'))
             self.assertEqual(dispatch_spec("copilot_reviewer", Profile.BALANCED).model, "gpt-6.2-sol")
             self.assertEqual(dispatch_spec("copilot_astra_final_reviewer", Profile.PREMIUM).model, "gpt-6.2-astra")
             self.assertEqual(history.read_bytes(), retained)
             self.assertEqual(measurement.read_bytes(), b'{"enabled":true}\n')
             self.assertFalse(installer.install()["changed"])
             installer.uninstall()
-            self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["model"], "user-choice")
+            restored = tomllib.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual(restored["model"], "user-choice")
+            self.assertNotIn("default_subagent_reasoning_effort", restored.get("agents", {}))
             self.assertEqual(history.read_bytes(), retained)
 
     def test_v120_model_upgrade_rejects_drift_and_rolls_back_failure(self):
@@ -286,7 +289,8 @@ class NativeInstallTests(unittest.TestCase):
             self.assertFalse(terra.exists())
             self.assertTrue(installer.install(expected_plan_token=preview["plan_token"])["changed"])
             self.assertEqual(installer.load_manifest()["version"], VERSION)
-            self.assertEqual(config.read_bytes(), config_before)
+            self.assertEqual(config.read_bytes(), config_before.replace(
+                b'default_subagent_reasoning_effort = "low"', b'default_subagent_reasoning_effort = "high"'))
             for name, content in retained.items():
                 self.assertEqual((state / name).read_bytes(), content)
             self.assertEqual(dispatch_spec("copilot_terra_worker", Profile.BALANCED).model, "gpt-6.1-terra")
@@ -332,7 +336,7 @@ class NativeInstallTests(unittest.TestCase):
             self.assertEqual(list(base.iterdir()), [])
             installer.install()
             manifest = installer.load_manifest()
-            self.assertEqual(len([a for a in manifest["artifacts"] if a["kind"] == "agent"]), 7)
+            self.assertEqual(len([a for a in manifest["artifacts"] if a["kind"] == "agent"]), len(installer.AGENT_FILES))
             command = [sys.executable, str(Path(os.environ["CODEX_COPILOT_BIN_DIR"]) / ("codex-copilot.py" if os.name == "nt" else "codex-copilot")), "--version"]
             response = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=10)
             self.assertEqual(response.returncode, 0, response.stderr)

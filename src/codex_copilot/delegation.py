@@ -17,18 +17,20 @@ from . import execution
 _KNOWN_ROLES = {
     "copilot_scout",
     "copilot_investigator",
+    "copilot_planner",
     "copilot_worker",
     "copilot_terra_worker",
     "copilot_reviewer",
     "copilot_final_reviewer",
     "copilot_astra_final_reviewer",
 }
-_PHASES = {"exploration", "implementation", "final_review"}
+_PHASES = {"exploration", "planning", "implementation", "final_review"}
 _ROLE_CONFIGURATION = {
-    "copilot_scout": ("gpt-6-luna", "low"),
+    "copilot_scout": ("gpt-6-luna", "high"),
     "copilot_investigator": ("gpt-6.2-sol", "medium"),
     "copilot_worker": ("gpt-6.2-sol", "medium"),
-    "copilot_terra_worker": ("gpt-6.1-terra", "medium"),
+    "copilot_planner": ("gpt-6.2-sol", "high"),
+    "copilot_terra_worker": ("gpt-6.1-terra", "high"),
     "copilot_reviewer": ("gpt-6.2-sol", "high"),
     "copilot_final_reviewer": ("gpt-6.2-sol", "high"),
     "copilot_astra_final_reviewer": ("gpt-6.2-astra", "high"),
@@ -67,6 +69,9 @@ def dispatch_spec(role: str, profile: Profile) -> DispatchSpec:
         raise DelegationDenied(f"Missing or invalid installed agent configuration for {role}")
     if (model, effort) != _ROLE_CONFIGURATION[role]:
         raise DelegationDenied(f"Installed agent configuration violates Copilot policy for {role}")
+    sandbox = "workspace-write" if role in _WRITER_ROLES else "read-only"
+    if raw.get("sandbox_mode") != sandbox:
+        raise DelegationDenied(f"Installed agent sandbox violates Copilot policy for {role}")
     from .installer import InstallError, artifact_matches, load_manifest
     try:
         manifest = load_manifest()
@@ -127,7 +132,15 @@ def _allow_role(
 
 
 def validate_role(level: TaskLevel, role: str, phase: str, profile: Profile,
-                  *, astra_unavailable: bool = False, band: str | None = None) -> None:
+                  *, astra_unavailable: bool = False, band: str | None = None,
+                  workflow: str | None = None) -> None:
+    if role == "copilot_planner" or (role == "copilot_terra_worker" and level in {TaskLevel.L2, TaskLevel.L3}):
+        expected = "planning" if role == "copilot_planner" else "implementation"
+        if workflow == "heavy" and level in {TaskLevel.L2, TaskLevel.L3} and phase == expected:
+            return
+        raise DelegationDenied("This role and phase require a heavy run")
+    if workflow == "light" and level is TaskLevel.L0 and role == "copilot_reviewer" and phase == "final_review":
+        return
     if role not in _KNOWN_ROLES or level is TaskLevel.L0 or not _valid_role_phase(level, role, phase):
         raise DelegationDenied("Role and phase violate the task policy; grants cannot override this")
     if level is not TaskLevel.L3 and role in {"copilot_final_reviewer", "copilot_astra_final_reviewer"}:
@@ -137,6 +150,40 @@ def validate_role(level: TaskLevel, role: str, phase: str, profile: Profile,
     if level is TaskLevel.L3 and role == "copilot_reviewer" and not (
             band == "unknown" or (profile is Profile.PREMIUM and astra_unavailable)):
         raise DelegationDenied("L3 standard reviewer is only an unknown-route or premium fallback")
+
+
+def final_role(level: TaskLevel, profile: Profile, astra_unavailable: bool = False) -> str:
+    if level is not TaskLevel.L3 or (profile is Profile.PREMIUM and astra_unavailable):
+        return "copilot_reviewer"
+    return "copilot_astra_final_reviewer" if profile is Profile.PREMIUM else "copilot_final_reviewer"
+
+
+def desktop_role_allowed(data: dict[str, Any], band: QuotaBand, role: str, phase: str,
+                         astra_unavailable: bool) -> bool:
+    level, profile = TaskLevel(data["task_level"]), Profile(data["profile"])
+    count, workflow = data["child_consumed"], data["workflow"]
+    if workflow == "heavy":
+        if band is not QuotaBand.GREEN:
+            return False
+        if phase == "planning":
+            return role == "copilot_planner" and count < 2
+        if phase == "implementation":
+            return role == "copilot_terra_worker" and count == 1
+        return phase == "final_review" and role == final_role(level, profile, astra_unavailable) and count < 3
+    if workflow == "light":
+        if phase == "implementation":
+            return level is TaskLevel.L1 and role == "copilot_terra_worker" and count == 0 and band in {QuotaBand.GREEN, QuotaBand.YELLOW}
+        if phase == "final_review" and role == "copilot_reviewer" and data["independent_review"]:
+            if band is QuotaBand.GREEN:
+                return count < 2
+            if band is QuotaBand.YELLOW:
+                if level is TaskLevel.L0:
+                    return count == 0
+                return count == 1 and any(call["role"] == "copilot_terra_worker" and
+                                          call["outcome"] == "success" and call["session_id"] for call in data["calls"])
+            return band is QuotaBand.UNKNOWN and count == 0
+        return False
+    return _allow_role(level, band, role, phase, count, astra_unavailable, profile)
 
 
 def _record_best_effort(event: dict[str, Any]) -> None:
@@ -159,6 +206,8 @@ def dispatch(
         raise DelegationDenied(str(exc)) from None
     if phase not in _PHASES:
         raise DelegationDenied("Unknown delegation phase")
+    if read_only and role in _WRITER_ROLES:
+        raise DelegationDenied("A read-only request cannot reserve a writer")
     try:
         require_dispatch_config()
     except ValueError as exc:
@@ -166,8 +215,14 @@ def dispatch(
     selected_profile = profile or active_profile()
     spec = dispatch_spec(role, selected_profile)
     # Structural checks precede acquisition; the unknown-route fallback is checked below.
-    validate_role(level, role, phase, selected_profile, astra_unavailable=astra_unavailable, band="unknown")
     state = execution.status(run_id)
+    workflow = state.get("workflow")
+    if level is TaskLevel.L3 and state.get("requires_heavy_l3") and workflow != "heavy":
+        raise DelegationDenied("New L3 dispatch requires an explicitly budgeted heavy workflow")
+    validate_role(level, role, phase, selected_profile, astra_unavailable=astra_unavailable,
+                  band="unknown", workflow=workflow)
+    if workflow and state["independent_review"] and phase in {"planning", "implementation"}:
+        dispatch_spec(final_role(level, selected_profile, astra_unavailable), selected_profile)
     prior = next((c for c in state["calls"] if c["request_id"] == request_id), None)
     if prior:
         snapshot = replace(unknown_snapshot("Request replay"), band=prior["current_band"], source=prior["quota_source"])
@@ -191,6 +246,17 @@ def dispatch(
     return event
 
 
+def authorize_write(run_id: str, *, astra_unavailable: bool = False) -> dict[str, Any]:
+    state = execution.status(run_id)
+    if not state.get("workflow"):
+        raise DelegationDenied("Write authorization requires a Desktop workflow")
+    if state["independent_review"]:
+        require_dispatch_config()
+        profile = Profile(state["profile"])
+        dispatch_spec(final_role(TaskLevel(state["task_level"]), profile, astra_unavailable), profile)
+    return execution.authorize_write(run_id, get_quota(), astra_unavailable=astra_unavailable)
+
+
 def _dispatch_event(run_id: str, call: dict[str, Any]) -> dict[str, Any]:
     return dict(event="subagent_dispatched", run_id=run_id, surface="skill",
                 task_level=call["level"], quota_band=call["current_band"],
@@ -207,7 +273,7 @@ def complete(*, run_id: str, ordinal: int, outcome: str, session_id: str | None 
         call = next((c for c in state["calls"] if c["kind"] == "subagent" and c["child_ordinal"] == ordinal), None)
         if call is None:
             raise execution.ExecutionDenied("No durable subagent reservation found")
-        already = call["outcome"] is not None
+        already = call["outcome"] is not None and call["outcome"] == outcome
         finished = execution.complete(run_id=run_id, request_id=call["request_id"], outcome=outcome, session_id=session_id)
     except execution.ExecutionDenied as exc:
         raise DelegationDenied(str(exc)) from None

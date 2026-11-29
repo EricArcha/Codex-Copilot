@@ -5,18 +5,23 @@ small evidence stages. It is not a billing service or a general workflow engine.
 managed entry points are enforced; the CLI cannot control Desktop parent turns or other
 processes. Run and request IDs are canonical lowercase UUIDs, never task text or filenames.
 
-## Begin once, keep the same run
+## Desktop development
 
-For ordinary development, budget the native route's allowed children and reserve its
-review slot. For example, Yellow L3 normally permits only one final reviewer:
+For managed development, set the level, profile, workflow and closing reserve once. A Green heavy run that may use a Terra writer can budget three calls:
 
 ```text
-codex-copilot run begin --run-id <uuid> --task-level L3 --profile balanced --normal-calls 1 --worst-calls 1 \
-  --call-limit 1 --reserve-calls 1
+codex-copilot run begin --run-id <uuid> --task-level L3 --profile balanced --workflow heavy \
+  --normal-calls 2 --worst-calls 3 --call-limit 3 --reserve-calls 1
 ```
 
-Pin `--task-level` and `--profile` when beginning a mixed model/native run; otherwise the
-first call pins them (data-plane defaults to L2 and the active profile).
+Use `light` for L0 with mandatory review or bounded L1, with two call slots for L1 and one for L0 review. Only an eligible L1 can add `--self-review`. The second slot stays available if that L1 later requires independent review. Use `standard` for ordinary L2 and `heavy` for planned L2/L3. The run binds the active Desktop thread UUID in `CODEX_THREAD_ID`. Perform managed mutations in that thread and bind independent child receipts to their separate session IDs. Use a fresh run only for a separate task. Existing records without a workflow retain their recorded rules.
+
+- Heavy planning uses `copilot_planner` in phase `planning`. Record its actual completed session, then run `run accept-plan --run-id <uuid> --evidence-id <uuid>`. Keep the specification in chat. If there is material scope change, reclassify, renew and accept planning evidence before expanding writes.
+- Before the parent writes, run `run authorize-write --run-id <uuid>` using trusted quota. A Terra reservation also checks writer safety and the remaining review slot. A writer with unknown outcome blocks takeover. Resolve it with an actual bound session and definitive receipt before handing off.
+- On scope change, run `run reclassify --run-id <uuid>` with the new `--task-level` and `--workflow` if needed. It requires independent review and retains consumed calls. A changed scope invalidates earlier planning acceptance. If the retained budget cannot cover the new route, return a checkpoint.
+- After local engineering checks, run `run verify --run-id <uuid> --engineering passed`. For a required final review, dispatch after that check, bind the actual reviewer session, then record `run verify --run-id <uuid> --review passed` once its verdict passes. For eligible self-review, record `--review self_passed` after inspecting scope and evidence. Close with `run close --outcome completed` only when all required evidence passes.
+
+## Evidence-based data-plane runs
 
 A model comparison must first expand research, generation, internal validation, repair,
 refinement, scoring, probes and review into normal/worst totals. Supply explicit

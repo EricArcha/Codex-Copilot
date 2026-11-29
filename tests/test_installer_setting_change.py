@@ -24,7 +24,7 @@ class SettingOnlyInstallTests(unittest.TestCase):
         self.config.parent.mkdir(parents=True)
         self.original_config = '# user settings\nmodel = "custom-model"\n'
         self.config.write_text(self.original_config, encoding="utf-8")
-        installer.install()
+        installer.install(implicit_invocation="off")
         self.share = Path(self.env["CODEX_COPILOT_SHARE_DIR"])
         self.policy = Path(self.env["CODEX_COPILOT_SKILLS_HOME"]) / "codex-copilot" / "agents" / "openai.yaml"
         installed_root = patch.object(installer, "repo_root", return_value=self.share)

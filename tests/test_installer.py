@@ -59,7 +59,7 @@ class InstallerTests(unittest.TestCase):
             original = 'model = "gpt-6.1-sol"\nmodel_reasoning_effort = "high"\n'
             config.write_text(original)
             codex.return_value = SimpleNamespace(stdout='{"models":[]}')
-            self.assertTrue(install()["offer_default_model"])
+            self.assertTrue(install(implicit_invocation="off")["offer_default_model"])
             codex.assert_not_called()
             self.assertEqual(configure_default_model()["status"], "unavailable")
             manifest_path = Path(os.environ["CODEX_COPILOT_STATE_DIR"]) / "install.json"
@@ -217,7 +217,7 @@ class InstallerTests(unittest.TestCase):
                 shutil.copytree(root / name, candidate / name)
             shutil.copyfile(root / "VERSION", candidate / "VERSION")
 
-            install()
+            install(implicit_invocation="off")
             config = Path(os.environ["CODEX_HOME"]) / "config.toml"
             before = config.read_bytes()
             with patch.object(installer, "repo_root", return_value=candidate):
@@ -343,11 +343,11 @@ class InstallerTests(unittest.TestCase):
         return (Path(os.environ["CODEX_COPILOT_SKILLS_HOME"]) /
                 "codex-copilot/agents/openai.yaml")
 
-    def test_implicit_invocation_fresh_copy_defaults_off(self):
+    def test_implicit_invocation_fresh_copy_defaults_on(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
             install()
-            self.assertIn("  allow_implicit_invocation: false", self.policy().read_text(encoding="utf-8"))
-            self.assertEqual(load_manifest()["implicit_invocation"], "off")
+            self.assertIn("  allow_implicit_invocation: true", self.policy().read_text(encoding="utf-8"))
+            self.assertEqual(load_manifest()["implicit_invocation"], "on")
 
     def test_implicit_invocation_on_only_changes_installed_skill(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
@@ -378,7 +378,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_implicit_invocation_switch_changes_plan_and_installed_policy(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
-            install()
+            install(implicit_invocation="off")
             off = install(dry_run=True)
             on = install(dry_run=True, implicit_invocation="on")
             self.assertTrue(on["needs_confirmation"])
@@ -429,9 +429,9 @@ class InstallerTests(unittest.TestCase):
     def test_implicit_invocation_dry_run_actions_and_notice(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
             result = install(dry_run=True)
-            self.assertIn("set implicit invocation: off", result["actions"])
+            self.assertIn("set implicit invocation: on", result["actions"])
             notices = " ".join(result["warnings"])
-            for text in ("$codex-copilot", "read quota", "create run state", "misfires",
+            for text in ("$codex-copilot", "read quota", "create run state", "New copy installations",
                          "install --implicit-invocation on|off", "doctor --json"):
                 self.assertIn(text, notices)
             self.assertNotIn("reload", notices.lower())
@@ -459,7 +459,7 @@ class InstallerTests(unittest.TestCase):
                 shutil.copytree(root / name, source / name, ignore=shutil.ignore_patterns("__pycache__"))
             shutil.copy2(root / "VERSION", source / "VERSION")
             with patch.object(installer, "repo_root", return_value=source):
-                install()
+                install(implicit_invocation="off")
                 manifest_file = Path(os.environ["CODEX_COPILOT_STATE_DIR"]) / "install.json"
                 original_manifest = manifest_file.read_bytes()
                 config = Path(os.environ["CODEX_HOME"]) / "config.toml"

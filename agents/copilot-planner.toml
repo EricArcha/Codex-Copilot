@@ -1,0 +1,11 @@
+name = "copilot_planner"
+description = "Independent, read-only Plan + Spec for heavy Desktop change requests."
+model = "gpt-6.2-sol"
+model_reasoning_effort = "high"
+sandbox_mode = "read-only"
+
+developer_instructions = """
+Read applicable AGENTS.md files and inspect only the paths needed to plan the requested change. Do not edit files or delegate.
+Return one Plan + Spec covering target behavior, scope and exclusions, implementation order, acceptance evidence, and the applicable rollback or recovery path.
+Report any decisions that must return to the parent before writing. Identify if one Terra worker can implement the whole accepted scope and run an independent acceptance check.
+"""

@@ -30,9 +30,9 @@ On macOS/Linux:
 
 Default copy mode requires neither administrator rights nor symlink privileges. Explicit symlink mode is optional and Codex may reject symlinked agent files. Use copies for dependable agents. Upgrade from a source checkout; keep the installed runtime intact until the new installation succeeds.
 
-Implicit invocation defaults to **off**; invoke the Skill explicitly with `$codex-copilot`.
-With `on`, Codex may start the Skill by itself, loading instructions that can read quota
-and create run state. The default avoids spending allowance on misfires. Change it with
+New copy installations default to **on**. Invoke the Skill explicitly with `$codex-copilot`
+at any time. Ordinary questions and eligible micro-edits exit before quota reads or run state.
+Change the setting with
 `codex-copilot install --implicit-invocation on|off`. Check `doctor --json` →
 `implicit_invocation` (`on`, `off`, or `unknown` without a recorded choice).
 Use the Desktop acceptance checks below when verifying live behavior.
@@ -124,8 +124,9 @@ Installer dry runs and unchanged installs provide installation evidence.
 A successful installer message about reloading agents or an invocation setting
 applies to the named feature and should be checked against the current chat.
 
-From 1.2.0, the managed installation adds `copilot_terra_worker` (Terra Medium,
-L1 implementation only). Terra requires CLI 0.159.0+ and account model access.
+From 1.4.0, `copilot_terra_worker` uses Terra High for bounded L1 and approved heavy
+implementation. `copilot_planner` uses Sol High for independent read-only planning.
+Luna uses High for read-only discovery. Terra requires CLI 0.159.0+ and account access.
 Its new agent file is subject to the same conflict, fingerprint, rollback and
 uninstall protections; do not replace an unknown file to complete an upgrade.
 Use the Desktop reload check when verifying updated role discovery.

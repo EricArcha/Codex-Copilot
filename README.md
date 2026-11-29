@@ -23,13 +23,13 @@
 </p>
 <p align="center"><sub>24 seconds. A clear route from request to evidence. The GIF preview is silent.</sub></p>
 
-## Current source version: 1.3.4
+## Current source version: 1.4.0
 
-Source 1.3.4 scopes Desktop reload guidance to the features that changed and documents the full upgrade delivery workflow. Published packages and tags are listed in [GitHub Releases](https://github.com/EricArcha/Codex-Copilot/releases).
+Source 1.4.0 classifies Desktop tasks before checking quota, defaults to a Terra writer for bounded fixes, and reserves independent planning and review for heavy work. Published packages and tags are listed in [GitHub Releases](https://github.com/EricArcha/Codex-Copilot/releases).
 
 Codex-Copilot 1.0.0 establishes stable installation, CLI/JSON compatibility and release boundaries. The GitHub Release has been withdrawn; the source version and tag remain available. See [CHANGELOG](CHANGELOG.md), [compatibility](docs/compatibility.md), [release policy](docs/releasing.md) and [contributing](CONTRIBUTING.md).
 
-Codex-Copilot routes work across four models: **Terra** handles Green/Yellow L0 recommendations and optional bounded L1 fixes; **Luna** handles focused exploration and is the default subagent; **GPT-6.2 Sol** handles everyday development, diagnosis and independent review; **GPT-6.2 Astra** handles demanding premium L3 work and final review. Terra requires Codex CLI 0.159.0+ and model access. Existing full-install users should upgrade the managed installation, restart Codex Desktop and open a new task. Parent-model recommendations do not switch the active chat automatically.
+**Terra High** writes bounded changes, **Luna High** handles focused read-only discovery, **Sol High** handles independent planning and review, and **Astra High** is the explicit Premium L3 reviewer. Terra requires Codex CLI 0.159.0+ and account access. Parent-model recommendations leave Desktop model selection with the user.
 
 ## Project milestones
 
@@ -38,6 +38,7 @@ Newest first. Source-version milestones are distinguished from published release
 
 | Date | Milestone | What changed |
 | --- | --- | --- |
+| 2026-11-28 | [1.4.0 source: Desktop task routing](CHANGELOG.md#140---2026-11-28) | Automatic invocation for new copy installs, Terra implementation, and independent heavy planning and review. |
 | 2026-11-19 | [1.3.4 source: Upgrade delivery](CHANGELOG.md#134---2026-11-19) | Covers merge, cleanup and local sync, with reload guidance tied to actual changes. |
 | 2026-11-19 | [1.3.3 source: Desktop model confirmation](CHANGELOG.md#133---2026-11-19) | Desktop chat shows and confirms the current model recommendation after installation. |
 | 2026-11-19 | [1.3.2 source: separate model choice](CHANGELOG.md#132---2026-11-19) | The installer asks before changing the default for new chats. |
@@ -80,15 +81,9 @@ Skill-only provides workflow instructions. Actual CLI quota reads, managed roles
 
 ## Want the full cockpit?
 
-Implicit invocation defaults to **off**: use `$codex-copilot` explicitly. With `on`,
-Codex may start the Skill by itself, loading instructions that can read quota and create
-run state. The default avoids spending allowance on misfires. Change it with
-`codex-copilot install --implicit-invocation on|off`, then restart Codex Desktop; check
-`codex-copilot doctor --json` → `implicit_invocation`. Upgrades preserve the recorded choice;
-legacy installations switch to `off` with a notice unless `--implicit-invocation on` is given.
-Enabling it requires copy mode; symlink installs use the repository default `off`.
+New copy installations enable automatic invocation. Ordinary questions and eligible micro-edits exit before quota queries or run state. Use `$codex-copilot` explicitly or change the setting with `codex-copilot install --implicit-invocation on|off`. Upgrades preserve the recorded choice, legacy manifests without a choice default to off, and symlink installs use explicit invocation. Check the setting with `codex-copilot doctor --json`.
 
-The optional full install adds seven custom agents, the `codex-copilot` command, and a few managed Codex settings for multi-agent work. Copy mode is the default and needs no administrator rights. On macOS/Linux:
+The optional full install adds eight custom agents, the `codex-copilot` command, and a few managed Codex settings for multi-agent work. Copy mode is the default and needs no administrator rights. On macOS/Linux:
 
 ```bash
 git clone --branch v1.2.0 https://github.com/EricArcha/Codex-Copilot.git
@@ -120,7 +115,7 @@ Before changing anything, the installer shows every file action and managed sett
 
 - Enable multi-agent work
 - Allow up to 3 concurrent subagent tasks
-- Set a lightweight default subagent (`gpt-6-luna`, low reasoning)
+- Set the managed subagent default (`gpt-6-luna`, High reasoning)
 - After installation, Desktop chat offers the current recommendation as the default for new chats and waits for a separate decision. The interactive terminal also offers this choice.
 - Preserve your service-tier preference; keep fast mode disabled by managed policy
 
@@ -183,7 +178,7 @@ See [verification evidence and remaining limits](docs/verification.md) for the a
 
 ## Verify and upgrade
 
-For an existing source checkout, fetch tags and select the desired source tag after preserving local work. Review the platform installer dry-run, install, then restart Desktop and open a fresh chat. Verify the installed version is 1.2.0 and `doctor --json` reports complete. Use the displayed full launcher path if it is not on PATH.
+For an existing source checkout, preserve local work and select the intended release tag or reviewed source revision. Preview and apply the installation. When the installer reports a Desktop reload requirement, restart the app and open a fresh chat to verify the affected behavior. Check that `codex-copilot --version` matches the selected source's `VERSION` and that `doctor --json` reports `complete`. Use the displayed launcher path if it is absent from PATH.
 
 `status --refresh --json` must return real windows with source=app-server. A complete installation alone does not certify live quota or model access. For permission/state errors use command-scoped host-approved execution described in [quota access](skill/codex-copilot/references/quota.md). Unknown is temporary degradation; Desktop percentages do not replace the executable gate. A live cache-write warning preserves the observation but state access must be resolved before trace-writing commands.
 

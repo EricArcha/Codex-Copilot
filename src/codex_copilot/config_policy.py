@@ -11,7 +11,7 @@ REQUIRED_CONFIG: dict[str, Any] = {
     "features.multi_agent": True,
     "agents.max_concurrent_threads_per_session": 3,
     "agents.default_subagent_model": "gpt-6-luna",
-    "agents.default_subagent_reasoning_effort": "low",
+    "agents.default_subagent_reasoning_effort": "high",
     "features.fast_mode": False,
 }
 

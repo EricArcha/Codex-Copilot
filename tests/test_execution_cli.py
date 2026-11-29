@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from codex_copilot.cli import main, _parser
 from codex_copilot import execution
+from codex_copilot.quota import unknown_snapshot
 from codex_copilot.release_identity import check
 
 
@@ -21,7 +22,7 @@ class ExecutionCliTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.env = patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": self.tmp.name})
+        self.env = patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": self.tmp.name, "CODEX_THREAD_ID": uid()})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.run = uid()
@@ -48,6 +49,20 @@ class ExecutionCliTests(unittest.TestCase):
         for extra in (["--model", "other"], ["-c", "anything=true"], ["--sandbox", "danger-full-access"]):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 _parser().parse_args(args + extra)
+
+    def test_desktop_cli_keeps_self_review_separate_from_independent_review(self):
+        arguments = ["--run-id", self.run]
+        result = self.invoke(["run", "begin", *arguments, "--workflow", "light", "--task-level", "L1",
+                             "--profile", "balanced", "--normal-calls", "1", "--worst-calls", "2",
+                             "--call-limit", "2", "--reserve-calls", "1", "--self-review"])
+        self.assertEqual(result[0], 0, result[2])
+        self.assertFalse(result[1]["independent_review"])
+        with patch("codex_copilot.delegation.get_quota", return_value=unknown_snapshot("test")):
+            self.assertEqual(self.invoke(["run", "authorize-write", *arguments])[0], 0)
+        verdict = self.invoke(["run", "verify", *arguments, "--engineering", "passed", "--review", "self_passed"])
+        self.assertEqual(verdict[1]["review"], "self_passed")
+        self.assertTrue(self.invoke(["run", "reclassify", *arguments])[1]["independent_review"])
+        self.assertEqual(self.invoke(["run", "close", *arguments, "--outcome", "completed"])[0], 1)
 
     def test_uuid_errors_never_persist_user_content(self):
         self.assertEqual(self.invoke(["run", "begin", "--run-id", "user private task"])[0], 1)

@@ -24,6 +24,8 @@ Planning that implements these decisions: [stage s01](../implementation/stages/s
 
 ## D-03 Implicit invocation policy (follow-up #9)
 
+> 1.4.0 supersedes the default below for new copy installations. Existing installation choices are preserved, and symlink installations keep explicit invocation. See [the current compatibility contract](../compatibility.md#user-data-and-upgrades).
+
 - **Question:** `skill/codex-copilot/agents/openai.yaml` sets `allow_implicit_invocation: true`; an implicit trigger creates run state and reads quota, which can waste the allowance the skill exists to protect.
 - **Evidence:** Codex reads this policy only from `agents/openai.yaml` (default `true`). User config `[[skills.config]] enabled = false` disables a skill entirely; there is no user-level "explicit only" override yet (openai/codex issues #36248, #40874, open). Issue #40600 reports that `false` may also block explicit `$skill` outside the TUI; not reproduced locally (`codex debug prompt-input` does not expand `$skill` for any skill on codex-cli 0.160.1).
 - **Confirmed answer (2026-10-26):** repository default becomes `false`. The installer gains `--implicit-invocation on|off` (default `off`) that writes the installed copy's policy, records the choice in the manifest, preserves it on upgrade, and reports it in `doctor --json`. Users must get clear guidance on what the setting does, why it is off by default, the cost of turning it on, and how to change or check it (CLI output, installation reference, both READMEs).

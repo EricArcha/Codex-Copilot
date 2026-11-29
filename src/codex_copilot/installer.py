@@ -28,6 +28,7 @@ CONFIG_UPDATES: dict[str, Any] = REQUIRED_CONFIG
 AGENT_FILES = (
     "copilot-scout.toml",
     "copilot-investigator.toml",
+    "copilot-planner.toml",
     "copilot-worker.toml",
     "copilot-terra-worker.toml",
     "copilot-reviewer.toml",
@@ -51,9 +52,8 @@ MEASUREMENT_NOTICE = (
     "once for future skill tasks; 'codex-copilot measure off' stops new automatic measurements."
 )
 IMPLICIT_INVOCATION_NOTICE = (
-    "Explicit invocation is $codex-copilot. With implicit invocation on, Codex may start "
-    "the skill by itself, loading its instructions, which can read quota and create run state. "
-    "The default is off to avoid spending allowance on misfires. Change it with "
+    "Explicit invocation is $codex-copilot. New copy installations default to automatic invocation; "
+    "upgrades preserve the recorded choice. Only tasks that need orchestration read quota or create run state. Change it with "
     "'codex-copilot install --implicit-invocation on|off'. Check it with 'codex-copilot doctor --json'."
 )
 LEGACY_IMPLICIT_INVOCATION_NOTICE = (
@@ -524,7 +524,9 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
     if add_to_path and os.name != "nt":
         raise InstallError("--add-to-path manages Windows user PATH only; configure your shell PATH on macOS/Linux")
     current = load_manifest()
-    implicit_invocation = implicit_invocation if implicit_invocation is not None else (current or {}).get("implicit_invocation", "off")
+    if implicit_invocation is None:
+        implicit_invocation = (current.get("implicit_invocation", "off") if current else
+                               "on" if mode == "copy" else "off")
     if not isinstance(implicit_invocation, str) or implicit_invocation not in {"on", "off"}:
         raise InstallError("Implicit invocation must be on or off")
     if mode == "symlink" and implicit_invocation == "on":
@@ -667,12 +669,16 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
         if latest_config != original_config:
             raise InstallError("Codex configuration changed during installation; review a new dry run")
         transaction.text(config_path, updated)
-        original_changes = previous_changes
         retired_changes = [*(current or {}).get("retired_config_changes", []),
-                           *[c for c in original_changes if c["path"] == "service_tier"]]
-        original_changes = [c for c in original_changes if c["path"] != "service_tier"]
-        owned_paths = {change["path"] for change in original_changes}
-        original_changes = [*original_changes, *[asdict(c) for c in changes if c.path not in owned_paths]]
+                           *[c for c in previous_changes if c["path"] == "service_tier"]]
+        owned_changes = {c["path"]: c for c in previous_changes if c["path"] != "service_tier"}
+        for change in changes:
+            prior = owned_changes.get(change.path)
+            if (prior and change.previous_present and type(change.previous_value) is type(prior["installed_value"])
+                    and change.previous_value == prior["installed_value"]):
+                owned_changes[change.path] = dict(prior, installed_value=change.installed_value)
+            else:
+                owned_changes[change.path] = asdict(change)
         previous_path = (current or {}).get("user_path")
         if path_before != path_after:
             if user_path.read() != path_before:
@@ -682,7 +688,7 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
         manifest = {"schema": 2, "version": VERSION, "mode": mode, "installed_at": int(time.time()), "repo_root": str(repo_root()),
                     "implicit_invocation": implicit_invocation,
                     "artifacts": artifacts, "config_path": str(config_path), "config_backup": str(transaction.originals.get(config_path)),
-                    "config_changes": original_changes, "user_path": previous_path if previous_path and previous_path.get("added") else ownership,
+                    "config_changes": list(owned_changes.values()), "user_path": previous_path if previous_path and previous_path.get("added") else ownership,
                     "retired_config_changes": retired_changes,
                     "backup_dir": str(transaction.root)}
         transaction.text(manifest_path(), json.dumps(manifest, indent=2, sort_keys=True) + "\n", 0o600)

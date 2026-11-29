@@ -167,7 +167,7 @@ class InstallationDiagnosticsTests(unittest.TestCase):
         installer.install()
         original = self.config.read_text(encoding="utf-8")
         drifted = original.replace('default_subagent_model = "gpt-6-luna"\n', "").replace(
-            'default_subagent_reasoning_effort = "low"\n', "")
+            'default_subagent_reasoning_effort = "high"\n', "")
         drifted += '\n[[skills.config]]\npath = "user-skill"\nenabled = true\n'
         self.assertNotEqual(original, drifted)
         self.config.write_text(drifted, encoding="utf-8")

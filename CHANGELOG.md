@@ -5,6 +5,19 @@ versions, not retroactively claimed GitHub releases.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-28
+
+- Enable automatic invocation for new copy installations and classify tasks
+  before opening a quota-aware run. Preserve existing invocation preferences.
+- Route bounded L1 implementation to Terra High by default. Reserve a Yellow
+  second call only for the required independent Sol High review. Pin Luna High
+  for focused read-only exploration.
+- Require an accepted independent Sol High Plan + Spec and a reserved final
+  reviewer for heavy Desktop work. Allow a third Green slot for a bounded Terra
+  writer. Keep required review and consumed calls when the scope changes.
+- Record parent verification and independent review separately, including bound
+  planning and review sessions. Existing run records remain readable.
+
 ## [1.3.4] - 2026-11-19
 
 - Show reload guidance only after changes that affect Desktop agents or Skill

@@ -33,10 +33,9 @@ Hidden underscore commands, exact model IDs, effort routing and quota thresholds
 are internal policy interfaces, not fixed forever. Changes still require release
 notes, validated configurations and delegation-budget regression coverage.
 
-From 1.2.0, Green/Yellow L0 recommends Terra (Medium, or Low for Conservative
-Green). Red/Unknown/Critical behavior is preserved. The new managed
-`copilot_terra_worker` pins Terra Medium and implementation-only L1; no grant can
-broaden that level/phase/model/effort policy. It shares the unresolved writer slot
+In 1.2.x and 1.3.x, Green/Yellow L0 recommended Terra (Medium, or Low for
+Conservative Green). The original `copilot_terra_worker` used Terra Medium and
+was limited to L1 implementation. It shared the unresolved writer slot
 with `copilot_worker`, including unknown outcomes. Ordinary review and the fixed
 `model exec` data plane keep Sol. Existing records and schemas remain readable;
 an upgrade adds the new fingerprinted agent without replacing unrelated settings.
@@ -95,13 +94,30 @@ versions to later 1.x versions. Historical fixtures are immutable source snapsho
 Do not require downgrades to be supported; recovery uses installer backups and
 journals, not overwriting user data with an older installation.
 
-Implicit Skill invocation defaults to `off`; explicit invocation is `$codex-copilot`.
+From 1.4.0, new copy installations default to implicit invocation `on`; explicit invocation
+continues to use `$codex-copilot`.
 The installer records `implicit_invocation` (`on` or `off`) and preserves it on upgrade.
 Legacy manifests without the field remain readable; upgrading them switches to `off`
 with a notice unless `--implicit-invocation on` is given. Enabling implicit invocation
 requires copy mode and changes only the installed Skill copy; symlink installs use
 the repository default `off`. Restart Desktop after changing the choice. Doctor adds
 `implicit_invocation`, reporting `unknown` when no manifest or field is present.
+
+New native L3 runs require `run begin --workflow heavy` with a closing reserve. The
+new `light`, `standard` and `heavy` Desktop workflows use optional fields on the
+existing run ledger. Historical runs without those fields keep their existing
+reservation rules and counts. Completed planner, writer and reviewer receipts
+remain opaque. Complete or checkpoint roles pinned to the previous Terra or Luna
+effort before upgrading, because a follow-up cannot change its model or effort.
+The installer manages Luna High, Terra High and a read-only Sol High planner
+through the normal ownership and fingerprint checks.
+
+Managed Desktop mutations bind to the original thread UUID. Planning and
+independent review receipts require distinct child sessions. Yellow L1 with
+required review needs a completed Terra implementation before the Sol review.
+Heavy work requires Green capacity for independent planning and review before
+authorization to write. A bounded Terra writer may use the third Green slot.
+Role, model, effect and publication evidence remain separate.
 
 Product version, installer manifest schema, quota cache fields and measurement /
 trace schemas evolve separately. Read supported old records with defaults for
@@ -201,7 +217,8 @@ consumption recovery. No automatic history migration, reset or deletion is perfo
 
 A run may dispatch only one fresh final-review session without a bounded user grant.
 Rechecks use a follow-up of that reviewer session and still consume cumulative child
-and total-call capacity; investigator → final review exhausts the two-child Green budget.
+and total-call capacity. Investigator → final review exhausts the legacy two-child
+Green budget; 1.4.0 Desktop workflows apply the route-specific caps above.
 Legacy recovered consumption retains its existing limits without inferring prior sessions.
 
 `run begin/status/checkpoint/close`, `grant`, `model exec` and `release-check` are
@@ -214,7 +231,7 @@ caller's responsibility; publication_eligible does not grant publication permiss
 
 `model exec` supports CLI installations exposing all required isolation feature flags
 (tested with 0.160.1); unsupported installations fail before generation. It constructs
-GPT-6.1 Sol Medium arguments without caller overrides and uses an empty stable cwd,
+GPT-6.2 Sol Medium arguments without caller overrides and uses an empty stable cwd,
 read-only sandbox and disabled host tools. Output belongs to the caller; Copilot stores
 no prompts, responses, raw receipts or CLI command text. Native Codex session storage
 is used for explicitly bound continuations. At-most-once applies to managed CLI starts,

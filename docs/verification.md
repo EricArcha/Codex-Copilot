@@ -1,5 +1,28 @@
 # Verification evidence
 
+## Desktop task routing candidate 1.4.0 — 2026-11-28
+
+- Local verification passed 253 of 260 tests, with seven Windows-only skips on
+  macOS. The Skill validator, release metadata and whitespace checks passed.
+  Fresh copy installation in an isolated environment enabled automatic
+  invocation, matched the managed roles and was idempotent.
+- The first independent Sol High terminal-review attempt failed at the platform
+  allowance limit. Its receipt and consumed slot remain in the original run.
+  The user authorized one further attempt. The recovery ledger began at one
+  consumed call and closed its review work at the cumulative limit of two.
+  The second reviewer verified the corrected candidate in the same review turn
+  and passed it without remaining P0–P2 findings. The prior user-approved plan
+  served as planning input for this one-time self-upgrade.
+- The reviewed source was applied to the local copy installation. Doctor
+  reported complete, automatic invocation on, and matching role/configuration
+  artifacts. The saved Sol High and service-tier settings were preserved. A
+  repeated upgrade preview found no changes. A host App Server skills scan
+  from a neutral working directory found one enabled user-level Copilot skill.
+- Fresh Desktop automatic-trigger behavior and actual new Terra/planner
+  dispatches remain pending. The current run has no remaining authorized agent
+  calls. The allowance measurement crossed a window reset, and no comparable
+  old/new allowance experiment was run.
+
 ## Upgrade delivery and Desktop reload guidance — 2026-11-19
 
 - Local suite passed 240 of 247 tests, with seven platform-specific skips.
