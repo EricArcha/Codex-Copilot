@@ -5,6 +5,9 @@ versions, not retroactively claimed GitHub releases.
 
 ## [Unreleased]
 
+- Clarify that bounded changes to accepted inputs, outputs or error behavior
+  require at least L1 routing, including single-file fixes and samples.
+
 ## [1.4.0] - 2026-11-28
 
 - Enable automatic invocation for new copy installations and classify tasks

@@ -1,5 +1,16 @@
 # Verification evidence
 
+## Desktop fresh-chat acceptance of installed 1.4.0 — 2026-11-29
+
+- A naturally phrased fix request in a fresh Desktop chat automatically invoked
+  the installed Skill. The chat classified the single-file sample as L0 even
+  though the requested behavior changed accepted inputs, output counts and
+  error handling. It changed the sample and passed all four existing tests.
+- A gated Sol High reviewer was dispatched in a separate Desktop session and
+  completed the review successfully. The run trace recorded one successful
+  review. This exercise did not dispatch a Terra implementation worker or a
+  planner. It predates the classification clarification in the current source.
+
 ## Desktop task routing candidate 1.4.0 — 2026-11-28
 
 - Local verification passed 253 of 260 tests, with seven Windows-only skips on
