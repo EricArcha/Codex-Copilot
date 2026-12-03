@@ -119,6 +119,17 @@ Heavy work requires Green capacity for independent planning and review before
 authorization to write. A bounded Terra writer may use the third Green slot.
 Role, model, effect and publication evidence remain separate.
 
+New heavy runs may opt into one review rework round with
+`run begin --review-rework terra|parent`. The Terra route fixes the normal and
+maximum budgets at 3 and 5 calls. The parent route uses 2 and 3. Both hold the
+last slot for review. The approved writer route and budget are durable. Rework
+requires findings from a completed first review, the original author, fresh
+engineering checks and a second verdict from the original reviewer. Child
+follow-ups retain the original role, model, effort, profile and session while
+keeping separate request IDs and receipts. This uses optional fields on schema
+1. Records without the opt-in retain their prior rules and counters. Complete
+or checkpoint opted-in runs before switching to a build that predates the flag.
+
 Product version, installer manifest schema, quota cache fields and measurement /
 trace schemas evolve separately. Read supported old records with defaults for
 new optional fields. Any incompatible persisted format needs a tested migration

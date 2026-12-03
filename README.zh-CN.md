@@ -37,6 +37,7 @@ Codex-Copilot 1.0.0 建立了安装、CLI/JSON 兼容性及发布边界。GitHub
 
 | 日期 | 里程碑 | 主要变化 |
 | --- | --- | --- |
+| 2026-12-03 | [源码候选：Desktop 重任务返工](CHANGELOG.md#unreleased) | 开工时预留一轮返工，由原写入者和原审查者在同一 run 内完成。 |
 | 2026-11-28 | [1.4.0 源码：Desktop 任务路由](CHANGELOG.md#140---2026-11-28) | 新 copy 安装自动触发，Terra 实现，重任务独立规划与终审。 |
 | 2026-11-19 | [1.3.4 源码：升级交付](CHANGELOG.md#134---2026-11-19) | 覆盖合并、清理分支和本地同步，只在对应功能发生变更时提示重新加载。 |
 | 2026-11-19 | [1.3.3 源码：桌面端模型确认](CHANGELOG.md#133---2026-11-19) | Desktop 聊天在安装后展示本次推荐，并单独确认是否应用。 |
@@ -172,7 +173,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 PowerShell 先设置 `$env:PYTHONPATH = 'src'`，再执行 `python -m unittest discover -s tests -v`。还需按 [AGENTS.md](AGENTS.md) 运行 Skill Creator 的 `quick_validate.py`。产品运行时仅依赖标准库；PyYAML 只用于外部 Skill 验证器。CI 覆盖三平台的 Python 3.11–3.14。符号链接测试按真实能力处理，普通 Windows 用户的 copy 安装仍完整验证。
 
-实际本地验证结果与未验证限制见 [验收记录](docs/verification.md)；已执行的 CI 结果以 PR checks 为准。
+维护者的合并或直推流程见 [贡献指南](CONTRIBUTING.md)。本地结果和 CI 链接见 [验收记录](docs/verification.md)。
 
 
 ## 安装验收与升级

@@ -38,6 +38,7 @@ Newest first. Source-version milestones are distinguished from published release
 
 | Date | Milestone | What changed |
 | --- | --- | --- |
+| 2026-12-03 | [Source candidate for heavy Desktop rework](CHANGELOG.md#unreleased) | One pre-budgeted repair round with the original writer and reviewer in the same run. |
 | 2026-11-28 | [1.4.0 source: Desktop task routing](CHANGELOG.md#140---2026-11-28) | Automatic invocation for new copy installs, Terra implementation, and independent heavy planning and review. |
 | 2026-11-19 | [1.3.4 source: Upgrade delivery](CHANGELOG.md#134---2026-11-19) | Covers merge, cleanup and local sync, with reload guidance tied to actual changes. |
 | 2026-11-19 | [1.3.3 source: Desktop model confirmation](CHANGELOG.md#133---2026-11-19) | Desktop chat shows and confirms the current model recommendation after installation. |
@@ -173,7 +174,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 PowerShell: `$env:PYTHONPATH = 'src'`, then `python -m unittest discover -s tests -v`. Also run the Skill Creator `quick_validate.py` as specified in [AGENTS.md](AGENTS.md). Product code uses only the standard library; PyYAML is only for the external validator. CI covers Python 3.11–3.14 on all three platforms. Symlink tests probe actual capability; ordinary-user Windows copy installation remains fully tested.
 
-See [verification evidence and remaining limits](docs/verification.md) for the actual local results; consult PR checks for executed CI results.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the maintainer integration paths and [verification evidence](docs/verification.md) for local results and links to CI.
 
 
 ## Verify and upgrade

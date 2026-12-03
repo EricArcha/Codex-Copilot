@@ -44,8 +44,13 @@ On Windows PowerShell, use `$env:PYTHONPATH = 'src'`, then `python -m unittest d
 Follow [CONTRIBUTING.md](CONTRIBUTING.md), [release policy](docs/releasing.md) and
 [compatibility contract](docs/compatibility.md). `VERSION` is authoritative; run
 `python3 scripts/check_release.py` before completion and with `--tag v<version>`
-before release. Update CHANGELOG for user-facing changes. Permission, installation
-/migration and delegation changes require L3 independent final review.
+before release. Update CHANGELOG for user-facing changes. A sole maintainer's
+verified changes may go directly to `main` when branch protections allow it.
+Permission, installation/migration and delegation changes are L3 and normally
+receive independent final review. For source integration, the sole maintainer
+may explicitly authorize parent review for a specific candidate. Record the
+choice, verification and any remaining limits. Formal releases follow their
+own review gates.
 
 ## Responsibility boundaries and change fences
 
@@ -74,12 +79,14 @@ before release. Update CHANGELOG for user-facing changes. Permission, installati
   entry; compatibility = supported/stable behavior; releasing = publication gates;
   CHANGELOG = user-visible version history; verification = dated evidence, never
   new policy. README summarizes and links. Keep each rule in its owner's document.
-- Every PR states its responsibility owner, interfaces/trust boundaries touched
-  and explicit exclusions. New files must have a current requirement and owner;
-  amend an existing owner document before creating another governance document.
+- Record the responsibility owner, affected interfaces or trust boundaries
+  and exclusions in the PR or direct integration record. New files need a
+  current requirement and owner. Amend an existing owner document before
+  creating another governance document.
 - Changes to trust sources, sandbox access, installed artifacts/settings, schema,
   model/effort permissions, delegation budget or data collection need explicit
-  requirements, compatibility impact, relevant regressions and L3 final review.
+  requirements, compatibility impact, relevant regressions and L3 review under
+  the governance rules above.
   No silent automatic install/escalation, caller-provided quota authorization,
   periodic quota polling, extra telemetry or destructive recovery.
 

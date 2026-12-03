@@ -1,5 +1,32 @@
 # Verification evidence
 
+## Heavy Desktop rework source candidate — 2026-12-03
+
+- On macOS, 261 of 268 tests passed, with seven Windows-only skips. CLI
+  integration exercised both rework routes with simulated Green quota and
+  native-session receipts, reaching 5/5 for Terra and 3/3 for the parent.
+  Gate tests covered stale evidence, session mismatches, unresolved writers,
+  low quota, the closing slot and recovery of the previous 3/3 policy. The
+  Skill validator, release metadata and whitespace checks passed.
+- A copy in an isolated installation reported complete managed artifacts.
+  The copied launcher accepted the Terra rework budget with zero consumed
+  calls. This installation used an isolated Codex home without a login.
+- The installed baseline authorized independent planning in the current
+  Desktop chat and recorded the completed native planner session. Trusted
+  quota then returned Yellow, and the baseline denied parent write
+  authorization. The verification run stopped at a checkpoint. Live native
+  Terra repair and reviewer continuation with the candidate Skill, and
+  independent L3 final review of the source candidate, remain pending.
+- The sole maintainer explicitly authorized parent review for source integration
+  of `2c0f3be`. The parent reviewed the budget, receipt binding, review
+  evidence and legacy behavior, and ran the full local suite again. Eight
+  concurrent repair requests and eight concurrent recheck requests each
+  produced one reservation. A cancelled recheck kept completion blocked.
+  In the current Desktop chat, the candidate CLI read a trusted Red
+  observation and denied parent write authorization with zero calls consumed.
+  The positive native continuation path still needs live verification.
+  [Cross-platform CI for the product candidate](https://github.com/EricArcha/Codex-Copilot/actions/runs/47028604887) passed all 13 jobs.
+
 ## Desktop fresh-chat acceptance of installed 1.4.0 — 2026-11-29
 
 - A naturally phrased fix request in a fresh Desktop chat automatically invoked

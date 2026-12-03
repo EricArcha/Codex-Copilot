@@ -5,6 +5,10 @@ versions, not retroactively claimed GitHub releases.
 
 ## [Unreleased]
 
+- Budget one round of heavy Desktop rework at kickoff. The original writer
+  addresses the first review's findings, reruns engineering checks and returns
+  the candidate to the original reviewer in the same run. Existing budgets
+  and receipts remain durable.
 - Clarify that bounded changes to accepted inputs, outputs or error behavior
   require at least L1 routing, including single-file fixes and samples.
 
