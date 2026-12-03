@@ -1,5 +1,22 @@
 # Verification evidence
 
+## Desktop planning and resume source update — 2026-12-04
+
+- Reviewed the explicit planning request, a request to implement a heavy change,
+  and the handoff from an existing draft to implementation. Planning-only
+  ends at the draft. Heavy implementation still requires bound independent
+  planning evidence and normal write authorization.
+- Walked through the Mole case against the candidate instructions. A missing
+  dispatch setting awaiting approval leads to a checkpoint. An unchanged blocker
+  on the next resume leads back to that checkpoint. A verified repair returns to
+  the original delivery. Moving ahead while blocked requires an already authorized
+  delivery with its own acceptance in the plan or checkpoint.
+- The macOS suite passed 261 of 268 tests, with seven Windows-only skips. Skill
+  validation and release metadata checks passed. In an isolated copy install,
+  App Server listed the candidate as enabled with the planning entry.
+- App Server discovery and the scenario review do not exercise an automatic
+  Desktop continuation. That behavior remains unverified in a live resumed turn.
+
 ## Heavy Desktop rework source candidate — 2026-12-03
 
 - On macOS, 261 of 268 tests passed, with seven Windows-only skips. CLI

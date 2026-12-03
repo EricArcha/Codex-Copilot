@@ -5,6 +5,10 @@ versions, not retroactively claimed GitHub releases.
 
 ## [Unreleased]
 
+- Draft a Plan + Spec in Desktop with `$codex-copilot plan <scope>`. Later
+  implementation can reuse the draft through the existing heavy planning gate.
+- Resume long Desktop tasks from the first unfinished acceptance condition.
+  Checkpoint an unchanged blocker and return to the original delivery when it clears.
 - Budget one round of heavy Desktop rework at kickoff. The original writer
   addresses the first review's findings, reruns engineering checks and returns
   the candidate to the original reviewer in the same run. Existing budgets

@@ -1,6 +1,6 @@
 ---
 name: codex-copilot
-description: Route Codex Desktop repository fixes and feature work to appropriate models, bounded agents and independent review. Use for requests to diagnose, implement or review a repository change. Ordinary questions and micro-edits need no orchestration.
+description: Plan, diagnose, implement or review repository changes in Codex Desktop. Use $codex-copilot plan to draft a Plan and Spec before implementation. Route managed work to bounded agents and independent review. Ordinary questions and micro-edits need no orchestration.
 metadata:
   short-description: Quota-aware Desktop development orchestration
 ---
@@ -13,6 +13,7 @@ This workflow is for Codex Desktop. Only the user may manually redeem a reset cr
 
 Read applicable repository instructions and inspect the smallest useful scope. Before a run or write, compare the intended observable behavior with the current behavior and identify authorized work, risk, acceptance and independent-review requirements using [routing.md](references/routing.md).
 
+- Use [planning only](references/context.md#plan-and-spec) for `$codex-copilot plan <scope>` or a request explicitly limited to a Plan + Spec. Draft it in the current chat and stop before implementation.
 - Ordinary questions and L0 micro-edits that permit self-verification exit orchestration before doctor, quota, ledger or dispatch. Honor any known quota pause. If a micro-edit requires independent review, use the managed L0 review route.
 - For read-only work, keep the requested scope read-only. Delegate diagnosis only when it has an independent, bounded result.
 - For other work, classify first. A bounded change to accepted inputs, outputs or error behavior is at least L1. Ordinary L2 crosses existing module boundaries, and heavy L2/L3 needs independent planning and final review. Review is required by default. Never reduce classification because of quota.
@@ -22,10 +23,10 @@ Read applicable repository instructions and inspect the smallest useful scope. B
 1. For managed routes, check installation with `codex-copilot doctor --skip-quota --json`, then use `status --json` and `profile show`. Consult [installation.md](references/installation.md) only for installation and recovery, and [quota.md](references/quota.md) for quota failures. Follow the existing authorization rules for configuration changes.
 2. Begin the [Desktop execution run](references/execution.md#desktop-development). Show one line with model, tier and effort before dispatching a light task. Show the [heavy kickoff card](references/routing.md#heavy-kickoff-card), including the first delivery and one rework round, before planning. Notify users if optional measurement is enabled. Reuse the Start snapshot and UUID as described in [metrics.md](references/metrics.md).
 3. For bounded L1 fixes, actually dispatch Terra 6.1 High unless the verified parent is already equally suitable Terra High or the gate denies the call. Keep Luna High read-only. Keep one writer and send narrow context. Report a real failure before using an eligible parent fallback.
-4. For heavy tasks, confirm a feasible planner, original writer and reviewer before planning, and budget their continuation if review finds issues. Dispatch Sol 6.2 High as the independent planner. Bind its completed session and accept the Plan + Spec before writing. Prefer Terra High for a complete, bounded handoff. When the parent writes, verify the active model and effort. Hold a checkpoint when a required role cannot run.
+4. For heavy tasks, confirm a feasible planner, original writer and reviewer before planning, and budget their continuation if review finds issues. Dispatch Sol 6.2 High as the independent planner. Give it any existing Plan + Spec to validate and update. Bind its completed session and accept the Plan + Spec before writing. Prefer Terra High for a complete, bounded handoff. When the parent writes, verify the active model and effort. Hold a checkpoint when a required role cannot run.
 5. Run the [delegation gate](references/routing.md#native-dispatch) before each actual Desktop dispatch or continuation. Only a new successful reservation authorizes the named role. Record the actual session receipt. Run parent write authorization before the parent edits managed work. A worker with unknown write status must be resolved before the parent takes over.
 
-Use the [data-plane workflow](references/execution.md#call-once-resume-honestly) for bulk generation, evaluation, repair or scoring. Consult [context.md](references/context.md) for long or paused work.
+Use the [data-plane workflow](references/execution.md#call-once-resume-honestly) for bulk generation, evaluation, repair or scoring. Before taking the next action on a long or paused Desktop task, apply the [resume check](references/context.md#resume-a-long-task).
 
 ## Verify and finish
 
