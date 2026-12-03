@@ -17,6 +17,15 @@
   authorization. The verification run stopped at a checkpoint. Live native
   Terra repair and reviewer continuation with the candidate Skill, and
   independent L3 final review of the source candidate, remain pending.
+- The sole maintainer explicitly authorized parent review for source integration
+  of `2c0f3be`. The parent reviewed the budget, receipt binding, review
+  evidence and legacy behavior, and ran the full local suite again. Eight
+  concurrent repair requests and eight concurrent recheck requests each
+  produced one reservation. A cancelled recheck kept completion blocked.
+  In the current Desktop chat, the candidate CLI read a trusted Red
+  observation and denied parent write authorization with zero calls consumed.
+  The positive native continuation path still needs live verification.
+  [Cross-platform CI for the product candidate](https://github.com/EricArcha/Codex-Copilot/actions/runs/47028604887) passed all 13 jobs.
 
 ## Desktop fresh-chat acceptance of installed 1.4.0 — 2026-11-29
 

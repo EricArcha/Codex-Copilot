@@ -173,7 +173,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 PowerShell 先设置 `$env:PYTHONPATH = 'src'`，再执行 `python -m unittest discover -s tests -v`。还需按 [AGENTS.md](AGENTS.md) 运行 Skill Creator 的 `quick_validate.py`。产品运行时仅依赖标准库；PyYAML 只用于外部 Skill 验证器。CI 覆盖三平台的 Python 3.11–3.14。符号链接测试按真实能力处理，普通 Windows 用户的 copy 安装仍完整验证。
 
-实际本地验证结果与未验证限制见 [验收记录](docs/verification.md)；已执行的 CI 结果以 PR checks 为准。
+维护者的合并或直推流程见 [贡献指南](CONTRIBUTING.md)。本地结果和 CI 链接见 [验收记录](docs/verification.md)。
 
 
 ## 安装验收与升级

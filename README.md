@@ -174,7 +174,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 PowerShell: `$env:PYTHONPATH = 'src'`, then `python -m unittest discover -s tests -v`. Also run the Skill Creator `quick_validate.py` as specified in [AGENTS.md](AGENTS.md). Product code uses only the standard library; PyYAML is only for the external validator. CI covers Python 3.11–3.14 on all three platforms. Symlink tests probe actual capability; ordinary-user Windows copy installation remains fully tested.
 
-See [verification evidence and remaining limits](docs/verification.md) for the actual local results; consult PR checks for executed CI results.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the maintainer integration paths and [verification evidence](docs/verification.md) for local results and links to CI.
 
 
 ## Verify and upgrade

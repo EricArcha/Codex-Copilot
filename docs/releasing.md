@@ -16,13 +16,14 @@ when preparing a formal release.
 
 ## Publication sequence
 
-1. Sync main without overwriting user work; develop in a `codex/` branch.
+1. Sync `main` while preserving user work and prepare a scoped candidate.
 2. Update VERSION, its mirror and CHANGELOG. Run `python3 scripts/check_release.py`.
-3. Pass the full unit suite, Skill validator and all applicable cross-platform CI
-   jobs. Verify upgrades from the supported previous versions. Permission,
+3. Pass the full unit suite and Skill validator. Verify upgrades from supported
+   previous versions. Permission,
    installation/migration and delegation changes require L3 independent review.
-4. Land the release changes via the PR process in [CONTRIBUTING.md](../CONTRIBUTING.md).
-5. Wait for verification on the resulting main commit. Run
+4. Land the release changes using the applicable integration path in
+   [CONTRIBUTING.md](../CONTRIBUTING.md).
+5. Pass all applicable cross-platform CI jobs on the resulting `main` commit. Run
    `python3 scripts/check_release.py --tag v<version>` on that exact commit.
    Tag validation also rejects uncommitted/untracked content in product trees;
    root-level user files outside those trees remain excluded from installation.
@@ -40,8 +41,8 @@ when preparing a formal release.
 Never publish while required validation fails. Never move or reuse a published
 version/tag. For a release defect, publish a new PATCH or MINOR as appropriate;
 stop distribution of a faulty release and document recovery. Keep verification
-and review evidence in the PR and docs/verification.md. CI enforcement supplements
-this policy; no branch-protection setting change is implied.
+and review evidence in [docs/verification.md](verification.md), and link to it
+from the PR when one is used. GitHub branch protections continue to apply.
 
 Release-source checks also reject ignored non-runtime files inside product trees
 (e.g. credentials); generated .pyc/.pyo, which the installer omits, are the only exceptions.

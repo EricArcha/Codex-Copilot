@@ -4,9 +4,8 @@ Read [AGENTS.md](AGENTS.md), [compatibility](docs/compatibility.md) and
 [release policy](docs/releasing.md) before changing public behavior.
 
 Keep one writer. Use read-only bounded agents only through the Skill delegation
-gate. Normal changes require focused verification and independent review when
-required by the Skill; permission, installation/migration or delegation changes
-are L3 and require an independent final review. Fix findings before merging.
+gate. Match the verification and review to the change under [AGENTS.md](AGENTS.md).
+Fix findings before integrating the candidate.
 
 Use the local checks in [AGENTS.md](AGENTS.md), including `python3 scripts/check_release.py`.
 Do installation experiments with all five path overrides in temporary directories.
@@ -39,44 +38,46 @@ completed stages, the blocker, and the single action that can unblock delivery.
 
 ## Choose a merge path
 
-Low-risk documentation edits can go directly to `main` after the local checks
-in [AGENTS.md](AGENTS.md) pass and when repository protections allow it. This
-covers typos, wording clarifications that preserve meaning, and ordinary link
-repairs. Changes to installation or usage instructions, compatibility claims,
-version or release history, or governance use a PR.
+For sole-maintainer work, run the applicable checks and review on the exact
+candidate, then push directly to `main` without force when branch protections
+allow it. For cosmetic README-only edits such as typo, wording and link
+repairs, use the local diff, formatting and link checks in [AGENTS.md](AGENTS.md).
+Use a PR when branch protections require one, when the maintainer wants a
+shared review discussion, or when coordinating an outside contribution.
+An existing PR can carry the work through integration.
 
-Use a short `codex/` branch and PR for code, installer, migration, permission,
-delegation, CI and other changes that need verification before reaching `main`.
-Use the PR path if repository protections require it. Start required independent
-review alongside PR CI after focused local checks pass and finish the full local
-checks. Merge only after CI and required review pass for the exact candidate.
-Fix failures within scope and reverify if the PR head or base moves. Pin the
-verified head for the merge.
-
-CI runs on PRs, pushes to `main`, and version tags.
-A feature branch push has no separate CI run.
-The `main` run verifies the merged commit and gates publication. See the
-[release policy](docs/releasing.md) for the full publication sequence.
+For a PR, run its CI and complete the applicable review before merge. Pin the
+verified head and recheck the candidate if the head or base moves. For direct
+integration, verify the outgoing commit against current `main`, then check
+the `main` CI run after the push. CI runs on PRs, pushes to `main`, and version
+tags. A feature branch push has no separate CI run. Publication follows the
+[release policy](docs/releasing.md).
 
 Give the independent reviewer the candidate SHA, affected behavior, risk
 boundaries and existing check results. Use the Skill's
 [review continuation policy](skill/codex-copilot/references/routing.md#final-review-continuation)
 for bounded follow-up and stalled reviews.
 
-PRs describe the concrete problem, resulting behavior, compatibility impact,
-tests and material limitations. Keep relevant evidence in docs/verification.md;
-never include secrets or raw authentication/error output. Update CHANGELOG for
-user-facing changes. Do not create new governance documents when an existing
-rule can be clarified in its current home.
+When the maintainer authorizes parent review of an L3 source candidate, record
+the authorization and review findings for the exact commit. Keep native Desktop
+evidence and automated results identifiable in the record. The repository's
+integration choice leaves the product's runtime gates and formal release checks
+in effect.
+
+Record the concrete problem, resulting behavior, compatibility impact, tests
+and material limitations in the commit or PR description. Keep relevant evidence
+in [docs/verification.md](docs/verification.md) and exclude secrets or raw
+authentication errors. Update CHANGELOG for user-facing changes. Amend existing
+governance documents when the owning rule needs clarification.
 Include the bilingual README milestone check from [AGENTS.md](AGENTS.md) in
 each update's documentation review.
 
 ## Change boundary checklist
 
-Each PR includes three brief statements: responsibility owner, interfaces/trust
-boundaries changed, and exclusions. Explain why a new file belongs to that owner.
-Keep normative rules in their owner documents listed in AGENTS.md; link instead
-of duplicating. Verification records report evidence rather than setting policy.
+Record the responsibility owner, affected interfaces or trust boundaries, and
+exclusions. Explain why a new file belongs to that owner. Keep normative rules
+in their owner documents listed in AGENTS.md and link to them. Use verification
+records for evidence.
 For a proposed expansion outside Desktop orchestration, stop scope creep and
 obtain explicit user requirements before implementation. Do not silently add a
 service, permission grant, background task or installed artifact.
