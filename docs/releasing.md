@@ -10,9 +10,9 @@ MINOR for compatible features, MAJOR for changes breaking the guarantees in
 MAJOR. The existing 0.1.0 and 0.1.1 source versions were not tagged GitHub releases;
 1.0.0 establishes the first stable contract. Do not invent historical releases.
 
-For ordinary contributions and merges, see [CONTRIBUTING.md](../CONTRIBUTING.md).
-Publish when users need a fixed version to install. The following checks apply
-when preparing a formal release.
+For ordinary source pushes, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+The following checks apply when the maintainer explicitly requests a versioned
+release for users to install.
 
 ## Publication sequence
 
@@ -34,9 +34,10 @@ when preparing a formal release.
    version, doctor, repeat-install idempotence and live quota in host-approved
    execution. Verify the affected Desktop behavior using the
    [Desktop acceptance checks](../skill/codex-copilot/references/installation.md#acceptance-after-install-or-upgrade).
-   Reuse relevant current-chat evidence when the tagged source leaves the
-   verified behavior and its inputs intact. If a required Desktop check remains,
-   record exactly what is missing. A terminal check supplies terminal evidence.
+   Select live checks by the affected behavior under [AGENTS.md](../AGENTS.md).
+   Reuse evidence when the tagged source preserves the verified behavior and
+   its relevant inputs. Record what remains uncovered and retain the distinction
+   between CLI and live Desktop evidence.
 
 Never publish while required validation fails. Never move or reuse a published
 version/tag. For a release defect, publish a new PATCH or MINOR as appropriate;

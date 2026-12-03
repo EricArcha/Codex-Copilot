@@ -11,6 +11,13 @@ Use the local checks in [AGENTS.md](AGENTS.md), including `python3 scripts/check
 Do installation experiments with all five path overrides in temporary directories.
 Never write a developer's persistent PATH or reset account state to pass tests.
 
+## Delivery terms
+
+In this repository, “发布” alone means pushing the verified source to the
+intended remote. Confirm the remote commit and the applicable CI result.
+An explicit request for a versioned release or GitHub Release follows the
+[release policy](docs/releasing.md).
+
 ## Upgrade delivery
 
 An explicit request for “升级交付” or “upgrade delivery” in this project covers
@@ -45,6 +52,14 @@ repairs, use the local diff, formatting and link checks in [AGENTS.md](AGENTS.md
 Use a PR when branch protections require one, when the maintainer wants a
 shared review discussion, or when coordinating an outside contribution.
 An existing PR can carry the work through integration.
+
+Classify the change before choosing its review and acceptance checks. For
+routine work, use parent review and the applicable tests. For L3, identify any
+required independent reviewer and check feasibility before implementation.
+Start the required review alongside CI when the candidate is ready. Reuse
+review and test evidence for the behavior it covers when the reviewed code
+and relevant inputs match. If a material change affects that evidence, rerun
+the affected checks and obtain the applicable recheck.
 
 For a PR, run its CI and complete the applicable review before merge. Pin the
 verified head and recheck the candidate if the head or base moves. For direct

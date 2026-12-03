@@ -56,9 +56,12 @@ own review gates.
 
 - Product scope is Codex Desktop development orchestration: allowance-aware routing,
   bounded delegation, safe managed installation and privacy-safe measurement.
-  Desktop chat is the primary user path. Implement and verify affected Desktop
-  flows before marking a user-facing change complete. The CLI supports those
-  flows and must not take priority over them; terminal verification is supplemental.
+  Desktop chat is the primary user path. Choose acceptance checks for the
+  behavior that changed. Use focused live checks for affected native behavior
+  that existing evidence and automated checks do not cover. Reuse applicable
+  Desktop evidence and record gaps. A successful native continuation is
+  required only when the change's acceptance needs that evidence. Terminal
+  checks substantiate CLI and ledger behavior.
   Do not expand it into a general agent framework, billing service, credential
   manager, global sandbox configurator or telemetry collector.
 - `skill/codex-copilot/SKILL.md` is the short workflow entry point; references contain
