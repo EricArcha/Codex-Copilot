@@ -159,17 +159,21 @@ def final_role(level: TaskLevel, profile: Profile, astra_unavailable: bool = Fal
 
 
 def desktop_role_allowed(data: dict[str, Any], band: QuotaBand, role: str, phase: str,
-                         astra_unavailable: bool) -> bool:
+                         astra_unavailable: bool, *, after_calls: int = 0) -> bool:
     level, profile = TaskLevel(data["task_level"]), Profile(data["profile"])
     count, workflow = data["child_consumed"], data["workflow"]
     if workflow == "heavy":
         if band is not QuotaBand.GREEN:
             return False
+        rework = data["policy"].get("review_rework")
         if phase == "planning":
-            return role == "copilot_planner" and count < 2
+            return role == "copilot_planner" and count < (1 if rework else 2)
         if phase == "implementation":
-            return role == "copilot_terra_worker" and count == 1
-        return phase == "final_review" and role == final_role(level, profile, astra_unavailable) and count < 3
+            return (role == "copilot_terra_worker" and rework != "parent"
+                    and (count == 1 or (rework == "terra" and count == 3)))
+        cap = data["policy"]["worst_calls"] if rework else 3
+        return (phase == "final_review" and role == final_role(level, profile, astra_unavailable)
+                and count + after_calls < cap)
     if workflow == "light":
         if phase == "implementation":
             return level is TaskLevel.L1 and role == "copilot_terra_worker" and count == 0 and band in {QuotaBand.GREEN, QuotaBand.YELLOW}
@@ -243,6 +247,8 @@ def dispatch(
     event["outcome"] = call["outcome"] or "dispatched"
     if not call["replayed"]:
         _record_best_effort({k: v for k, v in event.items() if k != "replayed"})
+    if call["followup_id"] and state["policy"].get("review_rework"):
+        event["session_id"] = call["session_id"]
     return event
 
 
@@ -254,7 +260,8 @@ def authorize_write(run_id: str, *, astra_unavailable: bool = False) -> dict[str
         require_dispatch_config()
         profile = Profile(state["profile"])
         dispatch_spec(final_role(TaskLevel(state["task_level"]), profile, astra_unavailable), profile)
-    return execution.authorize_write(run_id, get_quota(), astra_unavailable=astra_unavailable)
+    snapshot = get_quota(refresh=True) if state["policy"].get("review_rework") else get_quota()
+    return execution.authorize_write(run_id, snapshot, astra_unavailable=astra_unavailable)
 
 
 def _dispatch_event(run_id: str, call: dict[str, Any]) -> dict[str, Any]:

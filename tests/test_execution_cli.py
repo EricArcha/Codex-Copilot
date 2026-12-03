@@ -1,15 +1,19 @@
 import json
 import os
+import shutil
 import tempfile
 import unittest
 import uuid
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
 from codex_copilot.cli import main, _parser
 from codex_copilot import execution
+from codex_copilot.config_edit import apply_updates
+from codex_copilot.config_policy import REQUIRED_CONFIG
 from codex_copilot.quota import unknown_snapshot
 from codex_copilot.release_identity import check
 
@@ -63,6 +67,60 @@ class ExecutionCliTests(unittest.TestCase):
         self.assertEqual(verdict[1]["review"], "self_passed")
         self.assertTrue(self.invoke(["run", "reclassify", *arguments])[1]["independent_review"])
         self.assertEqual(self.invoke(["run", "close", *arguments, "--outcome", "completed"])[0], 1)
+
+    def test_desktop_heavy_rework_uses_the_native_dispatch_cli_for_both_writers(self):
+        home = Path(self.tmp.name) / "codex"
+        shutil.copytree(Path(__file__).resolve().parents[1] / "agents", home / "agents")
+        (home / "config.toml").write_text(apply_updates("", REQUIRED_CONFIG)[0], encoding="utf-8")
+        green = replace(unknown_snapshot("test"), band="green", source="app-server")
+        with patch.dict(os.environ, {"CODEX_HOME": str(home)}), patch(
+                "codex_copilot.delegation.get_quota", return_value=green) as get_quota:
+            for writer, normal, limit in (("terra", 3, 5), ("parent", 2, 3)):
+                with self.subTest(writer=writer):
+                    self.run = uid()
+
+                    def run(command, action, *args):
+                        code, result, error = self.invoke([command, action, "--run-id", self.run, *args])
+                        self.assertEqual(code, 0, error)
+                        return result
+
+                    def dispatch(role, phase, original=None):
+                        followup = ("--followup-id", original["request_id"]) if original else ()
+                        receipt = run("_delegate", "dispatch", "--task-level", "L3", "--profile", "balanced",
+                                      "--request-id", uid(), "--role", role, "--phase", phase, *followup)
+                        self.assertFalse(receipt["replayed"])
+                        session_id = original["session_id"] if original else uid()
+                        if original:
+                            self.assertEqual(receipt["session_id"], session_id)
+                        run("_delegate", "complete", "--ordinal", str(receipt["subagent_ordinal"]),
+                            "--outcome", "success", "--session-id", session_id)
+                        return dict(receipt, session_id=session_id)
+
+                    run("run", "begin", "--workflow", "heavy", "--task-level", "L3", "--profile", "balanced",
+                        "--review-rework", writer, "--normal-calls", str(normal), "--worst-calls", str(limit),
+                        "--call-limit", str(limit), "--reserve-calls", "1")
+                    dispatch("copilot_planner", "planning")
+                    run("run", "accept-plan", "--evidence-id", uid())
+                    implementation = None
+                    if writer == "terra":
+                        implementation = dispatch("copilot_terra_worker", "implementation")
+                    else:
+                        run("run", "authorize-write")
+                    run("run", "verify", "--engineering", "passed")
+                    reviewer = dispatch("copilot_final_reviewer", "final_review")
+                    run("run", "verify", "--review", "failed")
+                    before = run("run", "status")
+                    if implementation:
+                        dispatch("copilot_terra_worker", "implementation", implementation)
+                    else:
+                        run("run", "authorize-write")
+                    run("run", "verify", "--engineering", "passed")
+                    dispatch("copilot_final_reviewer", "final_review", reviewer)
+                    run("run", "verify", "--review", "passed")
+                    closed = run("run", "close", "--outcome", "completed")
+                    self.assertEqual((closed["consumed"], closed["calls"][:normal]), (limit, before["calls"]))
+                    self.assertTrue(closed["publication_eligible"])
+            self.assertTrue(all(call.kwargs == {"refresh": True} for call in get_quota.call_args_list))
 
     def test_uuid_errors_never_persist_user_content(self):
         self.assertEqual(self.invoke(["run", "begin", "--run-id", "user private task"])[0], 1)

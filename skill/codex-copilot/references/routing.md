@@ -27,13 +27,24 @@ An L1 may declare self-review only when the scope is local, contracts and shared
 - `gpt-6-luna` High is a named, read-only scout. `gpt-6.2-sol` Medium handles ordinary reasoning, diagnosis and parent implementation. `gpt-6.2-sol` High handles independent planning and review. `gpt-6.2-astra` High is the explicit Premium L3 final reviewer. If Astra is unavailable for a non-quota reason, use the approved Sol High fallback. Max and Ultra are outside the workflow.
 - Before a dispatch, verify the actual executing client's catalog (for example `codex debug models`), account access, and the loaded Desktop role. Pin the model and effort and display the current tier. Use the installed role rather than a generic agent. Terra requires Codex CLI 0.159.0+ and account access.
 - Verify the actual parent model and effort from the active Desktop turn when available. Treat missing metadata as unknown; use the interaction tool when it matters to writer safety or cost. A saved default gives no evidence of the active turn. The Skill does not switch Desktop settings.
-- Heavy work first checks the planner, final reviewer and at least one feasible writer. Prefer a suitable Terra child when a third slot exists and handoff is complete. When implementation needs to stay in the parent, prefer reducing Sol High to Sol Medium in the same chat if Medium is sufficient. If the current model cannot serve at a suitable effort, suggest another supported selection. Verify the next active turn before writing. Using High or Astra for sustained writing needs a concrete reason or an explicit user choice. Required planning and review are mandatory after any selection change.
+- Heavy work first checks the planner, final reviewer and at least one feasible writer. Prefer a suitable Terra child for a complete handoff. When implementation needs to stay in the parent, prefer reducing Sol High to Sol Medium in the same chat if Medium is sufficient. If the current model cannot serve at a suitable effort, suggest another supported selection. Verify the next active turn before writing. Using High or Astra for sustained writing needs a concrete reason or an explicit user choice. Verify the original parent writer's model and effort again before any rework.
+
+## Heavy kickoff card
+
+Show the selected route before planning. List the approved scope, active Desktop model and effort, the sole writer, each child's verified model, tier and effort, and the planned and authorized call counts. Confirm the user authorizes the complete budget, including the calls reserved for rework. Use the live catalog to fill the model fields. These Balanced L3 examples assume a verified Sol Medium parent in tier 2.
+
+| Writer | Original roles | First delivery | One rework round | Authorized total |
+| --- | --- | --- | --- | --- |
+| Terra | Planner and reviewer each use GPT-6.2 Sol High (tier 2). The writer uses GPT-6.1 Terra High (tier 3). | 3 calls for planning, implementation and review | 2 calls for the original Terra and original reviewer. Rerun engineering checks between them. | 5, with the last slot reserved for review |
+| Desktop parent | Planner and reviewer each use GPT-6.2 Sol High (tier 2). The parent writes in the active Desktop chat. | 2 calls for planning and review | 1 call for the original reviewer. The parent needs fresh write authorization and reruns engineering checks. | 3, with the last slot reserved for review |
+
+For a first-delivery-only budget, state the cap and the checkpoint if review finds issues. A user who selects a route with rework authorizes one bounded round within the approved scope. Return to the user if scope, writer, model or total budget must change.
 
 ## Quota and slots
 
 | Band | Remaining | New Desktop routes |
 | --- | --- | --- |
-| Green | Five-hour ≥50% and weekly ≥35% | Light L1 Terra and any required reviewer. Ordinary L2 at most one exploratory/worker slot plus reviewer. Heavy reserves two for planning and final review; a third can be used for a bounded Terra writer. |
+| Green | Five-hour ≥50% and weekly ≥35% | Light L1 Terra and any required reviewer. Ordinary L2 at most one exploratory/worker slot plus reviewer. Heavy first delivery takes 2 calls with a parent writer or 3 with Terra. The approved rework route provides 1 or 2 additional calls respectively. |
 | Yellow | Five-hour ≥30% and weekly ≥20% | Light L1 Terra alone with self-review, or Terra then Sol High if independent review is required. A required-review L1 pauses if Terra cannot complete its part. L0 review-only and code-changing ordinary L2 reserve one reviewer. For a diagnosis without a change, one read-only discovery call may be used. Heavy pauses before planning or writing. |
 | Red | Below the Yellow thresholds and at least 10% in both windows | Pause L2/L3. A light self-reviewed fix may remain in a suitable current parent if its tests can run. No default children, and a required review still blocks any write that cannot be reviewed. |
 | Critical | Under 10% in either window or reached | No code change. Return a checkpoint and the next natural refresh. |
@@ -54,8 +65,10 @@ codex-copilot _delegate dispatch --run-id <uuid> --request-id <uuid> \
 
 Call the named Desktop agent only once for a new result with `replayed=false`. Pass bounded scope, authority and acceptance, and wait for the actual result. Record `_delegate complete --run-id <uuid> --ordinal <n> --outcome <success|failure|cancelled|unknown> --session-id <native-uuid>`. A managed planner and required reviewer must have a successful bound session before their evidence is accepted. The Skill verifies Desktop receipts, and the ledger records the declared receipt. It cannot control actions outside the workflow.
 
-For follow-up, use a fresh request UUID and `--followup-id` to the original request. Keep role, model, effort, phase and session. Prefer a recheck of findings with the original reviewer and retain cumulative limits. If a required recheck cannot be made, return an incomplete checkpoint. For quota permission failures see [quota.md](quota.md).
+For follow-up, use a fresh request UUID and `--followup-id` with the original request UUID. Read the bound session ID from the heavy rework reservation or `run status`. Use the native continuation for that session and keep role, model, tier, effort, profile and phase. Wait for the actual result and record its session ID under the new ordinal. Keep the original writer and reviewer sessions available until acceptance. If a required session cannot continue, return an incomplete checkpoint. For quota permission failures see [quota.md](quota.md).
 
 ## Final review continuation
 
 Give the reviewer the user request, accepted specification if applicable, exact candidate, affected behavior and engineering results. Start review alongside CI when local checks support the candidate. Recheck a stalled review once after ten minutes and continue independent in-scope work while it runs.
+
+For heavy rework, give the original writer only the findings and their acceptance checks. Use the same chat and run, then send the repaired candidate and fresh engineering results to the original reviewer. If the verdict still has findings, or the approved route, quota or session cannot support the next step, record a checkpoint. See [the rework and recovery sequence](execution.md#one-heavy-rework-round).

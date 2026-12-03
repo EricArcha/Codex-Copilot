@@ -1,5 +1,23 @@
 # Verification evidence
 
+## Heavy Desktop rework source candidate — 2026-12-03
+
+- On macOS, 261 of 268 tests passed, with seven Windows-only skips. CLI
+  integration exercised both rework routes with simulated Green quota and
+  native-session receipts, reaching 5/5 for Terra and 3/3 for the parent.
+  Gate tests covered stale evidence, session mismatches, unresolved writers,
+  low quota, the closing slot and recovery of the previous 3/3 policy. The
+  Skill validator, release metadata and whitespace checks passed.
+- A copy in an isolated installation reported complete managed artifacts.
+  The copied launcher accepted the Terra rework budget with zero consumed
+  calls. This installation used an isolated Codex home without a login.
+- The installed baseline authorized independent planning in the current
+  Desktop chat and recorded the completed native planner session. Trusted
+  quota then returned Yellow, and the baseline denied parent write
+  authorization. The verification run stopped at a checkpoint. Live native
+  Terra repair and reviewer continuation with the candidate Skill, and
+  independent L3 final review of the source candidate, remain pending.
+
 ## Desktop fresh-chat acceptance of installed 1.4.0 — 2026-11-29
 
 - A naturally phrased fix request in a fresh Desktop chat automatically invoked

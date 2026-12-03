@@ -113,6 +113,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--profile", choices=tuple(profile.value for profile in Profile))
     run.add_argument("--workflow", choices=tuple(execution.WORKFLOW_LEVELS))
     run.add_argument("--self-review", action="store_true")
+    run.add_argument("--review-rework", choices=tuple(execution.REWORK_CALLS),
+                     help="Begin a heavy run with one budgeted repair by the selected original writer")
     run.add_argument("--astra-unavailable", action="store_true")
     run.add_argument("--normal-calls", type=int)
     run.add_argument("--worst-calls", type=int)
@@ -680,13 +682,16 @@ def main(argv: list[str] | None = None) -> int:
             record(event)
             return 0
         if args.command == "run":
+            if args.review_rework is not None and args.action != "begin":
+                raise execution.ExecutionDenied("Choose heavy review rework only when beginning a run")
             if args.action == "begin":
                 result = execution.begin(run_id=args.run_id, normal_calls=args.normal_calls,
                     worst_calls=args.worst_calls, call_limit=args.call_limit, reserve_calls=args.reserve_calls,
                     comparison=args.comparison, quota_limit_pp=args.quota_limit_pp,
                     quota_reserve_pp=args.quota_reserve_pp, resume_consumed=args.resume_consumed,
                     smoke_calls=args.smoke_calls, pilot_calls=args.pilot_calls, batch_calls=args.batch_calls,
-                    task_level=args.task_level, profile=args.profile, workflow=args.workflow, self_review=args.self_review)
+                    task_level=args.task_level, profile=args.profile, workflow=args.workflow,
+                    self_review=args.self_review, review_rework=args.review_rework)
                 if args.quota_limit_pp is not None:
                     print("Optional local account allowance observation guard enabled; percentages are not exact task costs.", file=sys.stderr)
             elif args.action == "status":

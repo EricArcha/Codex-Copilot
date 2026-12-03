@@ -136,6 +136,161 @@ class ExecutionTests(unittest.TestCase):
         ex.verify_desktop(self.run, review="passed")
         self.assertEqual(ex.close(run_id=self.run, outcome="completed")["consumed"], 3)
 
+    def prepare_heavy_findings(self, writer="terra", **budget):
+        self.desktop("L3", "heavy", **budget)
+        self.finish(self.desktop_call("copilot_planner", "planning", "L3"), session_id=uid())
+        ex.accept_plan(self.run, uid())
+        implementation = None
+        if writer == "terra":
+            implementation = self.desktop_call("copilot_terra_worker", "implementation", "L3")
+            self.finish(implementation, session_id=uid())
+        else:
+            ex.authorize_write(self.run, quota())
+        ex.verify_desktop(self.run, engineering="passed")
+        reviewer = self.desktop_call("copilot_final_reviewer", "final_review", "L3")
+        self.finish(reviewer, session_id=uid())
+        ex.verify_desktop(self.run, review="failed")
+        return implementation, reviewer
+
+    def test_legacy_terra_call_limit_and_receipts_survive_green_refresh_and_resume(self):
+        budget = dict(normal_calls=3, worst_calls=3, call_limit=3)
+        writer, reviewer = self.prepare_heavy_findings(**budget)
+        before = ex.close(run_id=self.run, outcome="paused")
+        self.desktop("L3", "heavy", resume_consumed=3, **budget)
+        with self.assertRaisesRegex(ex.ExecutionDenied, "review cannot be reserved"):
+            ex.authorize_write(self.run, quota(reset=2000))
+        with self.assertRaisesRegex(ex.ExecutionDenied, "closing reserve"):
+            self.desktop_call("copilot_terra_worker", "implementation", "L3", followup_id=writer["request_id"])
+        with self.assertRaisesRegex(ex.ExecutionDenied, "closing reserve"):
+            self.desktop_call("copilot_final_reviewer", "final_review", "L3", followup_id=reviewer["request_id"])
+        after = ex.status(self.run)
+        self.assertEqual((after["current_band"], after["consumed"], after["child_consumed"]), ("green", 3, 3))
+        self.assertEqual((after["policy"], after["calls"]), (before["policy"], before["calls"]))
+        with self.assertRaisesRegex(ex.ExecutionDenied, "different budget"):
+            self.desktop("L3", "heavy", review_rework="terra", normal_calls=3, worst_calls=5, call_limit=5)
+
+    def test_legacy_parent_needs_remaining_review_capacity_to_write_again(self):
+        self.prepare_heavy_findings(writer="parent", normal_calls=2, worst_calls=2, call_limit=2)
+        before = ex.status(self.run)
+        with self.assertRaisesRegex(ex.ExecutionDenied, "review cannot be reserved"):
+            ex.authorize_write(self.run, quota(reset=2000))
+        after = ex.status(self.run)
+        self.assertEqual((after["consumed"], after["engineering"], after["review"]), (2, "passed", "failed"))
+        self.assertEqual(after["calls"], before["calls"])
+
+    def test_heavy_terra_repairs_in_original_sessions_and_rechecks_new_candidate(self):
+        budget = dict(review_rework="terra", normal_calls=3, worst_calls=5, call_limit=5)
+        original_writer, original_review = self.prepare_heavy_findings(**budget)
+        paused = ex.close(run_id=self.run, outcome="paused")
+        self.desktop("L3", "heavy", resume_consumed=3, **budget)
+        prior = ex.status(self.run)
+        self.assertEqual((prior["status"], prior["policy"], prior["calls"]),
+                         ("active", paused["policy"], paused["calls"]))
+        with self.assertRaisesRegex(ex.ExecutionDenied, "original|Terra"):
+            ex.authorize_write(self.run, quota())
+        with self.assertRaises(ex.ExecutionDenied):
+            self.desktop_call("copilot_final_reviewer", "final_review", "L3", followup_id=original_review["request_id"])
+        with self.assertRaises(ex.ExecutionDenied):
+            self.desktop_call("copilot_terra_worker", "implementation", "L3", followup_id=original_review["request_id"])
+        with self.assertRaises(ex.ExecutionDenied):
+            self.desktop_call("copilot_terra_worker", "implementation", "L3")
+        options = dict(followup_id=original_writer["request_id"], request_id=uid())
+        repair = self.desktop_call("copilot_terra_worker", "implementation", "L3", **options)
+        self.assertEqual(repair["session_id"], prior["calls"][1]["session_id"])
+        self.assertTrue(self.desktop_call("copilot_terra_worker", "implementation", "L3", **options)["replayed"])
+        with self.assertRaisesRegex(ex.ExecutionDenied, "active write"):
+            ex.verify_desktop(self.run, engineering="passed")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "different session"):
+            self.finish(repair, session_id=uid())
+        with self.assertRaisesRegex(ex.ExecutionDenied, "session"):
+            self.finish(repair)
+        ex.complete(run_id=self.run, request_id=repair["request_id"], outcome="unknown")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "active write"):
+            ex.verify_desktop(self.run, engineering="passed")
+        self.finish(repair, session_id=repair["session_id"])
+        with self.assertRaises(ex.ExecutionDenied):
+            ex.verify_desktop(self.run, review="passed")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "engineering verification"):
+            self.desktop_call("copilot_final_reviewer", "final_review", "L3", followup_id=original_review["request_id"])
+        ex.verify_desktop(self.run, engineering="passed")
+        with self.assertRaises(ex.ExecutionDenied):
+            self.desktop_call("copilot_final_reviewer", "final_review", "L3")
+        recheck = self.desktop_call("copilot_final_reviewer", "final_review", "L3", followup_id=original_review["request_id"])
+        self.assertEqual(recheck["session_id"], prior["calls"][2]["session_id"])
+        self.finish(recheck, session_id=recheck["session_id"])
+        ex.verify_desktop(self.run, review="passed")
+        state = ex.close(run_id=self.run, outcome="completed")
+        self.assertTrue(state["publication_eligible"])
+        self.assertEqual((state["consumed"], state["calls"][:3]), (5, prior["calls"]))
+
+    def test_heavy_parent_repair_requires_original_thread_and_stops_after_recheck(self):
+        _, original_review = self.prepare_heavy_findings(
+            writer="parent", review_rework="parent", normal_calls=2, worst_calls=3, call_limit=3)
+        with patch.dict(os.environ, {"CODEX_THREAD_ID": uid()}):
+            with self.assertRaisesRegex(ex.ExecutionDenied, "original Desktop thread"):
+                ex.authorize_write(self.run, quota())
+        state = ex.authorize_write(self.run, quota())
+        self.assertEqual((state["consumed"], state["engineering"], state["review"]), (2, "pending", "pending"))
+        self.assertEqual(ex.authorize_write(self.run, quota())["rework_review_ordinal"], 2)
+        with self.assertRaises(ex.ExecutionDenied):
+            ex.verify_desktop(self.run, review="passed")
+        ex.verify_desktop(self.run, engineering="passed")
+        recheck = self.desktop_call("copilot_final_reviewer", "final_review", "L3", followup_id=original_review["request_id"])
+        self.finish(recheck, session_id=recheck["session_id"])
+        ex.verify_desktop(self.run, review="failed")
+        with self.assertRaises(ex.ExecutionDenied):
+            ex.authorize_write(self.run, quota())
+        with self.assertRaisesRegex(ex.ExecutionDenied, "incomplete"):
+            ex.close(run_id=self.run, outcome="completed")
+        self.assertEqual(ex.status(self.run)["consumed"], 3)
+
+    def test_heavy_rework_requires_bound_verdict_and_compatible_review_configuration(self):
+        from codex_copilot.delegation import _ROLE_CONFIGURATION
+        self.desktop("L3", "heavy", review_rework="parent", normal_calls=2, worst_calls=3, call_limit=3)
+        self.finish(self.desktop_call("copilot_planner", "planning", "L3"), session_id=uid())
+        ex.accept_plan(self.run, uid())
+        ex.authorize_write(self.run, quota())
+        ex.verify_desktop(self.run, engineering="passed")
+        first_review = self.desktop_call("copilot_final_reviewer", "final_review", "L3")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "completed bound reviewer"):
+            ex.verify_desktop(self.run, review="failed")
+        self.finish(first_review, session_id=uid())
+        with self.assertRaisesRegex(ex.ExecutionDenied, "first-review findings"):
+            ex.authorize_write(self.run, quota())
+        ex.verify_desktop(self.run, review="failed")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "cannot be replaced"):
+            ex.verify_desktop(self.run, review="passed")
+        with patch.dict(_ROLE_CONFIGURATION, {"copilot_final_reviewer": ("gpt-6.1-sol", "high")}):
+            with self.assertRaisesRegex(ex.ExecutionDenied, "original model and effort"):
+                ex.authorize_write(self.run, quota())
+        self.assertEqual(ex.status(self.run)["consumed"], 2)
+
+    def test_heavy_repair_blocks_on_low_quota_even_after_refresh(self):
+        for band in ("yellow", "red", "critical", "unknown"):
+            with self.subTest(band=band):
+                self.run = uid()
+                writer, _ = self.prepare_heavy_findings(
+                    review_rework="terra", normal_calls=3, worst_calls=5, call_limit=5)
+                for current in (band, "green"):
+                    with self.assertRaises(ex.ExecutionDenied):
+                        self.desktop_call("copilot_terra_worker", "implementation", "L3",
+                                          current, followup_id=writer["request_id"])
+                state = ex.status(self.run)
+                self.assertEqual((state["current_band"], state["effective_band"], state["consumed"]),
+                                 ("green", band, 3))
+
+    def test_heavy_recheck_still_needs_green_after_an_authorized_repair(self):
+        _, reviewer = self.prepare_heavy_findings(
+            writer="parent", review_rework="parent", normal_calls=2, worst_calls=3, call_limit=3)
+        ex.authorize_write(self.run, quota())
+        ex.verify_desktop(self.run, engineering="passed")
+        with self.assertRaisesRegex(ex.ExecutionDenied, "quota band"):
+            self.desktop_call("copilot_final_reviewer", "final_review", "L3", "yellow",
+                              followup_id=reviewer["request_id"])
+        self.assertEqual(ex.status(self.run)["consumed"], 2)
+        with self.assertRaisesRegex(ex.ExecutionDenied, "incomplete"):
+            ex.close(run_id=self.run, outcome="completed")
+
     def test_heavy_yellow_has_no_planning_or_writer_even_with_grant(self):
         self.desktop("L2", "heavy", call_limit=3)
         grant = self.grant(phase="planning", category="subagent")

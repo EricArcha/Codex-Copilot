@@ -7,19 +7,32 @@ processes. Run and request IDs are canonical lowercase UUIDs, never task text or
 
 ## Desktop development
 
-For managed development, set the level, profile, workflow and closing reserve once. A Green heavy run that may use a Terra writer can budget three calls:
+For managed development, set the level, profile, workflow and closing reserve once. After the user approves the [heavy kickoff card](routing.md#heavy-kickoff-card), begin a Green heavy run with the chosen original writer and one round of rework.
 
 ```text
 codex-copilot run begin --run-id <uuid> --task-level L3 --profile balanced --workflow heavy \
-  --normal-calls 2 --worst-calls 3 --call-limit 3 --reserve-calls 1
+  --review-rework terra --normal-calls 3 --worst-calls 5 --call-limit 5 --reserve-calls 1
+
+codex-copilot run begin --run-id <uuid> --task-level L3 --profile balanced --workflow heavy \
+  --review-rework parent --normal-calls 2 --worst-calls 3 --call-limit 3 --reserve-calls 1
 ```
 
-Use `light` for L0 with mandatory review or bounded L1, with two call slots for L1 and one for L0 review. Only an eligible L1 can add `--self-review`. The second slot stays available if that L1 later requires independent review. Use `standard` for ordinary L2 and `heavy` for planned L2/L3. The run binds the active Desktop thread UUID in `CODEX_THREAD_ID`. Perform managed mutations in that thread and bind independent child receipts to their separate session IDs. Use a fresh run only for a separate task. Existing records without a workflow retain their recorded rules.
+Use `light` for L0 with mandatory review or bounded L1, with two call slots for L1 and one for L0 review. Only an eligible L1 can add `--self-review`. The second slot stays available if that L1 later requires independent review. Use `standard` for ordinary L2 and `heavy` for planned L2/L3. Omit `--review-rework` for the existing heavy route, including a first-delivery-only cap of 3 for Terra or 2 for the parent. The run binds the active Desktop thread UUID in `CODEX_THREAD_ID`. Perform managed mutations in that thread and bind independent child receipts to their separate session IDs.
 
 - Heavy planning uses `copilot_planner` in phase `planning`. Record its actual completed session, then run `run accept-plan --run-id <uuid> --evidence-id <uuid>`. Keep the specification in chat. If there is material scope change, reclassify, renew and accept planning evidence before expanding writes.
 - Before the parent writes, run `run authorize-write --run-id <uuid>` using trusted quota. A Terra reservation also checks writer safety and the remaining review slot. A writer with unknown outcome blocks takeover. Resolve it with an actual bound session and definitive receipt before handing off.
 - On scope change, run `run reclassify --run-id <uuid>` with the new `--task-level` and `--workflow` if needed. It requires independent review and retains consumed calls. A changed scope invalidates earlier planning acceptance. If the retained budget cannot cover the new route, return a checkpoint.
 - After local engineering checks, run `run verify --run-id <uuid> --engineering passed`. For a required final review, dispatch after that check, bind the actual reviewer session, then record `run verify --run-id <uuid> --review passed` once its verdict passes. For eligible self-review, record `--review self_passed` after inspecting scope and evidence. Close with `run close --outcome completed` only when all required evidence passes.
+
+### One heavy rework round
+
+1. Record the first review's actual completed session as `--outcome success` when the review turn finishes and supplies a verdict. Use `run verify --run-id <uuid> --review failed` for findings on the engineering-verified candidate. A failed, cancelled, or unresolved review call does not supply that verdict.
+2. Stay in the original Desktop chat and run. Limit the patch to issues identified in that review and covered by the accepted Plan + Spec. Confirm the original reviewer is available for native continuation before authorizing the write. For Terra, reserve the `implementation` follow-up with a fresh request ID and the original successful worker request as `--followup-id`. For a parent writer, verify the original model and effort in the active chat and run `run authorize-write --run-id <uuid>` again. Both gates check current quota, the original review route and capacity for the recheck before authorizing edits.
+3. After the write finishes, check the repair diff against the first review's findings, rerun engineering checks and record `--engineering passed` again. In phase `final_review`, reserve the original reviewer's follow-up with a fresh request ID and the first review request UUID as `--followup-id`. Hand it the exact repaired candidate and the new results. Record its actual session receipt and verdict. Only a passing recheck permits completed closure.
+
+Keep the first candidate, findings, repaired candidate reference and engineering results in chat or caller-owned artifacts. The ledger tracks opaque requests, session receipts, verdicts and their order. It relies on the caller for the actual candidate and parent model metadata.
+
+If a role cannot continue, a gate denies capacity or quota, a finding exceeds the approved scope, or the recheck still finds issues, stop at a checkpoint. Keep the current candidate, results, open findings and receipt references. A paused eligible run can resume in its original chat with its original policy and durable count as described below.
 
 ## Evidence-based data-plane runs
 
@@ -118,6 +131,17 @@ Old traces remain legacy declarations. To recover one, explicitly confirm at lea
 retained maximum ordinal/consumed count using `run begin --resume-consumed <n>` with a
 budget covering previous consumption. Missing history is never automatically assumed zero.
 For a paused durable run, repeat its original budget with `--resume-consumed` equal to the
-stored count; it resumes without changing caps, strictest band or call receipts. Unknown,
-corrupt, unsupported or unwritable state is preserved and fails closed. Do not delete it
+stored count and include `--review-rework` only if the original policy included it. The
+run resumes with the same caps, strictest band and call receipts. A live Green refresh
+updates the account observation while the approved call limit and consumed count stay fixed.
+
+For an older Terra run paused at 3/3 after a review with findings, retain the paused ledger
+and hand off the accepted Plan + Spec, exact candidate, engineering results, unresolved
+findings and original run, request and receipt references. Repeating `run begin` with
+`--resume-consumed 3` can reopen the same budget and provides zero additional calls.
+If the user explicitly authorizes a separately scoped repair with its own budget, record
+the old 3/3 and new cap in the handoff and start a separate run for that repair. Classify
+it by its actual scope and satisfy all planning and review requirements for that route.
+
+Unknown, corrupt, unsupported or unwritable state is preserved and fails closed. Do not delete it
 to regain capacity; no destructive recovery is provided.
