@@ -1,6 +1,8 @@
 import json
 import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 import uuid
@@ -92,6 +94,161 @@ class ExecutionTests(unittest.TestCase):
         self.finish(review, session_id=uid())
         ex.verify_desktop(self.run, review="passed")
         self.assertTrue(ex.close(run_id=self.run, outcome="completed")["publication_eligible"])
+
+    def test_legacy_review_recovers_once_after_live_quota_returns(self):
+        from codex_copilot.resume_hook import evaluate
+        self.desktop("L1", "light", normal_calls=2, worst_calls=2, call_limit=2)
+        writer = self.desktop_call("copilot_terra_worker", "implementation", "L1")
+        self.finish(writer, session_id=uid())
+        ex.verify_desktop(self.run, engineering="passed")
+        with ex._database() as db:
+            data = ex._load(db, self.run)
+            data.pop("red_windows")
+            data.update(current_band="red", effective_band="red", quota_source="app-server")
+            ex._save(db, data)
+        candidate = Path(self.tmp.name) / "candidate"
+        candidate.write_text("verified candidate", encoding="utf-8")
+        event = dict(hook_event_name="PreToolUse", session_id=self.parent, tool_name="Bash",
+                     tool_input={"command": "python3 unrelated_research.py"})
+        self.assertEqual(evaluate(self.run, event)["hookSpecificOutput"]["permissionDecision"], "deny")
+        launcher = Path(__file__).resolve().parents[1] / "bin" / "codex-copilot"
+        hook = subprocess.run([sys.executable, str(launcher), "_resume-hook", "--run-id", self.run],
+                              input=json.dumps(event), text=True, capture_output=True, check=True)
+        self.assertEqual(json.loads(hook.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(evaluate(self.run, dict(event, agent_id=uid())), {})
+        event["tool_input"]["command"] = f"codex-copilot run status --run-id {self.run}"
+        self.assertEqual(evaluate(self.run, event), {})
+        event["tool_input"]["command"] = f"codex-copilot run verify --run-id {self.run} --review failed"
+        self.assertEqual(evaluate(self.run, event)["hookSpecificOutput"]["permissionDecision"], "deny")
+        event["tool_input"]["command"] = f"codex-copilot run status --run-id {self.run}; touch bad"
+        self.assertEqual(evaluate(self.run, event)["hookSpecificOutput"]["permissionDecision"], "deny")
+        event["tool_input"]["command"] = "git diff --no-ext-diff --no-textconv --stat"
+        self.assertEqual(evaluate(self.run, event), {})
+        event["tool_input"]["command"] = "git diff --output=/tmp/bad"
+        self.assertEqual(evaluate(self.run, event)["hookSpecificOutput"]["permissionDecision"], "deny")
+        event["tool_input"]["command"] = "./fake/git status"
+        self.assertEqual(evaluate(self.run, event)["hookSpecificOutput"]["permissionDecision"], "deny")
+        event["tool_input"]["command"] = None
+        self.assertEqual(evaluate(self.run, event)["hookSpecificOutput"]["permissionDecision"], "deny")
+        ex.close(run_id=self.run, outcome="paused")
+        event["tool_input"]["command"] = "python3 unrelated_research.py"
+        self.assertEqual(evaluate(self.run, event)["hookSpecificOutput"]["permissionDecision"], "deny")
+        event["tool_input"]["command"] = f"codex-copilot run begin --run-id {self.run} --resume-consumed 1"
+        self.assertEqual(evaluate(self.run, event), {})
+        self.desktop("L1", "light", normal_calls=2, worst_calls=2, call_limit=2, resume_consumed=1)
+        options = dict(kind="subagent", role="copilot_reviewer", phase="final_review", level="L1",
+                       model="gpt-6.2-sol", effort="high", category="review")
+        live = replace(quota(reset=1700002000), fetched_at=1700001500)
+        with patch("codex_copilot.execution.time.time", return_value=1700001500):
+            with self.assertRaises(ex.ExecutionDenied):
+                self.reserve(snapshot=replace(live, source="cache-fallback"), **options)
+            request = uid()
+            review = self.reserve(snapshot=live, request_id=request, **options)
+            self.assertEqual(review["ordinal"], 2)
+            self.assertEqual((review["effective_band"], review["route_band"]), ("red", "green"))
+            self.assertTrue(self.reserve(snapshot=live, request_id=request, **options)["replayed"])
+            with self.assertRaises(ex.ExecutionDenied):
+                self.reserve(snapshot=live, **options)
+        self.assertEqual(candidate.read_text(encoding="utf-8"), "verified candidate")
+        self.finish(review, session_id=uid())
+        event["tool_input"]["command"] = f"codex-copilot run verify --run-id {self.run} --review failed"
+        self.assertEqual(evaluate(self.run, event), {})
+        with ex._database() as db:
+            data = ex._load(db, self.run)
+            data["review_after"] = review["ordinal"]
+            ex._save(db, data)
+        self.assertEqual(evaluate(self.run, event)["hookSpecificOutput"]["permissionDecision"], "deny")
+        with ex._database() as db:
+            data = ex._load(db, self.run)
+            data["review_after"] = review["ordinal"] - 1
+            ex._save(db, data)
+        ex.verify_desktop(self.run, review="passed")
+        self.assertEqual(ex.close(run_id=self.run, outcome="completed")["consumed"], 2)
+
+    def test_recorded_red_window_requires_fresh_rollover(self):
+        self.desktop("L1", "light", normal_calls=2, worst_calls=2, call_limit=2)
+        worker = self.desktop_call("copilot_terra_worker", "implementation", "L1")
+        self.finish(worker, session_id=uid())
+        ex.verify_desktop(self.run, engineering="passed")
+        opts = dict(kind="subagent", role="copilot_reviewer", phase="final_review", level="L1",
+                    model="gpt-6.2-sol", effort="high", category="review")
+        with patch("codex_copilot.execution.time.time", return_value=1700001000):
+            red = replace(quota("red", reset=1700001100), fetched_at=1700001000)
+            with self.assertRaises(ex.ExecutionDenied):
+                self.reserve(snapshot=red, **opts)
+            with self.assertRaises(ex.ExecutionDenied):
+                self.reserve(snapshot=replace(red, band="green"), **opts)
+        with patch("codex_copilot.execution.time.time", return_value=1700001200):
+            stale = replace(quota(reset=1700001300), fetched_at=1700001000)
+            with self.assertRaises(ex.ExecutionDenied):
+                self.reserve(snapshot=stale, **opts)
+            live = replace(quota(reset=1700001300), fetched_at=1700001200)
+            self.assertEqual(self.reserve(snapshot=live, **opts)["ordinal"], 2)
+
+    def test_restrictive_observation_order_and_expired_live_snapshot(self):
+        base = 1700001000
+        self.desktop("L1", "light", normal_calls=2, worst_calls=2, call_limit=2)
+        worker = self.desktop_call("copilot_terra_worker", "implementation", "L1")
+        self.finish(worker, session_id=uid())
+        ex.verify_desktop(self.run, engineering="passed")
+        opts = dict(kind="subagent", role="copilot_reviewer", phase="final_review", level="L1",
+                    model="gpt-6.2-sol", effort="high", category="review")
+        with patch("codex_copilot.execution.time.time", return_value=base):
+            for red in (replace(quota("red", reset=base + 100), fetched_at=base),
+                        replace(quota("red", reset=base + 10), fetched_at=base - 1),
+                        replace(quota("red", reset=base - 1), fetched_at=base)):
+                with self.assertRaises(ex.ExecutionDenied):
+                    self.reserve(snapshot=red, **opts)
+            state = ex.status(self.run)
+            self.assertEqual((state["red_observed_at"], state["red_windows"]),
+                             (base, {"primary": base + 100}))
+        with patch("codex_copilot.execution.time.time", return_value=base + 101):
+            for snap in (replace(quota(reset=base + 100), fetched_at=base + 99),
+                         replace(quota(reset=base + 200), fetched_at=base)):
+                with self.assertRaises(ex.ExecutionDenied):
+                    self.reserve(snapshot=snap, **opts)
+
+    def test_resume_hook_authorized_alternate_and_bound_followup(self):
+        from codex_copilot.resume_hook import evaluate
+        base = 1700001000
+        self.desktop("L1", "light", normal_calls=2, worst_calls=2, call_limit=2)
+        worker = self.desktop_call("copilot_terra_worker", "implementation", "L1")
+        self.finish(worker, session_id=uid())
+        ex.verify_desktop(self.run, engineering="passed")
+        with ex._database() as db:
+            data = ex._load(db, self.run)
+            data.update(effective_band="red", red_observed_at=base, red_windows={"primary": base + 100})
+            ex._save(db, data)
+        event = dict(hook_event_name="PreToolUse", session_id=self.parent, tool_name="Bash",
+                     cwd=self.tmp.name, tool_input={"command": "python3 check_other_delivery.py"})
+        fallback = dict(fallback_command=event["tool_input"]["command"], fallback_acceptance="check report output",
+                        fallback_cwd=self.tmp.name)
+        with patch("codex_copilot.execution.time.time", return_value=base + 1):
+            self.assertIn("check report output", evaluate(self.run, event, **fallback)["hookSpecificOutput"]["additionalContext"])
+            self.assertEqual(evaluate(self.run, event)["hookSpecificOutput"]["permissionDecision"], "deny")
+            self.assertEqual(evaluate(self.run, dict(event, cwd="/"), **fallback)["hookSpecificOutput"]["permissionDecision"], "deny")
+            expanded = "python3 alternate/*.py"
+            expanded_event = dict(event, tool_input={"command": expanded})
+            expanded_fallback = dict(fallback, fallback_command=expanded)
+            self.assertEqual(evaluate(self.run, expanded_event, **expanded_fallback)["hookSpecificOutput"]["permissionDecision"], "deny")
+            with ex._database() as db:
+                data = ex._load(db, self.run)
+                pending = dict(data["calls"][0], phase="final_review", role="copilot_reviewer", ordinal=2,
+                               request_id=uid(), followup_id=uid(), session_id=uid(), outcome=None)
+                data["calls"].append(pending)
+                data["consumed"] += 1
+                data["child_consumed"] += 1
+                ex._save(db, data)
+            self.assertEqual(evaluate(self.run, event, **fallback)["hookSpecificOutput"]["permissionDecision"], "deny")
+            continuation = dict(event, tool_name="collaboration.followup_task", tool_input={"target": pending["session_id"]})
+            self.assertEqual(evaluate(self.run, continuation), {})
+            self.assertEqual(evaluate(self.run, dict(event, tool_name="send_input", tool_input={"id": pending["session_id"]})), {})
+            continuation["tool_input"]["target"] = uid()
+            self.assertEqual(evaluate(self.run, continuation)["hookSpecificOutput"]["permissionDecision"], "deny")
+            spawn = dict(event, tool_name="collaboration.spawn_agent", tool_input={"agent_type": "copilot_reviewer"})
+            self.assertEqual(evaluate(self.run, spawn)["hookSpecificOutput"]["permissionDecision"], "deny")
+        with patch("codex_copilot.execution.time.time", return_value=base + 101):
+            self.assertEqual(evaluate(self.run, event, **fallback)["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_yellow_mandatory_pair_requires_a_closing_reserve(self):
         self.desktop("L1", "light", call_limit=1)

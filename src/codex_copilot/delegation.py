@@ -231,6 +231,12 @@ def dispatch(
     if prior:
         snapshot = replace(unknown_snapshot("Request replay"), band=prior["current_band"], source=prior["quota_source"])
     else:
+        final = phase == "final_review"
+        ceiling = state["policy"]["call_limit"] - (0 if final else state["policy"]["reserve_calls"])
+        if state["consumed"] >= ceiling:
+            raise DelegationDenied("Total call limit or closing reserve reached")
+        if phase == "final_review" and state.get("workflow") and execution.restrictive_window_held(state):
+            raise DelegationDenied("The last restrictive window has not reset; keep the candidate and retry after its next reset")
         snapshot = get_quota(refresh=True)
     try:
         call = execution.reserve(
@@ -265,13 +271,16 @@ def authorize_write(run_id: str, *, astra_unavailable: bool = False) -> dict[str
 
 
 def _dispatch_event(run_id: str, call: dict[str, Any]) -> dict[str, Any]:
-    return dict(event="subagent_dispatched", run_id=run_id, surface="skill",
+    event = dict(event="subagent_dispatched", run_id=run_id, surface="skill",
                 task_level=call["level"], quota_band=call["current_band"],
                 quota_source=call["quota_source"], effective_quota_band=call["effective_band"],
                 profile=call["profile"], subagent_role=call["role"], subagent_ordinal=call["child_ordinal"],
                 subagent_model=call["model"], subagent_effort=call["effort"], subagent_phase=call["phase"],
                 override=bool(call["grant_id"]), request_id=call["request_id"], grant_id=call["grant_id"],
                 configuration_label="declared", outcome="dispatched")
+    if "route_band" in call:
+        event["route_quota_band"] = call["route_band"]
+    return event
 
 
 def complete(*, run_id: str, ordinal: int, outcome: str, session_id: str | None = None) -> dict[str, Any]:

@@ -22,6 +22,38 @@ parts.
 
 ## Resume a long task
 
+For a project that opts into the native pending-review guard, configure the
+original run in `.codex/hooks.json` and trust the hook through Codex. Replace
+the UUID with the actual run ID and use the installed launcher's absolute path
+if it is not on PATH:
+
+```json
+{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"codex-copilot _resume-hook --run-id RUN_UUID"}]}]}}
+```
+
+While that run has a verified candidate awaiting independent review, this hook
+directs covered tool calls to the original review. It allows the run's status,
+review dispatch and receipt commands and the reserved reviewer. Finish or
+checkpoint the review before choosing other work. The hook reads local state
+without a quota query. It also applies to a paused run, and permits its original
+budget to be resumed with the durable count. A `git diff` check must include
+`--no-ext-diff --no-textconv`. It requires the original thread and local hook
+support. Hosted tools and hook errors are outside its enforcement coverage.
+The user controls project configuration and hook trust.
+
+To explicitly authorize an independent alternate while a known restrictive
+window is still held, the project hook command may also supply
+`--fallback-command`, `--fallback-acceptance`, and `--fallback-cwd`. Quote each
+value for the shell. The cwd must be an absolute project directory, the command
+must be one exact Bash command without shell chaining or expansion, and the
+acceptance must name the independently checkable result. The hook adds that
+acceptance to the tool context. It allows this command only in the configured
+directory, before the known window can reset, with no review turn in flight.
+Choose an idempotent command and keep it within the independently verifiable
+delivery. The hook does not track attempts.
+After a reset becomes possible, return to the original review. These project
+configuration strings are not stored in the execution ledger.
+
 At kickoff, keep the first delivery and its acceptance condition in the existing
 Plan + Spec or checkpoint. On every resume, including after compaction, recover
 that delivery and compare its first unfinished acceptance condition with the

@@ -219,6 +219,7 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
         data = dict(schema=SCHEMA, run_id=run_id, policy=policy, status="active", calls=[], grants=[],
                     consumed=consumed, legacy_consumed=consumed, child_consumed=consumed,
                     current_band=None, effective_band=effective, quota_source=None, quota_baseline=baseline,
+                    red_windows=None,
                     quota_delta_pp=0 if baseline else None, quota_guard_blocked=False, stage="offline", passed=[],
                     evidence=[], blocker=None, blocker_count=0, paused=False,
                     batch_start=0, engineering="pending", effect="pending" if comparison else "not_required", review="pending",
@@ -244,7 +245,8 @@ def _summary(data: dict[str, Any]) -> dict[str, Any]:
         and data["effect"] in {"passed", "not_required"} and _review_satisfied(data),
         "configuration_label": "declared", "calls": data["calls"], "grants": data["grants"]} | {
         key: data[key] for key in ("workflow", "independent_review", "plan_evidence", "writing_started",
-                                   "requires_heavy_l3", "rework_review_ordinal") if key in data}
+                                   "requires_heavy_l3", "rework_review_ordinal", "red_windows",
+                                   "red_observed_at") if key in data}
 
 
 def status(run_id: str) -> dict[str, Any]:
@@ -547,6 +549,11 @@ def close(*, run_id: str, outcome: str) -> dict[str, Any]:
 
 def _observe(data: dict[str, Any], snapshot: QuotaSnapshot) -> None:
     current = snapshot.band if snapshot.band in BAND_ORDER else "unknown"
+    if current in {"red", "critical"} and snapshot.source == "app-server":
+        windows = _live_windows(snapshot)
+        if windows and snapshot.fetched_at > data.get("red_observed_at", 0):
+            data["red_windows"] = windows
+            data["red_observed_at"] = snapshot.fetched_at
     data.update(current_band=current, quota_source=snapshot.source)
     data["effective_band"] = max([current, data["effective_band"] or current], key=BAND_ORDER.__getitem__)
     if data["policy"]["quota_limit_pp"] is None:
@@ -564,6 +571,66 @@ def _observe(data: dict[str, Any], snapshot: QuotaSnapshot) -> None:
     else:
         data["quota_guard_blocked"] = False
         data["quota_delta_pp"] = max(data["quota_delta_pp"] or 0, primary.used_percent - baseline["used"])
+
+
+def _live_windows(snapshot: QuotaSnapshot) -> dict[str, int] | None:
+    now = time.time()
+    if (snapshot.source != "app-server" or not math.isfinite(now) or not 1_000_000_000 <= now < 253402300800 or
+            type(snapshot.fetched_at) is not int or snapshot.fetched_at < 1_000_000_000 or
+            not 0 <= now - snapshot.fetched_at <= 60):
+        return None
+    windows = {}
+    for name in ("primary", "secondary"):
+        window = getattr(snapshot, name)
+        if window is None:
+            if name == "primary":
+                return None
+            continue
+        if type(window.resets_at) is not int or not now < window.resets_at < 253402300800:
+            return None
+        windows[name] = window.resets_at
+    return windows
+
+
+def _closing_recovery(data: dict[str, Any], snapshot: QuotaSnapshot) -> bool:
+    if (data.get("workflow") is None or not data.get("independent_review") or
+            data["engineering"] != "passed" or data["review"] != "pending" or
+            data["effective_band"] not in {"red", "critical"} or
+            data["consumed"] != data["policy"]["call_limit"] - 1 or
+            data["policy"]["reserve_calls"] < 1 or snapshot.band not in {"green", "yellow"}):
+        return False
+    windows = _live_windows(snapshot)
+    if not windows:
+        return False
+    if snapshot.fetched_at <= data.get("red_observed_at", 0):
+        return False
+    previous = data.get("red_windows")
+    if previous:
+        return (set(previous) == set(windows) and
+                all(windows[name] >= reset for name, reset in previous.items()) and
+                any(reset <= snapshot.fetched_at and windows[name] > reset
+                    for name, reset in previous.items()))
+    # Existing schema-1 runs did not retain reset timestamps. Restrict this
+    # compatibility path to the already-bound, verified L1 Terra pair.
+    if ("red_windows" in data or not (data.get("legacy_red_observed") or
+            (data["current_band"] == "red" and data["quota_source"] == "app-server"))):
+        return False
+    writer = _latest_phase(data, "implementation")
+    return (data["workflow"] == "light" and data["task_level"] == "L1" and
+            data["consumed"] == data["child_consumed"] == 1 and
+            data["policy"]["call_limit"] == 2 and writer is not None and
+            writer["role"] == "copilot_terra_worker" and _bound_success(writer) and
+            not _latest_phase(data, "final_review"))
+
+
+def restrictive_window_held(data: dict[str, Any]) -> bool:
+    windows = data.get("red_windows")
+    observed = data.get("red_observed_at")
+    now = time.time()
+    return (data.get("effective_band") in {"red", "critical"} and
+            type(observed) is int and observed >= 1_000_000_000 and
+            math.isfinite(now) and 1_000_000_000 <= observed <= now < 253402300800 and isinstance(windows, dict) and
+            "primary" in windows and all(type(reset) is int and now < reset < 253402300800 for reset in windows.values()))
 
 
 def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: str,
@@ -607,11 +674,16 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
             raise ExecutionDenied("Run is closed")
         if data["task_level"] not in {None, level} or data["profile"] not in {None, profile}:
             raise ExecutionDenied("Task level and profile are pinned for the run")
+        if ("red_windows" not in data and data["current_band"] == "red" and
+                data["quota_source"] == "app-server"):
+            data["legacy_red_observed"] = True
+        recovering_review = (kind == "subagent" and phase == "final_review" and
+                             category == "review" and _closing_recovery(data, snapshot))
         _observe(data, snapshot)
         _save(db, data)
         if kind == "subagent":
             validate_role(TaskLevel(level), role, phase, Profile(profile), astra_unavailable=astra_unavailable,
-                          band=data["effective_band"], workflow=workflow)
+                          band=snapshot.band if recovering_review else data["effective_band"], workflow=workflow)
         policy = data["policy"]
         if not policy["call_limit"]:
             raise ExecutionDenied("No model budget: only offline preflight is permitted")
@@ -645,7 +717,7 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
         # A writing child cannot overlap any unresolved writing child.
         if role in _WRITER_ROLES and any(c["role"] in _WRITER_ROLES and c["outcome"] in {None, "unknown"} for c in data["calls"]):
             raise ExecutionDenied("An unresolved writing child already owns the writer slot")
-        effective = QuotaBand(data["effective_band"])
+        effective = QuotaBand(snapshot.band if recovering_review else data["effective_band"])
         fresh_final_review_used = (kind == "subagent" and phase == "final_review" and parent is None and
                                   any(c["kind"] == "subagent" and c["phase"] == "final_review" for c in data["calls"]))
         if kind == "subagent":
@@ -699,6 +771,8 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
                      stage=data["stage"], current_band=data["current_band"], effective_band=data["effective_band"],
                      quota_source=snapshot.source, outcome=None, session_id=parent["session_id"] if parent else None,
                      execution_claimed=False, configuration_label="declared")
+        if recovering_review:
+            entry["route_band"] = snapshot.band
         data["calls"].append(entry)
         _save(db, data)
         return dict(entry, replayed=False)

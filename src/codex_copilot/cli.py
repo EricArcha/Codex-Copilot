@@ -43,6 +43,11 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="codex-copilot", description="Quota-aware Codex orchestration")
     parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = parser.add_subparsers(dest="command", required=True)
+    resume_hook = sub.add_parser("_resume-hook", help=argparse.SUPPRESS)
+    resume_hook.add_argument("--run-id", required=True)
+    resume_hook.add_argument("--fallback-command")
+    resume_hook.add_argument("--fallback-acceptance")
+    resume_hook.add_argument("--fallback-cwd")
 
     install_parser = sub.add_parser("install", help="Install the skill, agents, CLI, and managed config")
     install_parser.add_argument("--mode", choices=("symlink", "copy"),
@@ -680,6 +685,13 @@ def main(argv: list[str] | None = None) -> int:
                 "error_category": args.error_category,
             }
             record(event)
+            return 0
+        if args.command == "_resume-hook":
+            from .resume_hook import evaluate
+            print(json.dumps(evaluate(args.run_id, json.load(sys.stdin),
+                                      fallback_command=args.fallback_command,
+                                      fallback_acceptance=args.fallback_acceptance,
+                                      fallback_cwd=args.fallback_cwd)))
             return 0
         if args.command == "run":
             if args.review_rework is not None and args.action != "begin":

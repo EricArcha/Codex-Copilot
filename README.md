@@ -38,6 +38,7 @@ Newest first. Source-version milestones are distinguished from published release
 
 | Date | Milestone | What changed |
 | --- | --- | --- |
+| 2026-12-04 | [Source candidate for review recovery](CHANGELOG.md#unreleased) | Recover an existing reserved review after quota returns and optionally gate covered actions on the pending candidate. |
 | 2026-12-04 | [Source update for planning and resuming](CHANGELOG.md#unreleased) | Draft a Plan + Spec with `$codex-copilot plan <scope>` and resume long Desktop tasks from the next unfinished acceptance condition. |
 | 2026-12-03 | [Source candidate for heavy Desktop rework](CHANGELOG.md#unreleased) | One pre-budgeted repair round with the original writer and reviewer in the same run. |
 | 2026-11-28 | [1.4.0 source: Desktop task routing](CHANGELOG.md#140---2026-11-28) | Automatic invocation for new copy installs, Terra implementation, and independent heavy planning and review. |

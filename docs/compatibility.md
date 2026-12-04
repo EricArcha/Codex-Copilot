@@ -210,6 +210,24 @@ uninstall through 1.0.1 also preserves a tier still actively recorded by an old 
 
 ## Bounded execution from 1.1.0
 
+For Desktop workflows with an engineering-verified candidate awaiting independent
+review, a fresh App Server observation in an eligible route may authorize the
+last already-reserved review slot after a recorded restrictive window expires
+and a window advances. Historical bands, receipts, thread binding, allowance
+guards and cumulative limits remain in force. Earlier schema-1 L1 Terra pairs
+without recorded window identifiers can recover that last slot from a retained
+live Red observation and a fresh eligible live window. This compatibility path
+does not prove which window changed. Cache fallback cannot authorize recovery.
+No diagnostic or optional measurement data is used as authority.
+
+The optional project-scoped resume hook is a guard for a specified original run
+and verified candidate awaiting review. It depends on Codex hook trust and
+PreToolUse coverage, and does not install itself or intercept hosted tools.
+It does not evaluate the content or authorization of other planned deliveries.
+The project owner may explicitly configure one exact alternate Bash command,
+its acceptance and its absolute working directory. The hook permits it only
+while a trusted restrictive window remains held and no review turn is active.
+
 Execution authorization has its own schema-1 SQLite ledger under the local state
 root. It is independent of installer schema, quota cache, metrics rotation and
 opt-in measurement. Native child dispatch and managed model turns reserve cumulative

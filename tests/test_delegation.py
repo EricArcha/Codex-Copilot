@@ -2,12 +2,16 @@ import os
 import tempfile
 import tomllib
 import unittest
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 from codex_copilot import config_policy, delegation, execution
 from codex_copilot.delegation import DelegationDenied, complete, dispatch, dispatch_spec, trace
-from codex_copilot.quota import QuotaSnapshot
+from codex_copilot.quota import QuotaSnapshot, Window
 from codex_copilot.routing import Profile, QuotaBand, TaskLevel
 
 
@@ -223,6 +227,64 @@ class DelegationTests(unittest.TestCase):
                                 role="copilot_reviewer", phase="final_review")
             self.assertEqual(reviewer["subagent_model"], "gpt-6.2-sol")
             self.assertEqual(trace(self.RUN_1)["dispatched"], 2)
+
+    def test_recovered_legacy_pair_dispatches_one_review_in_original_thread(self):
+        thread_id, run_id = str(uuid.uuid4()), str(uuid.uuid4())
+        with patch.dict(os.environ, {"CODEX_THREAD_ID": thread_id}):
+            execution.begin(run_id=run_id, normal_calls=2, worst_calls=2, call_limit=2,
+                            reserve_calls=1, task_level="L1", profile="balanced", workflow="light")
+            now = int(time.time())
+            live = replace(snapshot(QuotaBand.GREEN), source="app-server", fetched_at=now,
+                           primary=Window(10, 90, 300, now + 300))
+            with patch("codex_copilot.delegation.get_quota", return_value=live):
+                worker = dispatch(run_id=run_id, request_id=str(uuid.uuid4()), level=TaskLevel.L1,
+                                  role="copilot_terra_worker", phase="implementation")
+                complete(run_id=run_id, ordinal=worker["subagent_ordinal"], outcome="success",
+                         session_id=str(uuid.uuid4()))
+                execution.verify_desktop(run_id, engineering="passed")
+                with execution._database() as db:
+                    data = execution._load(db, run_id)
+                    data.pop("red_windows")
+                    data.update(current_band="red", effective_band="red", quota_source="app-server")
+                    execution._save(db, data)
+                def reserve(_):
+                    try:
+                        return dispatch(run_id=run_id, request_id=str(uuid.uuid4()), level=TaskLevel.L1,
+                                        role="copilot_reviewer", phase="final_review")
+                    except DelegationDenied:
+                        return None
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    results = list(pool.map(reserve, range(4)))
+                self.assertEqual(sum(item is not None for item in results), 1)
+                state = execution.status(run_id)
+                self.assertEqual((state["consumed"], state["effective_band"]), (2, "red"))
+                with patch("codex_copilot.delegation.get_quota") as reader:
+                    with self.assertRaises(DelegationDenied):
+                        dispatch(run_id=run_id, request_id=str(uuid.uuid4()), level=TaskLevel.L1,
+                                 role="copilot_reviewer", phase="final_review")
+                    reader.assert_not_called()
+
+    def test_known_restrictive_window_suppresses_repeat_quota_fetch(self):
+        thread_id, run_id = str(uuid.uuid4()), str(uuid.uuid4())
+        now = int(time.time())
+        live = replace(snapshot(QuotaBand.GREEN), source="app-server", fetched_at=now,
+                       primary=Window(10, 90, 300, now + 300))
+        red = replace(live, band="red")
+        with patch.dict(os.environ, {"CODEX_THREAD_ID": thread_id}):
+            execution.begin(run_id=run_id, normal_calls=2, worst_calls=2, call_limit=2,
+                            reserve_calls=1, task_level="L1", profile="balanced", workflow="light")
+            with patch("codex_copilot.delegation.get_quota", return_value=live):
+                worker = dispatch(run_id=run_id, request_id=str(uuid.uuid4()), level=TaskLevel.L1,
+                                  role="copilot_terra_worker", phase="implementation")
+                complete(run_id=run_id, ordinal=worker["subagent_ordinal"], outcome="success",
+                         session_id=str(uuid.uuid4()))
+            execution.verify_desktop(run_id, engineering="passed")
+            with patch("codex_copilot.delegation.get_quota", return_value=red) as reader:
+                for _ in range(2):
+                    with self.assertRaises(DelegationDenied):
+                        dispatch(run_id=run_id, request_id=str(uuid.uuid4()), level=TaskLevel.L1,
+                                 role="copilot_reviewer", phase="final_review")
+                self.assertEqual(reader.call_count, 1)
 
     def test_terra_worker_default_access_is_only_green_l1_implementation(self):
         for band in QuotaBand:

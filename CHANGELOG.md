@@ -5,6 +5,10 @@ versions, not retroactively claimed GitHub releases.
 
 ## [Unreleased]
 
+- Recover a verified Desktop candidate's remaining reserved independent review
+  after a fresh eligible quota window, while retaining the run's historical band
+  and consumed calls. An optional project hook gates covered actions while that
+  candidate awaits review.
 - Draft a Plan + Spec in Desktop with `$codex-copilot plan <scope>`. Later
   implementation can reuse the draft through the existing heavy planning gate.
 - Resume long Desktop tasks from the first unfinished acceptance condition.

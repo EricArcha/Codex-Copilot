@@ -37,6 +37,7 @@ Codex-Copilot 1.0.0 建立了安装、CLI/JSON 兼容性及发布边界。GitHub
 
 | 日期 | 里程碑 | 主要变化 |
 | --- | --- | --- |
+| 2026-12-04 | [源码候选：审查恢复](CHANGELOG.md#unreleased) | 额度恢复后继续原任务已预留的审查，并可为待审候选启用项目内工具调用检查。 |
 | 2026-12-04 | [源码更新：规划和续跑](CHANGELOG.md#unreleased) | 用 `$codex-copilot plan <范围>` 起草 Plan + Spec，Desktop 长任务从下一项未通过的验收继续。 |
 | 2026-12-03 | [源码候选：Desktop 重任务返工](CHANGELOG.md#unreleased) | 开工时预留一轮返工，由原写入者和原审查者在同一 run 内完成。 |
 | 2026-11-28 | [1.4.0 源码：Desktop 任务路由](CHANGELOG.md#140---2026-11-28) | 新 copy 安装自动触发，Terra 实现，重任务独立规划与终审。 |

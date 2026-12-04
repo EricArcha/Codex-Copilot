@@ -1,5 +1,37 @@
 # Verification evidence
 
+## Reserved review recovery source candidate — 2026-12-04
+
+- The source candidate changes Desktop dispatch and an optional project hook.
+  It keeps the cumulative ledger, original thread and independent receipt gates.
+  The legacy L1 path uses a retained live Red observation because old records
+  did not store window identifiers. It cannot prove a historical rollover.
+- Automated tests replay a disk candidate, a completed Terra call, a Red legacy
+  record and an eligible fresh window. They cover the one remaining review,
+  duplicate requests, competing reservations, cached quota, paused hook state,
+  shell command restrictions and recorded-window rollover. Hook activation and
+  native automatic continuation require separate Desktop evidence.
+- Copies of the original old ledger row, rebound to isolated fixture threads,
+  used live App Server observations in Green and Yellow to reserve the original
+  second slot. A repeated request replayed, a new request at 2/2 was denied
+  before refreshing quota, and the disk candidate hashes remained unchanged.
+  An isolated bundled Desktop 0.171.0-alpha.13.2 Goal with a scripted
+  local model and fake rate limits denied unrelated work, then ran status and
+  reserved the original 2/2 review. No online model was called.
+- In an isolated native Desktop fallback probe, the exact pretrusted alternate
+  command ran during a held Red window in its authorized directory. The same
+  command in a different directory was denied without creating its marker.
+  Unrelated work was denied and the candidate remained intact. Production hook
+  activation and native online review remain unverified.
+- The macOS test suite passed 267 of 274 tests, with seven Windows-only skips.
+  Skill validation, release metadata and an isolated copy installation passed.
+- For this source integration, the sole maintainer explicitly authorized parent
+  review of the revised L3 candidate after the first independent review and
+  repair. Parent review checked preserved receipts and quota authority, original
+  thread and session binding, and the hook's trusted command and directory scope.
+  It also covered malformed shell payloads and disallowed shell expansion in
+  configured alternate commands. Runtime independent-review policy remains in force.
+
 ## Desktop planning and resume source update — 2026-12-04
 
 - Reviewed the explicit planning request, a request to implement a heavy change,

@@ -55,6 +55,13 @@ The next turn can consume more than predicted: this is not exact per-task billin
 and strictest bands, reservations, grants, stage and separate engineering/effect/review
 acceptance. Raw domain artifacts and hashes stay with the caller.
 
+When the current candidate passed engineering and needs its last reserved
+independent review, dispatch it through the original run after a fresh eligible
+live quota observation. A recorded restrictive window must have expired and
+advanced. Older L1 Terra-pair runs can recover with a retained live Red observation
+and fresh eligible quota when reset metadata was never stored. The historical
+band and used calls remain visible, and observation guards remain in force.
+
 ## Call once, resume honestly
 
 Use the native `_delegate` gate in [routing.md](routing.md) for engineering subagents.
