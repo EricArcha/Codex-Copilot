@@ -208,6 +208,39 @@ class ExecutionTests(unittest.TestCase):
                 with self.assertRaises(ex.ExecutionDenied):
                     self.reserve(snapshot=snap, **opts)
 
+    def test_pending_review_allows_reviewer_checks_and_parent_checkpoint_on_drift(self):
+        from codex_copilot.resume_hook import evaluate
+
+        self.desktop("L3", "heavy", normal_calls=3, worst_calls=3, call_limit=3)
+        self.finish(self.desktop_call("copilot_planner", "planning", "L3"), session_id=uid())
+        ex.accept_plan(self.run, uid())
+        self.finish(self.desktop_call("copilot_terra_worker", "implementation", "L3"), session_id=uid())
+        ex.verify_desktop(self.run, engineering="passed")
+        reviewer = self.desktop_call("copilot_final_reviewer", "final_review", "L3")
+        session = uid()
+
+        def check(command, **extra):
+            event = dict(hook_event_name="PreToolUse", session_id=self.parent, tool_name="Bash",
+                         tool_input={"command": command}, **extra)
+            return evaluate(self.run, event)
+
+        compare = "python3 tools/git_evidence.py --compare candidate.json"
+        self.assertEqual(check(compare)["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(check(compare, agent_id=session), {})
+        # No trustworthy verdict was possible. Preserve the real receipt and
+        # consumed slot without claiming a review finding or changing engineering.
+        complete = (f"codex-copilot _delegate complete --run-id {self.run} --ordinal 3 "
+                    f"--outcome failure --session-id {session}")
+        self.assertEqual(check(complete), {})
+        ex.complete(run_id=self.run, request_id=reviewer["request_id"], outcome="failure", session_id=session)
+        for flag in ("--engineering failed", "--review failed", "--review passed"):
+            result = check(f"codex-copilot run verify --run-id {self.run} {flag}")
+            self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(check(f"codex-copilot run close --run-id {self.run} --outcome paused"), {})
+        state = ex.close(run_id=self.run, outcome="paused")
+        self.assertEqual((state["status"], state["review"], state["consumed"]), ("paused", "pending", 3))
+        self.assertFalse(state["publication_eligible"])
+
     def test_resume_hook_authorized_alternate_and_bound_followup(self):
         from codex_copilot.resume_hook import evaluate
         base = 1700001000

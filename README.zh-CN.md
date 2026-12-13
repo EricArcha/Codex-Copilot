@@ -31,12 +31,15 @@ Codex-Copilot 1.0.0 建立了安装、CLI/JSON 兼容性及发布边界。GitHub
 
 **Terra High** 实现有明确边界的改动，**Luna High** 做定向只读排查，**Sol High** 负责独立规划与审查，**Astra High** 用于显式选择 Premium 的 L3 终审。Terra 要求 Codex CLI 0.159.0+ 和账户模型权限。当前聊天的模型和 effort 由用户在 Desktop 选择。
 
+例如，使用 `$codex-copilot handoff` 记录决策和下一项未完成的验收，再在原对话和原 run 中使用 `$codex-copilot resume`，核对候选版本和授权后继续。新对话只接收上下文；默认记录在聊天中，按要求才写项目 Markdown。参见[交接与 Git 证据指南](skill/codex-copilot/references/context.md#explicit-handoff-and-project-records)。
+
 ## 项目里程碑
 
 按时间倒序列出，源码版本与正式发布分别标明；0.1.x 是历史源码版本，并非带标签的 GitHub 正式发布。
 
 | 日期 | 里程碑 | 主要变化 |
 | --- | --- | --- |
+| 2026-12-13 | [源码更新：验收证据与交接](CHANGELOG.md#unreleased) | 关联需求、实施和验收，并在交接时比较本地 Git 证据。 |
 | 2026-12-04 | [源码候选：审查恢复](CHANGELOG.md#unreleased) | 额度恢复后继续原任务已预留的审查，并可为待审候选启用项目内工具调用检查。 |
 | 2026-12-04 | [源码更新：规划和续跑](CHANGELOG.md#unreleased) | 用 `$codex-copilot plan <范围>` 起草 Plan + Spec，Desktop 长任务从下一项未通过的验收继续。 |
 | 2026-12-03 | [源码候选：Desktop 重任务返工](CHANGELOG.md#unreleased) | 开工时预留一轮返工，由原写入者和原审查者在同一 run 内完成。 |

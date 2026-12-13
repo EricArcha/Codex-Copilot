@@ -31,6 +31,8 @@ Codex-Copilot 1.0.0 establishes stable installation, CLI/JSON compatibility and 
 
 **Terra High** writes bounded changes, **Luna High** handles focused read-only discovery, **Sol High** handles independent planning and review, and **Astra High** is the explicit Premium L3 reviewer. Terra requires Codex CLI 0.159.0+ and account access. Parent-model recommendations leave Desktop model selection with the user.
 
+For example, use `$codex-copilot handoff` to capture decisions and the next unfinished acceptance check, then `$codex-copilot resume` in the original thread and run after verifying the candidate and authorization. A new chat receives context only; records stay in chat unless you request project Markdown. See the [handoff and Git evidence guide](skill/codex-copilot/references/context.md#explicit-handoff-and-project-records).
+
 ## Project milestones
 
 Newest first. Source-version milestones are distinguished from published releases;
@@ -38,6 +40,7 @@ Newest first. Source-version milestones are distinguished from published release
 
 | Date | Milestone | What changed |
 | --- | --- | --- |
+| 2026-12-13 | [Source update for evidence and handoffs](CHANGELOG.md#unreleased) | Link requirements to implementation and acceptance, and compare local Git evidence across handoffs. |
 | 2026-12-04 | [Source candidate for review recovery](CHANGELOG.md#unreleased) | Recover an existing reserved review after quota returns and optionally gate covered actions on the pending candidate. |
 | 2026-12-04 | [Source update for planning and resuming](CHANGELOG.md#unreleased) | Draft a Plan + Spec with `$codex-copilot plan <scope>` and resume long Desktop tasks from the next unfinished acceptance condition. |
 | 2026-12-03 | [Source candidate for heavy Desktop rework](CHANGELOG.md#unreleased) | One pre-budgeted repair round with the original writer and reviewer in the same run. |

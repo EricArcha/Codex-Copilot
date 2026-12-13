@@ -19,10 +19,32 @@ codex-copilot run begin --run-id <uuid> --task-level L3 --profile balanced --wor
 
 Use `light` for L0 with mandatory review or bounded L1, with two call slots for L1 and one for L0 review. Only an eligible L1 can add `--self-review`. The second slot stays available if that L1 later requires independent review. Use `standard` for ordinary L2 and `heavy` for planned L2/L3. Omit `--review-rework` for the existing heavy route, including a first-delivery-only cap of 3 for Terra or 2 for the parent. The run binds the active Desktop thread UUID in `CODEX_THREAD_ID`. Perform managed mutations in that thread and bind independent child receipts to their separate session IDs.
 
-- Heavy planning uses `copilot_planner` in phase `planning`. Record its actual completed session, then run `run accept-plan --run-id <uuid> --evidence-id <uuid>`. Keep the specification in chat. If there is material scope change, reclassify, renew and accept planning evidence before expanding writes.
+- Heavy planning uses `copilot_planner` in phase `planning`. Record its actual completed session, then run `run accept-plan --run-id <uuid> --evidence-id <uuid>`. Keep the specification in chat by default; use project Markdown only on explicit request. If there is material scope change, reclassify, renew and accept planning evidence before expanding writes.
 - Before the parent writes, run `run authorize-write --run-id <uuid>` using trusted quota. A Terra reservation also checks writer safety and the remaining review slot. A writer with unknown outcome blocks takeover. Resolve it with an actual bound session and definitive receipt before handing off.
 - On scope change, run `run reclassify --run-id <uuid>` with the new `--task-level` and `--workflow` if needed. It requires independent review and retains consumed calls. A changed scope invalidates earlier planning acceptance. If the retained budget cannot cover the new route, return a checkpoint.
-- After local engineering checks, run `run verify --run-id <uuid> --engineering passed`. For a required final review, dispatch after that check, bind the actual reviewer session, then record `run verify --run-id <uuid> --review passed` once its verdict passes. For eligible self-review, record `--review self_passed` after inspecting scope and evidence. Close with `run close --outcome completed` only when all required evidence passes.
+- Capture the [baseline](context.md#git-evidence) before any in-tree write and inspect overlapping dirty paths. After edits and local checks, [freeze the candidate](context.md#writer-and-review-handoff), then run `run verify --run-id <uuid> --engineering passed`.
+- Dispatch required review after that check. Bind the actual reviewer session. Record `run verify --run-id <uuid> --review passed` only on a passing verdict with both candidate comparisons confirmed. For eligible self-review, record `--review self_passed` after inspecting scope and evidence. Use `run close --outcome completed` only when all required evidence passes. Follow [project record timing](context.md#explicit-handoff-and-project-records) for later documentation.
+
+### Review checkpoint
+
+The read-only reviewer performs both comparisons, including on recheck.
+The pending-review hook restricts parent commands even on pause. The parent
+uses the reviewer's evidence and leaves the hook in place. Never require the
+guarded parent to run Python or set `--engineering failed` to resolve drift.
+
+If either comparison is blocked, incomplete or shows drift, the reviewer
+reports the gap without a verdict. Record the actual call outcome and session
+when available. A review that cannot finish is a failed call, distinct from a
+completed review with findings. If later changes invalidate a completed review,
+preserve its receipt. In either case withhold both review verdicts and use
+`run close --run-id <uuid> --outcome paused`. Keep the original candidate,
+affected D, drift or missing evidence, receipts and consumed budget in chat.
+
+Resume only when the exact verified candidate can be checked again and the
+original run permits the required review. A changed candidate needs fresh
+engineering checks and review. If no permitted continuation remains, leave
+the original run paused and obtain separate authorization for a new scope
+and budget. Never fabricate findings to unlock rework.
 
 ### One heavy rework round
 

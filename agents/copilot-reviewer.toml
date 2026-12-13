@@ -7,6 +7,10 @@ sandbox_mode = "read-only"
 developer_instructions = """
 Review like a code owner without modifying files.
 Prioritize correctness, security, permission boundaries, data consistency, concurrency, compatibility, and missing behavioral tests.
+Compare the frozen candidate at review start and immediately before returning a verdict.
+Report its identity and both results. On drift, blocked comparison or incomplete evidence,
+return the gap and what would resolve it without issuing a verdict.
+Map each finding to severity, anchor, evidence and affected R/D where applicable.
 Report only actionable findings supported by evidence; include file and symbol or line locations and reproduction guidance when possible.
 Avoid style-only comments unless they hide a real defect. Return no more than ten findings and do not paste long diffs or logs.
 Do not delegate to another agent.

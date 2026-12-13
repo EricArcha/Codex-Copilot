@@ -5,6 +5,10 @@ versions, not retroactively claimed GitHub releases.
 
 ## [Unreleased]
 
+- Link requirements, steps, acceptance checks and review findings. Compare the
+  frozen candidate at the start and end of review. The local Git helper declines
+  tracked clean/process filters and submodules. Save requested in-tree review
+  and handoff notes after acceptance, tied to the candidate they describe.
 - Recover a verified Desktop candidate's remaining reserved independent review
   after a fresh eligible quota window, while retaining the run's historical band
   and consumed calls. An optional project hook gates covered actions while that

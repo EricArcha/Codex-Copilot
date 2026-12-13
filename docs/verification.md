@@ -1,5 +1,28 @@
 # Verification evidence
 
+## Planning, handoff and local evidence source candidate — 2026-12-13
+
+- Disposable-repository tests exercise staged, unstaged, combined and duplicate
+  staged-deletion/untracked statuses, same-status and index-only drift, branch and
+  HEAD changes, symlink type changes, invalid baseline and incomplete evidence.
+  The helper reads local evidence without staging or changing files.
+- Independent review found Git filter execution, an ambiguous pending-review
+  recovery path and conflicting instructions for saving post-review records.
+  The maintainer directed the parent to implement and verify these three fixes.
+  The parent checked the original 16-path snapshot before editing. No independent
+  re-review of the repaired candidate or live Desktop continuation was performed.
+- Both same-size tracked-file probes originally started their configured clean
+  or process driver. After repair neither marker appeared. The helper reported
+  unavailable evidence for those fixtures and a gitlink. An unused global LFS
+  definition still allowed collection.
+- The isolated ledger test allowed reviewer comparison, denied the guarded
+  parent's Python and verification commands, and kept the failed review call
+  consumed with no verdict on pause. Hook and ledger code were unchanged.
+- A copy installation with five isolated paths preserved role permissions and
+  model settings. The installed helper compared the frozen candidate twice,
+  distinguished later review and handoff notes, then detected a new code edit.
+  These checks exercise the helper and simulate the documented record sequence.
+
 ## Reserved review recovery source candidate — 2026-12-04
 
 - The source candidate changes Desktop dispatch and an optional project hook.

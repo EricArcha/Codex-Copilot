@@ -12,7 +12,7 @@ when other scope or risk factors require it.
 
 | Scope | Treatment |
 | --- | --- |
-| Explicit `$codex-copilot plan` or a Plan + Spec request limited to planning | Draft in the current chat using [Plan and Spec](context.md#plan-and-spec), then stop. |
+| Explicit `$codex-copilot plan` or a Plan + Spec request limited to planning | Draft in chat by default using [Plan and Spec](context.md#plan-and-spec); use project Markdown only on explicit request, then stop. |
 | Ordinary questions, explanations, translations, or other plans without implementation | Exit orchestration. No quota query or run state. |
 | Read-only diagnosis or review | Keep it read-only. Use a named independent read-only agent only for a bounded result. A later fix is reclassified with the same consumed budget. |
 | L0 micro-edit | Confirm behavior, public contracts and release paths are unchanged. Self-verified edits exit before quota or ledger. If independent review is required, reserve a managed L0 review and keep the edit in the parent. |
