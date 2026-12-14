@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+import time
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -141,14 +142,8 @@ class QuotaTests(unittest.TestCase):
         root = Path(__file__).parent
         fixture = root / "fixtures" / "quota-green.json"
         with tempfile.TemporaryDirectory() as temp:
-            with patch.dict(
-                os.environ,
-                {
-                    "CODEX_COPILOT_STATE_DIR": temp,
-                    "CODEX_COPILOT_QUOTA_FIXTURE": str(fixture),
-                },
-                clear=False,
-            ):
+            with patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": temp}), patch(
+                    "codex_copilot.quota._read_rpc_result", return_value=json.loads(fixture.read_text())["result"]):
                 snapshot = get_quota(refresh=True)
                 self.assertEqual(snapshot.band, "green")
                 self.assertEqual(snapshot.reset_credits_available, 2)
@@ -157,14 +152,8 @@ class QuotaTests(unittest.TestCase):
     def test_refresh_failure_uses_recent_successful_cache(self):
         fixture = Path(__file__).parent / "fixtures" / "quota-green.json"
         with tempfile.TemporaryDirectory() as temp:
-            with patch.dict(
-                os.environ,
-                {
-                    "CODEX_COPILOT_STATE_DIR": temp,
-                    "CODEX_COPILOT_QUOTA_FIXTURE": str(fixture),
-                },
-                clear=False,
-            ):
+            with patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": temp}), patch(
+                    "codex_copilot.quota._read_rpc_result", return_value=json.loads(fixture.read_text())["result"]):
                 get_quota(refresh=True)
             with patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": temp}, clear=False), patch(
                 "codex_copilot.quota._read_rpc_result", side_effect=TimeoutError("timed out")
@@ -179,16 +168,11 @@ class QuotaTests(unittest.TestCase):
         for mutation in (
             lambda raw: raw.update(fetched_at=0),
             lambda raw: raw.update(source="unavailable"),
+            lambda raw: raw.update(permission="allowed", scope="fake"),
         ):
             with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temp:
-                with patch.dict(
-                    os.environ,
-                    {
-                        "CODEX_COPILOT_STATE_DIR": temp,
-                        "CODEX_COPILOT_QUOTA_FIXTURE": str(fixture),
-                    },
-                    clear=False,
-                ):
+                with patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": temp}), patch(
+                        "codex_copilot.quota._read_rpc_result", return_value=json.loads(fixture.read_text())["result"]):
                     get_quota(refresh=True)
                 cache = Path(temp) / "quota-cache.json"
                 raw = json.loads(cache.read_text())
@@ -204,20 +188,96 @@ class QuotaTests(unittest.TestCase):
     def test_non_refresh_cache_is_labeled_as_cached(self):
         fixture = Path(__file__).parent / "fixtures" / "quota-green.json"
         with tempfile.TemporaryDirectory() as temp:
-            with patch.dict(
-                os.environ,
-                {
-                    "CODEX_COPILOT_STATE_DIR": temp,
-                    "CODEX_COPILOT_QUOTA_FIXTURE": str(fixture),
-                },
-                clear=False,
-            ):
+            with patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": temp}), patch(
+                    "codex_copilot.quota._read_rpc_result", return_value=json.loads(fixture.read_text())["result"]):
                 get_quota(refresh=True)
             with patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": temp}, clear=False), patch(
                 "codex_copilot.quota._read_rpc_result", side_effect=AssertionError("must not refresh")
             ):
                 snapshot = get_quota()
         self.assertEqual(snapshot.source, "cache")
+
+
+class OrdinaryUsageTests(unittest.TestCase):
+    def result(self, permission=True, account="synthetic-A"):
+        return dict(ordinaryUsageAllowed=permission, accountId=account, rateLimits=dict(
+            limitId="codex", planType="pro", primary=dict(usedPercent=5, windowDurationMins=300, resetsAt=int(time.time())+300),
+            secondary=dict(usedPercent=6, windowDurationMins=10080, resetsAt=int(time.time())+3600)))
+
+    def test_permission_and_limits_precede_percentage(self):
+        for value, band in [(False, "critical"), (True, "green"), (None, "unknown"),
+                            ("false", "unknown"), (1, "unknown")]:
+            with self.subTest(value=value):
+                snapshot = snapshot_from_result(self.result(value))
+                self.assertEqual(snapshot.band, band)
+                self.assertEqual(snapshot.blocked, value is not True)
+                self.assertNotIn("synthetic-A", json.dumps(snapshot.to_dict()))
+        legacy = self.result()
+        del legacy["ordinaryUsageAllowed"]
+        self.assertEqual(snapshot_from_result(legacy).band, "green")
+        for rule in (dict(rateLimitReachedType="workspace_member_usage_limit_reached"),
+                     dict(spendControlReached=True), dict(individualLimit=dict(limit="5", remainingPercent=0)),
+                     dict(limitId="other"), dict(secondary=dict(usedPercent=1, windowDurationMins=300))):
+            raw = self.result()
+            raw["rateLimits"].update(rule)
+            self.assertTrue(snapshot_from_result(raw).blocked)
+        multi = self.result()
+        multi["rateLimitsByLimitId"] = {"other": multi["rateLimits"]}
+        self.assertTrue(snapshot_from_result(multi).blocked)
+
+    def test_denial_survives_malformed_cache_legacy_and_offline_reads(self):
+        from codex_copilot.quota import cached_quota
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": td}), patch(
+                "codex_copilot.quota._read_rpc_result") as rpc:
+            path = Path(td) / "quota-cache.json"
+            rpc.return_value = self.result()
+            self.assertFalse(get_quota(refresh=True).blocked)
+            old = path.read_bytes()
+            rpc.return_value = self.result(False)
+            rpc.return_value["rateLimits"]["primary"] = []
+            self.assertTrue(get_quota(refresh=True).blocked)
+            path.write_bytes(old)
+            self.assertTrue(cached_quota().blocked)
+            rpc.side_effect = TimeoutError()
+            self.assertTrue(get_quota(refresh=True).blocked)
+            rpc.side_effect = None
+            rpc.return_value = self.result()
+            del rpc.return_value["ordinaryUsageAllowed"]
+            self.assertTrue(get_quota(refresh=True).blocked)
+            rpc.return_value = self.result(None)
+            self.assertTrue(get_quota(refresh=True).blocked)
+            rpc.return_value = self.result()
+            self.assertFalse(get_quota(refresh=True).blocked)
+            self.assertNotIn("synthetic-A", path.read_text())
+
+    def test_account_change_does_not_erase_restrictions_or_borrow_other_windows(self):
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, CODEX_COPILOT_STATE_DIR=td), patch(
+                "codex_copilot.quota._read_rpc_result") as rpc:
+            rpc.return_value = self.result(False)
+            rpc.return_value["rateLimits"]["spendControlReached"] = True
+            self.assertTrue(get_quota(refresh=True).blocked)
+            rpc.return_value = self.result(account="synthetic-B")
+            self.assertFalse(get_quota(refresh=True).blocked)
+            rpc.return_value = self.result()
+            self.assertTrue(get_quota(refresh=True).blocked)
+            rpc.return_value["rateLimits"]["spendControlReached"] = False
+            secondary = rpc.return_value["rateLimits"].pop("secondary")
+            self.assertTrue(get_quota(refresh=True).blocked)
+            rpc.return_value["rateLimits"]["secondary"] = secondary
+            self.assertFalse(get_quota(refresh=True).blocked)
+
+    def test_ordered_access_ignores_old_success_and_rejects_unknown_state(self):
+        from codex_copilot.quota import _record_access, cached_quota
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, CODEX_COPILOT_STATE_DIR=td):
+            self.assertTrue(_record_access(snapshot_from_result(self.result(False)), 100).blocked)
+            self.assertTrue(_record_access(snapshot_from_result(self.result()), 99).blocked)
+            self.assertTrue(cached_quota().blocked)
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, CODEX_COPILOT_STATE_DIR=td), patch(
+                "codex_copilot.quota._read_rpc_result", return_value=self.result()):
+            path = Path(td) / "quota-access.sqlite3"
+            path.write_bytes(b"unrelated")
+            self.assertTrue(get_quota(refresh=True).blocked)
+            self.assertEqual(path.read_bytes(), b"unrelated")
 
 
 if __name__ == "__main__":

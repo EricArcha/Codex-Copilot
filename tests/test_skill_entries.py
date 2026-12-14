@@ -32,6 +32,37 @@ class SkillEntryTests(unittest.TestCase):
         self.local = self.project / ".codex-copilot"
         self.helper = skills_home() / "codex-copilot/tools/find_handoff.py"
 
+    def test_offline_delivery_resume_and_exclusive_coverage(self):
+        installer.install()
+        helper = self.helper.with_name("coverage.py")
+
+        def check(text):
+            return subprocess.run([sys.executable, "-I", "-B", str(helper)], input=text, text=True,
+                                  cwd=self.project, capture_output=True, timeout=10)
+
+        # One status view covers refresh, localization and exit. Disk has a
+        # candidate awaiting review. Lock blocks Finder. Wrong language and
+        # two review findings each leave a single partial requirement.
+        ids = ["status", "disk", "finder", "dialog", "directory", "study"] + [str(i) for i in range(46)]
+        states = dict(status="accepted", disk="partial", finder="conditional", dialog="partial",
+                      directory="partial", study="research")
+        for change, action in [
+                (dict(stage="setup"), "stay_in_scope"), ({}, "finish_candidate_checks"),
+                (dict(candidate=False, answered=True), "implement"),
+                (dict(blocked=True), "checkpoint"), (dict(stalled=True), "checkpoint"),
+                (dict(stalled=True, new_remedy=True), "one_correction"),
+                (dict(stalled=True, new_remedy=True, retried=True), "checkpoint"),
+                (dict(blocked=False), "finish_candidate_checks"), (dict(cancelled=True), "stop")]:
+            current = dict(stage="development", candidate=True) | change
+            result = check(json.dumps(dict(ids=ids, states=states, check=current)))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), dict(total=52, accepted=1, conditional=1,
+                             partial=3, research=1, untouched=46, next_check=action))
+        for text in ('{"ids":[],"states":{}}', '{"ids":["x","x"],"states":{}}',
+                     '{"ids":["x"],"states":{"x":"accepted","x":"partial"}}',
+                     '{"ids":["x"],"states":{"y":"accepted"}}'):
+            self.assertNotEqual(check(text).returncode, 0)
+
     def discover(self):
         run = subprocess.run([sys.executable, "-I", "-B", str(self.helper), "--repo", str(self.project)],
                              cwd=self.project.parent, check=True, capture_output=True, timeout=10)

@@ -177,3 +177,21 @@ def launch_level(value: str) -> TaskLevel:
         "complex": TaskLevel.L2,
         "critical": TaskLevel.L3,
     }[value]
+
+
+def mode_advice(*, band: str, restriction: str | None, verified: bool, shape: str,
+                ready: bool, capability: str, desktop_available: bool) -> tuple[str, str]:
+    """Advisory only. Never used by the executable role or launch policy."""
+    if restriction or band == "critical":
+        return "pause", restriction or "critical"
+    if shape == "blocked" or not ready:
+        return "pause", "blocked" if shape == "blocked" else "scope_writer_or_budget_unverified"
+    if shape not in {"multi-stage", "iteration"}:
+        return "ordinary", "single_outcome"
+    if band != "green" or not verified:
+        return "ordinary", "verified_live_green_required"
+    if capability != "listed":
+        return "ordinary", capability
+    if not desktop_available:
+        return "ordinary", "desktop_access_unverified"
+    return "offer_persistent", "consecutive_checks" if shape == "multi-stage" else "repeatable_feedback"

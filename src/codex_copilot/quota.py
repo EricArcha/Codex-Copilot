@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
 import queue
+import sqlite3
 import subprocess
 import tempfile
 import threading
 import time
+from contextlib import closing
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from typing import Any
@@ -44,9 +47,35 @@ class QuotaSnapshot:
     error_category: str | None = None
     retryable: bool | None = None
     quota_status: dict[str, Any] | None = None
+    permission: str = "legacy"
+    restriction: str | None = None
+    scope: str | None = None
+    spend_confirmed: bool = False
+
+    @property
+    def blocked(self) -> bool:
+        return (self.permission not in {"legacy", "allowed"} or self.restriction is not None
+                or self.spend_control_reached or bool(self.reached_type))
+
+    def verified_shape(self) -> tuple[int, ...]:
+        """Known, unexpired, comparable Codex windows for opt-in capabilities."""
+        now = time.time()
+        if (self.blocked or self.permission != "allowed" or not self.scope or not self.primary
+                or type(self.fetched_at) is not int or not 0 <= now - self.fetched_at <= 60):
+            return ()
+        windows = (self.primary, self.secondary) if self.secondary else (self.primary,)
+        if any(type(w.resets_at) is not int or not now < w.resets_at < 253402300800
+               or type(w.duration_mins) is not int or w.duration_mins != expected
+               for w, expected in zip(windows, (300, 10080))):
+            return ()
+        return tuple(w.duration_mins for w in windows)
 
     def to_dict(self) -> dict[str, Any]:
         result = asdict(self)
+        result["account_continuity"] = "comparable" if self.scope else "unknown"
+        result.pop("scope")
+        result.pop("spend_confirmed")
+        result["ordinary_usage_blocked"] = self.blocked
         result["quota_status"] = self.quota_status or _status(self, cache_status="not_checked")
         return result
 
@@ -74,47 +103,110 @@ def _window(raw: dict[str, Any] | None) -> Window | None:
     if not raw or raw.get("usedPercent") is None:
         return None
     used = float(raw["usedPercent"])
-    if isinstance(raw["usedPercent"], bool) or not math.isfinite(used) or not 0 <= used <= 100:
+    if type(raw["usedPercent"]) not in (float, int) or not math.isfinite(used) or not 0 <= used <= 100:
         raise ValueError("Invalid quota usedPercent")
     return Window(
         used_percent=used,
         remaining_percent=max(0.0, min(100.0, 100.0 - used)),
         duration_mins=raw.get("windowDurationMins"),
-        resets_at=raw.get("resetsAt"),
+        resets_at=raw.get("resetsAt") if type(raw.get("resetsAt")) is int else None,
     )
+
+
+def _restriction(limits: dict[str, Any]) -> str | None:
+    if limits.get("spendControlReached") is True:
+        return "spend_control"
+    if limits.get("rateLimitReachedType"):
+        return "limit_reached"
+    if limits.get("spendControlReached") is not None and type(limits["spendControlReached"]) is not bool:
+        return "invalid_limits"
+    individual = _object(limits.get("individualLimit"), "individualLimit")
+    if limits.get("individualLimit") is not None and (not isinstance(individual.get("limit"), str)
+                                                      or not individual["limit"]):
+        return "invalid_limits"
+    if individual and individual.get("limit") != "unlimited":
+        remaining = individual.get("remainingPercent")
+        if type(remaining) is not int or not 0 <= remaining <= 100:
+            return "invalid_limits"
+        if remaining == 0:
+            return "individual_limit"
+    return None
 
 
 def snapshot_from_result(result: dict[str, Any], source: str = "app-server") -> QuotaSnapshot:
+    """Resolve only the Codex bucket. Never reinterpret a malformed reply as a transport failure."""
     result = _object(result, "result")
-    limits_by_id = _object(result.get("rateLimitsByLimitId"), "rateLimitsByLimitId")
-    limits = _object(limits_by_id.get("codex") if limits_by_id.get("codex") is not None else result.get("rateLimits"), "rateLimits")
-    primary = _window(limits.get("primary"))
-    secondary = _window(limits.get("secondary"))
-    remaining = [window.remaining_percent for window in (primary, secondary) if window]
-    effective = min(remaining) if remaining else None
-    reached_type = limits.get("rateLimitReachedType")
-    spend_reached = bool(limits.get("spendControlReached"))
-    band = band_for_windows(
-        primary.remaining_percent if primary else None,
-        secondary.remaining_percent if secondary else None,
-        reached=bool(reached_type),
-        spend_control_reached=spend_reached,
-    )
-    credits = _object(limits.get("credits"), "credits")
-    reset_credits = _object(result.get("rateLimitResetCredits"), "rateLimitResetCredits")
+    allowed = result.get("ordinaryUsageAllowed")
+    permission = ("legacy" if "ordinaryUsageAllowed" not in result else
+                  "allowed" if allowed is True else "denied" if allowed is False else
+                  "unknown" if allowed is None else "invalid")
+    reason = "ordinary_denied" if permission == "denied" else None
+    try:
+        buckets = _object(result.get("rateLimitsByLimitId"), "rateLimitsByLimitId")
+        default = _object(result.get("rateLimits"), "rateLimits")
+        limits = _object(buckets.get("codex") if buckets else default, "codex")
+        if (buckets and not limits) or limits.get("limitId") not in (None, "codex"):
+            reason = reason or "bucket_mismatch"
+        if limits.get("spendControlReached") is True:
+            reason = "spend_control"
+        reason = reason or _restriction(limits)
+        if buckets and default.get("limitId") in (None, "codex"):
+            if default.get("spendControlReached") is True:
+                reason = "spend_control"
+            reason = reason or _restriction(default)
+            for key in ("primary", "secondary", "planType"):
+                if key in default and key in limits and default[key] != limits[key]:
+                    reason = reason or "bucket_mismatch"
+        primary, secondary = _window(limits.get("primary")), _window(limits.get("secondary"))
+        for key in ("primary", "secondary"):
+            reset = (limits.get(key) or {}).get("resetsAt")
+            if reset is not None and type(reset) is not int:
+                reason = reason or "window_mismatch"
+        for window, expected in ((primary, 300), (secondary, 10080)):
+            if window and window.duration_mins is not None and (
+                    type(window.duration_mins) is not int or window.duration_mins != expected):
+                reason = reason or "window_mismatch"
+        if any(limits.get(key) is not None and window is None
+               for key, window in (("primary", primary), ("secondary", secondary))):
+            reason = reason or "window_mismatch"
+        if permission == "allowed" and any(w and (w.duration_mins is None or (
+                type(w.resets_at) is int and not time.time() < w.resets_at < 253402300800))
+                for w in (primary, secondary)):
+            reason = reason or "window_mismatch"
+        if secondary and not primary:
+            reason = reason or "window_mismatch"
+        account = result.get("accountId")
+        if account is not None and (not isinstance(account, str) or not account.strip()):
+            reason = reason or "invalid_scope"
+        # A local comparison key only. Never expose an account identifier in output or telemetry.
+        scope = hashlib.sha256(("codex\0" + account).encode()).hexdigest() if isinstance(account, str) else None
+        credits = _object(limits.get("credits"), "credits")
+        resets = _object(result.get("rateLimitResetCredits"), "rateLimitResetCredits")
+        reset_count = int(resets.get("availableCount") or 0)
+    except (ValueError, TypeError, OverflowError):
+        return replace(unknown_snapshot(_DIAGNOSTICS["protocol_error"][0], category="protocol_error"),
+                       source=source, permission=permission, restriction=reason or "invalid_limits",
+                       band="critical" if reason in HARD_LIMITS else "unknown")
+    remaining = [w.remaining_percent for w in (primary, secondary) if w]
+    band = band_for_windows(primary.remaining_percent if primary else None,
+                            secondary.remaining_percent if secondary else None)
+    if reason in HARD_LIMITS:
+        band = QuotaBand.CRITICAL
+    elif reason or permission in {"unknown", "invalid"}:
+        band = QuotaBand.UNKNOWN
     return QuotaSnapshot(
-        fetched_at=int(time.time()),
-        band=band.value,
-        effective_remaining_percent=effective,
-        primary=primary,
-        secondary=secondary,
-        plan_type=limits.get("planType"),
-        credits_balance=credits.get("balance"),
-        reset_credits_available=int(reset_credits.get("availableCount") or 0),
-        reached_type=reached_type,
-        spend_control_reached=spend_reached,
-        source=source,
+        fetched_at=int(time.time()), band=band.value,
+        effective_remaining_percent=min(remaining) if remaining else None,
+        primary=primary, secondary=secondary, plan_type=limits.get("planType"),
+        credits_balance=credits.get("balance"), reset_credits_available=reset_count,
+        reached_type=limits.get("rateLimitReachedType"),
+        spend_control_reached=limits.get("spendControlReached") is True,
+        spend_confirmed=limits.get("spendControlReached") is False,
+        source=source, permission=permission, restriction=reason, scope=scope,
     )
+
+
+HARD_LIMITS = {"ordinary_denied", "spend_control", "limit_reached", "individual_limit"}
 
 
 _DIAGNOSTICS = {
@@ -183,10 +275,6 @@ def unknown_snapshot(error: str, *, category: str | None = None) -> QuotaSnapsho
 
 
 def _read_rpc_result(timeout: float) -> dict[str, Any]:
-    fixture = os.environ.get("CODEX_COPILOT_QUOTA_FIXTURE")
-    if fixture:
-        return json.loads(Path(fixture).read_text(encoding="utf-8"))["result"]
-
     if timeout <= 0:
         raise TimeoutError("Quota timeout must be positive")
     deadline = time.monotonic() + timeout
@@ -349,6 +437,110 @@ def cache_path() -> Path:
     return state_dir() / "quota-cache.json"
 
 
+ACCESS_ID = 0x43435141
+
+
+def _access_path() -> Path:
+    return state_dir() / "quota-access.sqlite3"
+
+
+def _cache_payload(snapshot: QuotaSnapshot, started: int) -> dict[str, Any]:
+    payload = dict(asdict(snapshot), observation=started)
+    payload.pop("quota_status", None)
+    return payload
+
+
+def _fingerprint(payload: dict[str, Any]) -> str:
+    # Older serializers omit null diagnostics. Never default permission or window data.
+    normalized = {"error_category": None, "retryable": None, **payload}
+    return hashlib.sha256(json.dumps(normalized, sort_keys=True).encode()).hexdigest()
+
+
+def _access_state() -> tuple[int, str | None, str | None]:
+    """A restrictive observation outlives the 60s positive cache and old clients."""
+    path = _access_path()
+    if path.is_symlink():
+        return 0, "access_unavailable", None
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return 0, None, None
+    except OSError:
+        return 0, "access_unavailable", None
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            if db.execute("PRAGMA application_id").fetchone()[0] != ACCESS_ID:
+                return 0, "access_unavailable", None
+            observed, hold, digest = db.execute("SELECT observed, hold, digest FROM access WHERE id=1").fetchone()
+            if type(observed) is int and (hold is None or isinstance(hold, str) and hold):
+                return observed, hold, digest
+            return 0, "access_unavailable", None
+    except (OSError, sqlite3.Error, TypeError, ValueError):
+        return 0, "access_unavailable", None
+
+
+def _held(reason: str, snapshot: QuotaSnapshot | None = None) -> QuotaSnapshot:
+    snapshot = snapshot or unknown_snapshot("A fresh trusted quota observation is required")
+    return replace(snapshot, restriction=reason, band="critical" if reason in HARD_LIMITS else "unknown")
+
+
+def _record_access(snapshot: QuotaSnapshot, started: int) -> QuotaSnapshot:
+    # Serialize the last trusted observation separately from the replaceable JSON cache.
+    # A delayed, earlier read cannot overwrite a newer denial or resurrect an old account.
+    path = _access_path()
+    if path.is_symlink():
+        raise OSError("Unexpected quota access path")
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        created = False
+    else:
+        os.close(fd)
+        created = True
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if created:
+            db.execute(f"PRAGMA application_id={ACCESS_ID}")
+            db.execute("CREATE TABLE access (id INTEGER PRIMARY KEY, observed INTEGER, hold TEXT, digest TEXT NOT NULL)")
+            db.execute("CREATE TABLE restrictions (scope TEXT PRIMARY KEY, hold TEXT NOT NULL, windows INTEGER)")
+            prior, hold = 0, None
+        else:
+            if db.execute("PRAGMA application_id").fetchone()[0] != ACCESS_ID:
+                raise OSError("Unexpected quota access state")
+            row = db.execute("SELECT observed, hold FROM access WHERE id=1").fetchone()
+            if not row or type(row[0]) is not int or (row[1] is not None and not isinstance(row[1], str)):
+                raise OSError("Invalid quota observation")
+            prior, hold = row
+        if started <= prior and not snapshot.blocked:
+            return _held(hold or "observation_order", snapshot)
+        # Retain unresolved restrictions when another account becomes active.
+        # A positive reading cannot clear an unrelated account's restriction.
+        key = snapshot.scope or ""
+        rows = db.execute("SELECT scope, hold, windows FROM restrictions WHERE scope IN (?, '')", (key,)).fetchall()
+        hold = None
+        for scope, reason, count in rows:
+            shape = snapshot.verified_shape()
+            if shape and (not count or count == len(shape)) and (reason != "spend_control" or snapshot.spend_confirmed):
+                db.execute("DELETE FROM restrictions WHERE scope=?", (scope,))
+            elif not hold or reason == "spend_control":
+                hold = reason
+        if snapshot.blocked:
+            reason = snapshot.restriction or "permission_unavailable"
+            count = (1 + int(snapshot.secondary is not None)) if snapshot.primary else None
+            db.execute("""INSERT INTO restrictions VALUES (?, ?, ?)
+                          ON CONFLICT(scope) DO UPDATE SET
+                          hold=CASE WHEN hold='spend_control' THEN hold ELSE excluded.hold END,
+                          windows=coalesce(windows, excluded.windows)""", (key, reason, count))
+            if not hold or reason == "spend_control":
+                hold = reason
+        elif hold is None and not snapshot.verified_shape() and db.execute("SELECT 1 FROM restrictions").fetchone():
+            hold = "account_unverified"
+        result = _held(hold, snapshot) if hold and hold != snapshot.restriction else snapshot
+        db.execute("INSERT OR REPLACE INTO access VALUES (1, ?, ?, ?)",
+                   (max(prior, started), hold, _fingerprint(_cache_payload(result, started))))
+        return result
+
+
 def cached_quota(*, ttl: int = 60) -> QuotaSnapshot | None:
     """Reuse a recent live quota result without starting another app server."""
     return _cached_snapshot(cache_path(), ttl, source="cache")
@@ -360,26 +552,39 @@ def _cached_snapshot(cache: Path, ttl: int, *, source: str) -> QuotaSnapshot | N
 
 def _inspect_cache(cache: Path, ttl: int, *, source: str) -> tuple[QuotaSnapshot | None, str]:
     """Load a recent successful app-server result and label its cache use."""
+    observed, hold, digest = _access_state()
+    if hold:
+        # Denials are never a new Start observation. A normal status check must
+        # be able to obtain fresh permission through get_quota.
+        return _held(hold), "restricted"
     try:
         raw = json.loads(cache.read_text(encoding="utf-8"))
         if not isinstance(raw, dict) or type(raw.get("fetched_at")) not in (int, float):
             return None, "invalid"
+        if not observed or raw.get("observation") != observed or "permission" not in raw:
+            return None, "invalid"
         age = time.time() - raw["fetched_at"]
         if not 0 <= age <= ttl:
             return None, "expired" if age > ttl else "invalid"
+        if _fingerprint(raw) != digest:
+            return None, "invalid"
         snapshot = _snapshot_from_dict(raw)
         # The cache is written only after a successful live read. Keeping this
         # provenance check prevents an unavailable or prior fallback result from
         # becoming a future source of authority.
         if snapshot.source != "app-server" or snapshot.error_category or snapshot.error:
             return None, "invalid"
+        if not snapshot.blocked and snapshot.permission == "allowed" and any(
+                w and w.resets_at is not None and w.resets_at <= time.time()
+                for w in (snapshot.primary, snapshot.secondary)):
+            return None, "expired"
         snapshot = replace(snapshot, source=source, quota_status=None)
         return replace(snapshot, quota_status=_status(snapshot, cache_status="valid")), "valid"
     except FileNotFoundError:
         return None, "missing"
     except OSError:
         return None, "unreadable"
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return None, "invalid"
 
 
@@ -387,17 +592,20 @@ def get_quota(*, refresh: bool = False, timeout: float = 20.0, ttl: int = 60) ->
     cache = cache_path()
     if not refresh:
         cached, _ = _inspect_cache(cache, ttl, source="cache")
-        if cached:
+        if cached and not cached.blocked:
             return cached
     try:
+        started = time.time_ns()
         snapshot = snapshot_from_result(_read_rpc_result(timeout))
         try:
             cache.parent.mkdir(parents=True, exist_ok=True)
-            payload = asdict(snapshot)
-            payload.pop("quota_status", None)  # Diagnostics are output, not cache authority.
-            _atomic_json(cache, payload)
-        except OSError:
+            snapshot = _record_access(snapshot, started)
+            _atomic_json(cache, _cache_payload(snapshot, started))
+        except (OSError, sqlite3.Error):
             # A successful live observation remains authoritative even if caching fails.
+            observed, hold, _ = _access_state()
+            if observed != started and not snapshot.blocked:
+                snapshot = _held(hold or "access_unavailable", snapshot)
             snapshot = replace(snapshot, error=_DIAGNOSTICS["state_write_failed"][0],
                                error_category="state_write_failed", retryable=True)
             return replace(snapshot, quota_status=_status(snapshot, cache_status="write_failed", phase="cache_write"))
@@ -409,6 +617,8 @@ def get_quota(*, refresh: bool = False, timeout: float = 20.0, ttl: int = 60) ->
         category = _failure_category(exc)
         message, retryable = _DIAGNOSTICS[category]
         cached, cache_state = _inspect_cache(cache, ttl, source="cache-fallback")
+        if category in {"authentication_failed", "protocol_error"} and not (cached and cached.blocked):
+            cached = _held("access_unavailable")
         if cached:
             snapshot = replace(cached, error=message, error_category=category, retryable=retryable)
         else:

@@ -100,6 +100,9 @@ def desktop_role_allowed(data: dict[str, Any], band: QuotaBand, role: str, phase
                 return True
             if rework != "terra":
                 return False
+            if data["policy"].get("pre_review_recovery"):
+                return (count == 2 and not data.get("pre_review_used")) or (
+                    data["review"] == "failed" and not data.get("rework_review_ordinal"))
             # The optional pre-review fix shifts the first verdict by one call.
             if data["policy"].get("engineering_rework") and count == 2:
                 return data["engineering"] == "failed" and not data.get("engineering_rework_used")
@@ -108,6 +111,13 @@ def desktop_role_allowed(data: dict[str, Any], band: QuotaBand, role: str, phase
         return (phase == "final_review" and role == final_role(level, profile, astra_unavailable)
                 and count + after_calls < cap)
     if workflow == "light":
+        if data["policy"].get("light_review_rework") and band is QuotaBand.GREEN:
+            if phase == "implementation":
+                return role == "copilot_terra_worker" and (count == 0 or (
+                    count == 2 and data["review"] == "failed" and not data.get("rework_review_ordinal")))
+            return phase == "final_review" and role == "copilot_reviewer" and count + after_calls < 4
+        if data["policy"].get("light_review_rework") and (count != 1 or band is not QuotaBand.YELLOW):
+            return False
         if phase == "implementation":
             return level is TaskLevel.L1 and role == "copilot_terra_worker" and count == 0 and band in {QuotaBand.GREEN, QuotaBand.YELLOW}
         if phase == "final_review" and role == "copilot_reviewer" and data["independent_review"]:

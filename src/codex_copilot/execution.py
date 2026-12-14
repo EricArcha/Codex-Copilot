@@ -12,6 +12,7 @@ import sqlite3
 import time
 import uuid
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import Any, Iterator
 
 from .model_policy import DATA_MODEL, ROLE_CONFIGURATION, WRITER_ROLES
@@ -22,6 +23,7 @@ from .role_policy import RoleDenied, _allow_role, desktop_role_allowed, final_ro
 
 APPLICATION_ID = 0x43435045
 SCHEMA = 1
+RECOVERY_ROW = 2  # Older clients refuse this payload without changing the database schema.
 STAGES = ("offline", "smoke", "pilot", "batch")
 CATEGORIES = {"research", "generation", "validation", "repair", "scoring", "probe", "review", "subagent"}
 PHASES = {"exploration", "planning", "implementation", "final_review", "evaluation"}
@@ -115,7 +117,8 @@ def _load(db: sqlite3.Connection, run_id: str) -> dict[str, Any]:
     if not row:
         raise ExecutionDenied("Run not found; explicitly begin or recover it")
     data = json.loads(row[0])
-    if not isinstance(data, dict) or data.get("schema") != SCHEMA or data.get("run_id") != run_id:
+    if (not isinstance(data, dict) or type(data.get("schema")) is not int or
+            data["schema"] not in (SCHEMA, RECOVERY_ROW) or data.get("run_id") != run_id):
         raise ExecutionDenied("Invalid run state; no call authorized")
     if (not _integer(data["consumed"]) or not _integer(data["legacy_consumed"]) or
             data["consumed"] != data["legacy_consumed"] + len(data["calls"]) or
@@ -123,6 +126,27 @@ def _load(db: sqlite3.Connection, run_id: str) -> dict[str, Any]:
             data["effective_band"] not in {None, *BAND_ORDER} or data.get("route_band") not in {None, *BAND_ORDER} or
             data["status"] not in {"active", "paused", "failed", "completed"}):
         raise ExecutionDenied("Invalid run counters or policy state; no call authorized")
+    policy = data["policy"]
+    if not isinstance(policy, dict):
+        raise ExecutionDenied("Invalid execution policy")
+    flexible = policy.get("pre_review_recovery")
+    light = policy.get("light_review_rework")
+    if data["schema"] == RECOVERY_ROW:
+        if (not ((flexible is True and light is None and data["workflow"] == "heavy"
+                  and data["task_level"] in {"L2", "L3"}) or
+                 (light is True and flexible is None and data["workflow"] == "light" and data["task_level"] == "L1"))
+                or (policy["normal_calls"], policy["worst_calls"], policy["call_limit"]) != (
+                    (3, 6, 6) if flexible else (2, 4, 4))
+                or policy.get("review_rework") != "terra" or policy.get("engineering_rework")
+                or policy["reserve_calls"] != 1 or data["legacy_consumed"] or not data["independent_review"]
+                or not data.get("quota_scope") or data.get("quota_shape") not in ([300], [300, 10080])
+                or data.get("pre_review_used") not in (None, "repair_engineering", "recover_no_candidate")
+                or data["consumed"] > policy["call_limit"] or data["consumed"] != data["child_consumed"]
+                or data["task_level"] != policy["initial_task_level"] or data["profile"] != policy["initial_profile"]
+                or data["workflow"] != policy["initial_workflow"]):
+            raise ExecutionDenied("Invalid recovery policy")
+    elif flexible is not None or light is not None:
+        raise ExecutionDenied("Recovery requires a new policy record")
     return data
 
 
@@ -137,7 +161,8 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
           pilot_calls: int = 3, batch_calls: int = 3,
           task_level: str | None = None, profile: str | None = None,
           workflow: str | None = None, self_review: bool = False,
-          review_rework: str | None = None, engineering_rework: bool = False) -> dict[str, Any]:
+          review_rework: str | None = None, engineering_rework: bool = False,
+          pre_review_recovery: bool = False, light_review_rework: bool = False) -> dict[str, Any]:
     run_id = opaque_id(run_id)
     if task_level not in {None, "L0", "L1", "L2", "L3"} or profile not in {None, "balanced", "conservative", "premium"}:
         raise ExecutionDenied("Invalid initial task level or profile")
@@ -161,7 +186,14 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
         raise ExecutionDenied("Only a light L1 may declare self-review")
     if type(engineering_rework) is not bool or (engineering_rework and not review_rework):
         raise ExecutionDenied("Engineering rework requires a new heavy run with an approved original writer")
-    budgets = {"terra": (3, 6), "parent": (2, 3)} if engineering_rework else REWORK_CALLS
+    if type(pre_review_recovery) is not bool or type(light_review_rework) is not bool:
+        raise ExecutionDenied("Recovery options must be boolean")
+    if pre_review_recovery and (engineering_rework or review_rework != "terra"):
+        raise ExecutionDenied("Choose only one pre-review option for the heavy Terra writer")
+    if light_review_rework and (workflow != "light" or task_level != "L1" or self_review or review_rework
+                                or (normal_calls, worst_calls, call_limit, reserve_calls) != (2, 4, 4, 1)):
+        raise ExecutionDenied("Light rework requires a new L1 Terra and independent review budget of 2/4/4/1")
+    budgets = {"terra": (3, 6), "parent": (2, 3)} if engineering_rework or pre_review_recovery else REWORK_CALLS
     if review_rework is not None and (workflow != "heavy" or review_rework not in REWORK_CALLS or
             (normal_calls, worst_calls) != budgets[review_rework] or call_limit != worst_calls or reserve_calls != 1):
         raise ExecutionDenied("Heavy review rework needs the selected writer's full call budget and one closing slot")
@@ -184,6 +216,11 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
         policy["review_rework"] = review_rework
     if engineering_rework:
         policy["engineering_rework"] = True
+    if pre_review_recovery:
+        policy["pre_review_recovery"] = True
+    if light_review_rework:
+        policy.update(light_review_rework=True, review_rework="terra")
+    recovery = pre_review_recovery or light_review_rework
     with _database(create=True) as db:
         row = db.execute("SELECT payload FROM runs WHERE run_id=?", (run_id,)).fetchone()
         if row:
@@ -199,6 +236,8 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
                 data["status"] = "active"
                 _save(db, data)
             return _summary(data)
+        if recovery and resume_consumed is not None:
+            raise ExecutionDenied("Cannot import previous consumption into a new recovery route")
         # Retained logs are relevant only when importing a legacy run. Failure
         # to inspect them must never be silently treated as zero consumption.
         from .metrics import records_for_run
@@ -217,14 +256,17 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
         if consumed and (not planned or consumed > call_limit):
             raise ExecutionDenied("Recovery requires a budget covering already consumed calls")
         baseline = None
+        snapshot = cached_quota(ttl=60) if recovery or quota_limit_pp is not None else None
+        shape = snapshot.verified_shape() if recovery and snapshot else ()
+        if recovery and (not shape or snapshot.source != "cache" or snapshot.band != "green"):
+            raise ExecutionDenied("New recovery routes require a recent verified Green Start observation")
         if quota_limit_pp is not None:
-            snapshot = cached_quota(ttl=60)
-            if snapshot is None or snapshot.primary is None or snapshot.primary.resets_at is None:
+            if snapshot is None or snapshot.blocked or snapshot.primary is None or snapshot.primary.resets_at is None:
                 raise ExecutionDenied("Observed allowance guard requires the recent trusted Start quota snapshot")
             baseline = dict(used=snapshot.primary.used_percent, resets_at=snapshot.primary.resets_at)
         effective = max([e.get("effective_quota_band", e.get("quota_band", "unknown")) for e in legacy],
                         key=lambda b: BAND_ORDER.get(b, 2), default=None)
-        data = dict(schema=SCHEMA, run_id=run_id, policy=policy, status="active", calls=[], grants=[],
+        data = dict(schema=RECOVERY_ROW if recovery else SCHEMA, run_id=run_id, policy=policy, status="active", calls=[], grants=[],
                     consumed=consumed, legacy_consumed=consumed, child_consumed=consumed,
                     current_band=None, effective_band=effective, quota_source=None, quota_baseline=baseline,
                     red_windows=None,
@@ -240,12 +282,63 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
             data.update(workflow=workflow, independent_review=not self_review, plan_evidence=None,
                         primary_writer=False, writing_started=False, plan_after=0, review_after=0,
                         parent_session_id=parent_session_id)
+        if recovery:
+            data.update(quota_scope=snapshot.scope, quota_shape=list(shape))
         db.execute("INSERT INTO runs VALUES (?,?)", (run_id, json.dumps(data, sort_keys=True)))
         return _summary(data)
 
 
+def _next_action(data: dict[str, Any]) -> str:
+    """Next structural step only. Fresh authorization is still required for dispatch."""
+    if data["status"] != "active":
+        return data["status"]
+    if not data["calls"]:
+        return "planning" if data["workflow"] == "heavy" else "implementation"
+    last = data["calls"][-1]
+    if last["outcome"] in {None, "unknown"}:
+        return "resolve_receipt"
+    if not _bound_success(last):
+        if (last.get("no_candidate") and last["outcome"] == "failure" and last["session_id"]
+                and data["policy"].get("pre_review_recovery") and not data.get("pre_review_used")):
+            return "recover_no_candidate"
+        return "checkpoint"
+    if last["phase"] == "planning":
+        return "implementation" if data["plan_evidence"] else "accept_plan"
+    if last["phase"] == "implementation":
+        if data["engineering"] == "pending":
+            return "verify_engineering"
+        if data["engineering"] == "failed":
+            if (data["policy"].get("pre_review_recovery") and not data.get("pre_review_used")
+                    and not data.get("rework_review_ordinal")):
+                return "repair_engineering"
+            return "checkpoint"
+        return "recheck" if data.get("rework_review_ordinal") else "final_review"
+    if data["review"] == "pending":
+        return "verify_review"
+    if data["review"] == "passed":
+        return "complete"
+    return "checkpoint" if data.get("rework_review_ordinal") else "repair_findings"
+
+
+def _recovery_status(data: dict[str, Any]) -> dict[str, Any]:
+    if data["schema"] != RECOVERY_ROW:
+        return {}
+    action = _next_action(data)
+    reason = data.get("access_hold")
+    if action in {"planning", "implementation", "recover_no_candidate", "repair_engineering",
+                  "repair_findings", "final_review", "recheck"} and _route_band(data) not in (None, "green"):
+        if not (action == "final_review" and data["workflow"] == "light" and _route_band(data) == "yellow"):
+            reason = reason or "green_required"
+    if not reason and action in {"planning", "implementation", "recover_no_candidate", "repair_engineering",
+                                 "repair_findings", "final_review", "recheck"}:
+        reason = "live_revalidation_required"
+    return dict(next_action=action, eligibility=reason or action,
+                remaining_calls=data["policy"]["call_limit"] - data["consumed"],
+                candidate_id=data.get("candidate_id"), pre_review_used=data.get("pre_review_used"))
+
+
 def _summary(data: dict[str, Any]) -> dict[str, Any]:
-    return {k: data[k] for k in ("schema", "run_id", "policy", "status", "consumed", "child_consumed",
+    return _recovery_status(data) | {k: data[k] for k in ("schema", "run_id", "policy", "status", "consumed", "child_consumed",
             "legacy_consumed", "current_band", "effective_band", "quota_source", "quota_delta_pp",
             "quota_guard_blocked", "stage", "passed", "blocker", "blocker_count", "paused",
             "engineering", "effect", "review", "task_level", "profile")} | {
@@ -253,7 +346,7 @@ def _summary(data: dict[str, Any]) -> dict[str, Any]:
         and data["effect"] in {"passed", "not_required"} and _review_satisfied(data),
         "configuration_label": "declared", "calls": data["calls"], "grants": data["grants"]} | {
         key: data[key] for key in ("workflow", "independent_review", "plan_evidence", "writing_started",
-                                   "requires_heavy_l3", "rework_review_ordinal", "engineering_rework_used", "red_windows",
+                                   "requires_heavy_l3", "access_hold", "rework_review_ordinal", "engineering_rework_used", "red_windows",
                                    "red_observed_at", "route_windows", "route_observed_at", "route_holds") if key in data} | (
         {"route_band": _route_band(data)} if data.get("workflow") else {})
 
@@ -308,6 +401,8 @@ def accept_plan(run_id: str, evidence_id: str) -> dict[str, Any]:
 def reclassify(run_id: str, level: str | None = None, workflow: str | None = None) -> dict[str, Any]:
     with _database() as db:
         data = _active_desktop(db, run_id)
+        if data["schema"] == RECOVERY_ROW:
+            raise ExecutionDenied("Checkpoint a changed scope without modifying the approved recovery policy")
         level = level or data["task_level"]
         workflow = workflow or data["workflow"]
         changed = (level, workflow) != (data["task_level"], data["workflow"])
@@ -377,6 +472,11 @@ def _check_write(data: dict[str, Any], astra_unavailable: bool, *, child: bool =
         raise ExecutionDenied("This heavy run must keep its original Terra or parent writer route")
     reviewer = _latest_phase(data, "final_review")
     if reviewer is None:
+        if data["schema"] == RECOVERY_ROW and data["writing_started"]:
+            if followup is None or followup is not _latest_phase(data, "implementation"):
+                raise ExecutionDenied("Continue the original implementation request")
+            if _next_action(data) not in {"recover_no_candidate", "repair_engineering"}:
+                raise ExecutionDenied("No pre-review recovery is available")
         if data["policy"].get("engineering_rework") and data["writing_started"]:
             if not child and data["engineering"] == "pending":
                 return None  # Repeat an interrupted parent authorization.
@@ -414,8 +514,7 @@ def _start_write(data: dict[str, Any], review_after: int, rework_review: int | N
 def authorize_write(run_id: str, snapshot: QuotaSnapshot, *, astra_unavailable: bool = False) -> dict[str, Any]:
     with _database() as db:
         data = _active_desktop(db, run_id)
-        _observe(data, snapshot)
-        _save(db, data)
+        _observe_access(db, data, snapshot)
         rework_review = _check_write(data, astra_unavailable)
         _start_write(data, data["consumed"], rework_review)
         data["primary_writer"] = True
@@ -423,7 +522,8 @@ def authorize_write(run_id: str, snapshot: QuotaSnapshot, *, astra_unavailable: 
         return _summary(data)
 
 
-def verify_desktop(run_id: str, *, engineering: str | None = None, review: str | None = None) -> dict[str, Any]:
+def verify_desktop(run_id: str, *, engineering: str | None = None, review: str | None = None,
+                   evidence_id: str | None = None) -> dict[str, Any]:
     if engineering not in {None, "passed", "failed"} or review not in {None, "passed", "failed", "self_passed"}:
         raise ExecutionDenied("Invalid Desktop verification result")
     with _database() as db:
@@ -432,9 +532,27 @@ def verify_desktop(run_id: str, *, engineering: str | None = None, review: str |
             raise ExecutionDenied("Finish the active write before verification")
         reviewer = _latest_phase(data, "final_review")
         writer = data["policy"].get("review_rework")
+        if data["schema"] == RECOVERY_ROW:
+            action = _next_action(data)
+            if engineering is not None and review is None and action == "verify_engineering":
+                if engineering == "passed":
+                    candidate = opaque_id(evidence_id)
+                    if candidate in data["evidence"]:
+                        raise ExecutionDenied("Freeze a fresh candidate before review")
+                    data["candidate_id"] = candidate
+                    data["evidence"].append(candidate)
+                elif evidence_id is not None:
+                    raise ExecutionDenied("Do not freeze a failed candidate")
+            elif review is not None and engineering is None and action == "verify_review":
+                if opaque_id(evidence_id) != data.get("candidate_id") or reviewer.get("candidate_id") != evidence_id:
+                    raise ExecutionDenied("The verdict must reference the same frozen candidate")
+            else:
+                raise ExecutionDenied("Unexpected recovery verification or unresolved receipt")
+        elif evidence_id is not None:
+            raise ExecutionDenied("Candidate evidence requires an opted-in recovery route")
         if writer and (engineering == "passed" or (engineering == "failed" and data["policy"].get("engineering_rework"))):
             implementation = _latest_phase(data, "implementation")
-            if not data["plan_evidence"] or (
+            if (data["workflow"] == "heavy" and not data["plan_evidence"]) or (
                 writer == "terra" and (not _bound_success(implementation) or implementation["ordinal"] < data["review_after"])
             ) or (writer == "parent" and not data["primary_writer"]):
                 raise ExecutionDenied("Engineering verification requires the authorized writer's completed work")
@@ -622,6 +740,51 @@ def _observe_route(data: dict[str, Any], snapshot: QuotaSnapshot, current: str) 
                 route_observed_at=snapshot.fetched_at)
 
 
+def _observe_access(db: sqlite3.Connection, data: dict[str, Any], snapshot: QuotaSnapshot) -> None:
+    """Check before applying any grant, shared writer rule or legacy recovery."""
+    scope = snapshot.scope
+    holds = data.get("access_hold")
+    if data.get("quota_scope") and scope != data["quota_scope"]:
+        raise ExecutionDenied("Account continuity is unverified. Keep the original run and candidate")
+    if scope and not holds and not data.get("quota_scope") and snapshot.source in {"app-server", "cache", "cache-fallback"}:
+        data["quota_scope"] = scope
+    if data["schema"] == RECOVERY_ROW and not snapshot.blocked and (
+            not _live_windows(snapshot) or list(snapshot.verified_shape()) != data["quota_shape"]):
+        raise ExecutionDenied("Recovery requires live permission in the original comparable windows")
+    if snapshot.blocked:
+        if snapshot.primary and not data.get("access_shape"):
+            data["access_shape"] = [w.duration_mins for w in (snapshot.primary, snapshot.secondary) if w]
+        if not holds or snapshot.restriction == "spend_control":
+            data["access_hold"] = snapshot.restriction or "permission_unavailable"
+        data["access_observed"] = max(snapshot.fetched_at, data.get("access_observed", 0))
+    elif holds:
+        if (snapshot.permission != "allowed" or snapshot.fetched_at <= data["access_observed"]
+                or not _live_windows(snapshot) or not snapshot.verified_shape() or data.get("quota_scope") != scope
+                or (data.get("access_shape") and data["access_shape"] != list(snapshot.verified_shape()))
+                or (holds == "spend_control" and not snapshot.spend_confirmed)):
+            raise ExecutionDenied("Ordinary usage needs fresh permission in the original account")
+        data.pop("access_hold")
+        data.pop("access_observed")
+        data.pop("access_shape", None)
+    # An account restriction is not evidence that every usage window is exhausted.
+    # Preserve actual window limits separately while the explicit permission hold is active.
+    if snapshot.blocked:
+        actual = band_for_windows(snapshot.primary.remaining_percent if snapshot.primary else None,
+                                  snapshot.secondary.remaining_percent if snapshot.secondary else None)
+        previous = _route_band(data)
+        if snapshot.primary and _live_windows(snapshot):
+            _observe(data, replace(snapshot, band=actual.value, spend_control_reached=False))
+            if data.get("workflow") and not data.get("route_band"):
+                data["route_band"] = previous or actual.value
+        data.update(current_band=snapshot.band, quota_source=snapshot.source,
+                    effective_band=max(snapshot.band, data["effective_band"] or snapshot.band, key=BAND_ORDER.__getitem__))
+    else:
+        _observe(data, snapshot)
+    _save(db, data)
+    if snapshot.blocked:
+        raise ExecutionDenied("Ordinary usage is restricted or unverified")
+
+
 def _observe(data: dict[str, Any], snapshot: QuotaSnapshot) -> None:
     current = snapshot.band if snapshot.band in BAND_ORDER else "unknown"
     if data.get("workflow"):
@@ -713,10 +876,36 @@ def restrictive_window_held(data: dict[str, Any]) -> bool:
             "primary" in windows and all(type(reset) is int and now < reset < 253402300800 for reset in windows.values()))
 
 
+def _recovery_dispatch(data, phase, parent, recovery_evidence_id, candidate_id):
+    action = _next_action(data)
+    if phase != {"planning": "planning", "implementation": "implementation",
+                 "recover_no_candidate": "implementation", "repair_engineering": "implementation",
+                 "repair_findings": "implementation", "final_review": "final_review",
+                 "recheck": "final_review"}.get(action):
+        raise ExecutionDenied("The requested phase does not match the next recovery action")
+    if action == "recover_no_candidate":
+        if recovery_evidence_id is None or recovery_evidence_id in data["evidence"]:
+            raise ExecutionDenied("A new zero-diff, side-effect and resolved-obstacle evidence reference is required")
+    elif recovery_evidence_id is not None:
+        raise ExecutionDenied("Recovery evidence is only valid for a no-candidate retry")
+    if action in {"final_review", "repair_findings", "recheck"}:
+        if not candidate_id or candidate_id != data.get("candidate_id"):
+            raise ExecutionDenied("The frozen candidate changed or was not identified")
+    elif candidate_id is not None:
+        raise ExecutionDenied("No candidate may be supplied for this step")
+    if action in {"recover_no_candidate", "repair_engineering", "repair_findings", "recheck"}:
+        if not parent or parent is not _latest_phase(data, phase):
+            raise ExecutionDenied("The original bound session and latest request are required")
+    elif parent:
+        raise ExecutionDenied("Unexpected continuation before a recovery step")
+    return action
+
+
 def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: str,
             snapshot: QuotaSnapshot, role: str, model: str, effort: str, level: str, profile: str,
             grant_id: str | None = None, followup_id: str | None = None,
-            astra_unavailable: bool = False, read_only: bool = False) -> dict[str, Any]:
+            astra_unavailable: bool = False, read_only: bool = False,
+            recovery_evidence_id: str | None = None, candidate_id: str | None = None) -> dict[str, Any]:
     opaque_id(request_id)
     if grant_id is not None:
         opaque_id(grant_id)
@@ -743,6 +932,13 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
         identity = dict(kind=kind, category=category, phase=phase, role=role, model=model, effort=effort,
                         level=level, profile=profile, grant_id=grant_id, followup_id=followup_id,
                         astra_unavailable=astra_unavailable, read_only=read_only)
+        if data["schema"] == RECOVERY_ROW:
+            if grant_id:
+                raise ExecutionDenied("A grant cannot change a recovery contract")
+            identity.update(recovery_evidence_id=opaque_id(recovery_evidence_id) if recovery_evidence_id is not None else None,
+                            candidate_id=opaque_id(candidate_id) if candidate_id is not None else None)
+        elif recovery_evidence_id is not None or candidate_id is not None:
+            raise ExecutionDenied("This route does not accept recovery evidence")
         prior = next((c for c in data["calls"] if c["request_id"] == request_id), None)
         if prior:
             if any(prior[k] != v for k, v in identity.items()):
@@ -757,8 +953,7 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
             data["legacy_red_observed"] = True
         recovering_review = (kind == "subagent" and phase == "final_review" and
                              category == "review" and _closing_recovery(data, snapshot))
-        _observe(data, snapshot)
-        _save(db, data)
+        _observe_access(db, data, snapshot)
         if kind == "subagent":
             try:
                 validate_role(TaskLevel(level), role, phase, Profile(profile), astra_unavailable=astra_unavailable,
@@ -810,6 +1005,9 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
                 allowed = False
         else:
             allowed = effective in {QuotaBand.GREEN, QuotaBand.YELLOW}
+        action = None
+        if data["schema"] == RECOVERY_ROW:
+            action = _recovery_dispatch(data, phase, parent, recovery_evidence_id, candidate_id)
         if workflow:
             if not allowed:
                 raise ExecutionDenied("The role, order or quota band does not permit this Desktop call")
@@ -841,6 +1039,12 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
         if workflow and phase == "planning":
             data.update(engineering="pending", review="pending", review_after=data["consumed"] + 1, plan_evidence=None)
         if workflow and phase == "implementation":
+            if action in {"repair_engineering", "recover_no_candidate"}:
+                data["pre_review_used"] = action
+                if recovery_evidence_id:
+                    data["evidence"].append(recovery_evidence_id)
+            if action == "repair_findings":
+                data.pop("candidate_id")
             _start_write(data, data["consumed"] + 1, rework_review)
         if workflow and phase == "final_review":
             data["review"] = "pending"
@@ -874,7 +1078,8 @@ def claim_model(*, run_id: str, request_id: str) -> bool:
         return True
 
 
-def complete(*, run_id: str, request_id: str, outcome: str, session_id: str | None = None) -> dict[str, Any]:
+def complete(*, run_id: str, request_id: str, outcome: str, session_id: str | None = None,
+             no_candidate: bool = False) -> dict[str, Any]:
     if outcome not in OUTCOMES:
         raise ExecutionDenied("Invalid call outcome")
     if session_id is not None:
@@ -887,6 +1092,12 @@ def complete(*, run_id: str, request_id: str, outcome: str, session_id: str | No
         call = next((c for c in data["calls"] if c["request_id"] == opaque_id(request_id)), None)
         if not call:
             raise ExecutionDenied("No call reservation found")
+        if type(no_candidate) is not bool or (no_candidate and (
+                not data["policy"].get("pre_review_recovery") or call["phase"] != "implementation"
+                or call["followup_id"] or outcome != "failure" or not session_id)):
+            raise ExecutionDenied("No-candidate failure requires a bound initial implementation on the recovery route")
+        if call["outcome"] not in {None, "unknown"} and call.get("no_candidate", False) != no_candidate:
+            raise ExecutionDenied("Completion conflicts with the original failure receipt")
         resolving_unknown = (data.get("workflow") and call["kind"] == "subagent" and
                              call["outcome"] == "unknown" and outcome != "unknown" and session_id is not None)
         if call["outcome"] is not None and not resolving_unknown:
@@ -899,6 +1110,8 @@ def complete(*, run_id: str, request_id: str, outcome: str, session_id: str | No
             raise ExecutionDenied("Successful rework follow-up must record its actual session ID")
         if session_id and any(c["session_id"] == session_id and c["request_id"] != call["request_id"] for c in data["calls"]) and not call["followup_id"]:
             raise ExecutionDenied("Session is already bound; reserve an explicit follow-up")
+        if no_candidate:
+            call["no_candidate"] = True
         call.update(outcome=outcome, session_id=session_id or call["session_id"])
         _save(db, data)
         return call

@@ -43,6 +43,7 @@ before any doctor check, quota read, run creation or dispatch. Deliver in chat b
 default. If the user requests a file, use the existing project documents where
 applicable. Limit edits to the requested planning documents and stop after delivery.
 
+For multi-stage plans use [delivery by user outcome](#deliver-by-user-outcome).
 Use stable IDs and make each requirement independently observable. Keep this compact
 for the actual scope; light work does not need the heavy template:
 
@@ -70,6 +71,62 @@ delivery. Recheck the scope against the current repository and classify by risk.
 Heavy work requires the usual independent planner, bound planning evidence and write
 authorization. The planner checks the existing draft and updates stale or missing
 parts.
+
+## Deliver by user outcome
+
+Keep the complete agreed ID set, exclusions, external conditions and baseline
+date. Use existing project artifacts and a short chat checkpoint. A budget
+limits the current attempt, never the product scope. Setup, research or a plan
+alone authorizes no analysis of real targets, implementation or publication.
+
+Group work by what the user can do. Record the next operation, visible result,
+first unfinished check, prerequisites, risk, required evidence, sole writer and
+approved capacity. Before reimplementing a capability, check whether a trusted
+existing interface covers it. Keep fields, error handling, localization and tests
+together unless a distinct risk needs separate review. For example, deliver one
+status view including sampling, refresh, missing dependencies and stopping on
+exit. For cleanup, verify one synthetic item's preview, confirmation, move and
+restore together. Real writes and redistribution need their own authority.
+
+At each stage boundary and resume, including after compaction:
+
+1. Reconcile the active outcome, open check, actual candidate, outstanding
+   review, receipts, budget and changes in blockers. Finish an existing
+   candidate's checks or address its findings first. A side question leaves
+   the goal active. On cancellation stop the affected work and check any
+   processes you control. Reclassify changed scope before expanding it.
+2. Tie exploration to one unanswered question blocking that check. Define the
+   smallest decisive observation up front. Once answered, implement or verify
+   immediately. Park unrelated research. Keep an unresolved safety prerequisite
+   open and only pursue an already authorized safe subset.
+3. Count a new runnable path, changed acceptance result, verified fix or decisive
+   prerequisite as progress. A rewritten note, a redundant rerun or switching
+   subjects cannot advance the count. Reuse a running build. Apply the
+   [one recovery rule](#resume-a-long-task) only for a genuinely different,
+   authorized remedy. Keep blocked candidates isolated from independent work.
+4. Automate logic and boundary checks. Group changed GUI paths in one verified
+   app instance. Reuse evidence only for unchanged behavior, inputs and relevant
+   candidate contents. Recheck affected paths after drift. A locked screen
+   leaves GUI checks open. A wrong-language sheet is a failure even if the
+   build passed. Do broader regression at integration boundaries.
+
+Report one state per ID in this order: accepted (all required checks passed),
+conditional (only external prerequisites missing, all other checks passed),
+partial or needs repair, research only, untouched. Report implementation,
+engineering, independent review and GUI evidence separately. Give accepted IDs
+over all baseline IDs including conditional ones, the as-of time and any
+denominator change. Report implementation reach separately only on request.
+If the baseline is unreliable give gaps without a percentage. A failed review
+is never acceptance. For a large matrix the optional offline helper
+`python3 -I -B "<installed-codex-copilot>/tools/coverage.py"` reads a single
+JSON object from stdin, e.g. `{"ids":["D1","D2"],"states":{"D1":"partial"}}`.
+Use only reconciled IDs and states. Missing entries count as untouched. It
+checks arithmetic and grants no authority. Optional `check` describes the current
+stage (`setup`, `plan`, `research`, `development`) and applicable boolean facts
+(`candidate`, `answered`, `blocked`, `stalled`, `new_remedy`, `retried`, `cancelled`).
+Only mark a different remedy when already authorized. Treat `next_check` as a
+prompt to reconcile evidence with the real run. After compaction or a question
+keep the same check and retry history. Do not send source, paths or raw evidence.
 
 ## Writer and review handoff
 
@@ -152,6 +209,8 @@ Copyable handoff:
 ```markdown
 Goal / accepted plan version / authorization source:
 Decisions, scope and exclusions:
+Baseline IDs and date / accepted count / conditional checks / reason for scope change:
+Current user operation / expected result / engineering, review and GUI evidence:
 Baseline and candidate identity / Git drift and overlapping dirty paths:
 D results (actual and status) / next unfinished D:
 Open F, blocker and condition to resume:

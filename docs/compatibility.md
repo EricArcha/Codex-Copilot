@@ -188,6 +188,34 @@ trace schemas evolve separately. Read supported old records with defaults for
 new optional fields. Any incompatible persisted format needs a tested migration
 and an explicit changelog entry; schema changes must not silently discard history.
 
+## Ordinary access and optional recovery
+
+`permission` distinguishes allowed, denied, unknown (null), invalid and legacy
+(absent). Check `ordinary_usage_blocked` and `restriction` before interpreting
+capacity. The selected Codex bucket and organization controls take precedence.
+Status can add `advice` for an explicit task shape. It describes a possible
+parent mode. Plan labels, caller flags and metrics never authorize execution.
+Desktop must establish the actual mode. Fixed roles and preferences are unchanged.
+
+The local state root now includes `quota-access.sqlite3` for ordering trusted
+reads and retaining restrictions beyond the JSON cache lifetime. Older cache
+entries require a normal trusted refresh. The test fixture environment variable
+cannot supply production observations. A local account digest compares available
+account IDs in the cache and run. It is omitted from status, metrics and trace.
+Without a stable ID a client cannot prove an account or workspace transition.
+No raw account identity, balance or evidence content enters the execution ledger.
+
+The SQLite execution database stays at version 1. Existing row format 1 retains
+its budgets. Only new opt-in Terra contracts use row format 2. Heavy
+`--pre-review-recovery` shares one pre-review slot within 3/6. L1
+`--light-review-rework` reserves an original-session repair and recheck within
+2/4. Both keep one closing slot. They bind evidence UUIDs, the parent, original
+sessions, permission scope and approved policy. The operator verifies actual
+diffs, side effects and Desktop receipts. Older clients reject these rows.
+Before rollback, pause or finish them and preserve both databases using an
+offline copy or SQLite backup. Resume only with a compatible client. Keep the
+ordinary access guard in place. Never clear state to regain capacity.
+
 ## Permissions, trust and privacy
 
 CLI reads official App Server quota itself. Desktop tool output may corroborate

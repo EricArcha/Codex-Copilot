@@ -30,6 +30,34 @@ An L1 may declare self-review only when the scope is local, contracts and shared
 - Verify the actual parent model and effort from the active Desktop turn when available. Treat missing metadata as unknown; use the interaction tool when it matters to writer safety or cost. A saved default gives no evidence of the active turn. The Skill does not switch Desktop settings.
 - Heavy work first checks the planner, final reviewer and at least one feasible writer. Prefer a suitable Terra child for a complete handoff. When implementation needs to stay in the parent, prefer reducing Sol High to Sol Medium in the same chat if Medium is sufficient. If the current model cannot serve at a suitable effort, suggest another supported selection. Verify the next active turn before writing. Using High or Astra for sustained writing needs a concrete reason or an explicit user choice. Verify the original parent writer's model and effort again before any rework.
 
+## Persistent in Desktop
+
+Only consider advice at an authorized development kickoff or delivery boundary.
+Keep ordinary mode for README work, one permission fix or an isolated refactor.
+For a migration with consecutive testable stages or a reproducible implement,
+measure and correct loop, include the applicable options in the existing Start
+read. For example, after verifying all the following conditions, use
+`codex-copilot status --refresh --json --task-shape multi-stage --task-level L3 --ready --desktop-persistent-available`.
+Use the actual level and `iteration` for feedback loops. Omit unverified flags.
+
+- `--ready` means the operation, acceptance, environment, single writer, stop
+  and authorized capacity through review and selected recovery are known.
+  Without a permitted step or with only a locked GUI left, checkpoint.
+- `--desktop-persistent-available` records that the current Desktop account
+  offers the choice. A CLI listing alone cannot establish that. Advice checks
+  a conservative Terra route, the applicable reviewer and heavy planner. The
+  output never authorizes them. Missing evidence leaves ordinary options
+  subject to the usual gate. A hard restriction pauses even an existing run.
+- For `offer_persistent`, explain the concrete benefit, first delivery, stop,
+  ordinary alternative and worst child count. Parent usage has no child-call
+  cap. Offer the choice to the user only for this delivery. Never edit a
+  setting. Verify the actual active Desktop turn before relying on the mode.
+  Honor an existing explicit selection. Report unverifiable mode as unknown.
+  Persistent cannot establish writer eligibility or replace High review.
+- Stop expanding on goal completion, cancellation, drift, lost eligibility,
+  reserve boundary, external blockage or stalled acceptance. Use the original
+  checkpoint. No cross-chat grants, polling or automatic restarts.
+
 ## Heavy kickoff card
 
 Show the selected route before planning. List the approved scope, active Desktop model and effort, the sole writer, each child's verified model, tier and effort, and the planned and authorized call counts. Confirm the user authorizes the complete budget, including the calls reserved for rework. Use the live catalog to fill the model fields. These Balanced L3 examples assume a verified Sol Medium parent in tier 2.
@@ -42,6 +70,14 @@ Show the selected route before planning. List the approved scope, active Desktop
 Offer a separate [engineering repair](execution.md#engineering-repair-before-review) when test failures may need the original writer before review. Display the extra step and get approval at kickoff. Terra adds one call for a maximum of 6. A parent repair keeps the maximum at 3. Leave the flag off when the user chooses only review rework.
 
 For a first-delivery-only budget, state the cap and the checkpoint if review finds issues. A user who selects a route with rework authorizes one bounded round within the approved scope. Return to the user if scope, writer, model or total budget must change.
+
+For a Green L1 requiring review, default to 2 calls. If findings are likely,
+offer 2 normally and 4 at most with the same Terra High writer and Sol High
+reviewer. For a heavy Terra run with a concrete risk of an empty first attempt,
+offer 3 normally and 6 at most, sharing one pre-review slot between no-candidate
+recovery and engineering repair. Confirm the exact option, reserve, failure
+conditions and stop before creating either [contract](execution.md#optional-recovery-contracts).
+Check proposal-changing assumptions with synthetic inputs before planning.
 
 ## Quota and slots
 

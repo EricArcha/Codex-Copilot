@@ -3,6 +3,19 @@
 The CLI reads official App Server quota for status, doctor, launch and delegation.
 A functioning full workflow obtains actual windows; unknown is temporary failure.
 
+Check `ordinary_usage_blocked` before using a band or an Unknown fallback.
+Explicit denial, member or organization limits, conflicting buckets and
+unverified permission pause managed use. A null or malformed permission cannot
+restore access. Older responses without the field retain the ordinary route
+only without an observed hold. A real positive reading in the applicable
+account and comparable windows is needed for recovery. Spend controls need
+affirmative clearance. Unknown account continuity precludes new recovery
+options. When a hold survives a failed read, keep the checkpoint.
+
+Plus, Pro, organization and future plan labels give context only. Use actual
+Codex windows and model availability at the next planned read. Never change
+the local profile, redeem credits, switch payment modes or multiply a budget.
+
 For startup, use `doctor --skip-quota --json` for installation checks and
 `status --json` for the quota read. When the host explicitly reports that the
 current shell has no network access, explain that restriction and request
@@ -28,7 +41,7 @@ child and retains cumulative budgets and the strictest observed band.
 For a blocked Desktop step, check [rollover eligibility](execution.md#resume-after-a-quota-window-change).
 The gate reevaluates the next step in the same run when live reset evidence is available.
 
-A cache-write warning with source=app-server still has authoritative live quota;
+A live observation may survive a JSON write warning. If access state cannot be recorded, pause managed use and
 resolve state access before commands requiring trace persistence. stderr is only
 classified in bounded memory; never copy raw errors into metrics or trace.
 

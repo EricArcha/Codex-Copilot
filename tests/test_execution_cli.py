@@ -37,6 +37,49 @@ class ExecutionCliTests(unittest.TestCase):
             code = main(args)
         return code, json.loads(output.getvalue()) if output.getvalue() else None, error.getvalue()
 
+    def test_recovery_options_and_candidate_through_cli(self):
+        from tests.test_recovery import observation
+        from codex_copilot.quota import get_quota
+        root = Path(self.tmp.name) / "codex"
+        shutil.copytree(Path(__file__).resolve().parents[1] / "agents", root / "agents")
+        (root / "config.toml").write_text(apply_updates("", REQUIRED_CONFIG)[0], encoding="utf-8")
+        self.enterContext(patch.dict(os.environ, CODEX_HOME=str(root)))
+        self.enterContext(patch("codex_copilot.model_policy.catalog",
+                                return_value=set(execution.ROLE_CONFIGURATION.values())))
+        self.enterContext(patch("codex_copilot.quota._read_rpc_result", return_value=observation()))
+        get_quota(refresh=True)
+        def invoke(*args):
+            code, result, error = self.invoke([*args, "--run-id", self.run])
+            self.assertEqual(code, 0, error)
+            return result
+
+        begin = ["run", "begin", "--profile", "balanced", "--reserve-calls", "1"]
+        invoke(*begin, "--workflow", "light", "--task-level", "L1", "--normal-calls", "2",
+               "--worst-calls", "4", "--call-limit", "4", "--light-review-rework")
+        self.assertEqual(self.invoke(["run", "status", "--run-id", self.run, "--pre-review-recovery"])[0], 1)
+        self.run = uid()
+        invoke(*begin, "--workflow", "heavy", "--task-level", "L3", "--normal-calls", "3",
+               "--worst-calls", "6", "--call-limit", "6", "--review-rework", "terra", "--pre-review-recovery")
+        dispatch = ["_delegate", "dispatch", "--profile", "balanced", "--task-level", "L3"]
+        complete = ["_delegate", "complete", "--outcome", "success"]
+        invoke(*dispatch, "--role", "copilot_planner", "--phase", "planning", "--request-id", uid())
+        invoke(*complete, "--ordinal", "1", "--session-id", uid())
+        invoke("run", "accept-plan", "--evidence-id", uid())
+        writer = [*dispatch, "--role", "copilot_terra_worker", "--phase", "implementation"]
+        request, session, candidate = uid(), uid(), uid()
+        invoke(*writer, "--request-id", request)
+        invoke("_delegate", "complete", "--outcome", "failure", "--ordinal", "2",
+               "--no-candidate", "--session-id", session)
+        retry = invoke(*writer, "--request-id", uid(), "--followup-id", request, "--recovery-evidence-id", uid())
+        self.assertEqual(retry["session_id"], session)
+        invoke(*complete, "--ordinal", "3", "--session-id", session)
+        invoke("run", "verify", "--engineering", "passed", "--evidence-id", candidate)
+        invoke(*dispatch, "--role", "copilot_final_reviewer", "--phase", "final_review",
+               "--request-id", uid(), "--candidate-id", candidate)
+        invoke(*complete, "--ordinal", "4", "--session-id", uid())
+        self.assertEqual(invoke("run", "verify", "--review", "passed", "--evidence-id", candidate)["next_action"],
+                         "complete")
+
     def test_lifecycle_and_bounded_user_grant(self):
         code, state, _ = self.invoke(["run", "begin", "--run-id", self.run, "--normal-calls", "1", "--worst-calls", "2", "--call-limit", "2", "--reserve-calls", "1"])
         self.assertEqual(code, 0)

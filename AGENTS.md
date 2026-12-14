@@ -67,7 +67,7 @@ choice, verification and any remaining limits.
   conditional operator guidance. Instructions cannot grant host permissions or
   bypass runtime validation. Do not make every task load every reference.
 - `src/` owns executable enforcement. Quota owns trusted acquisition/diagnostics,
-  routing owns policy, delegation owns role policy and native dispatch authorization, execution owns durable
+  routing owns recommendations, role_policy owns pure role decisions, delegation owns native dispatch preflight, execution owns durable
   call budgets, scoped grants and evidence-stage gates, model owns fixed data-plane
   invocation and at-most-once spawn claims,
   installer owns managed artifact transactions, metrics/measurement own opt-in

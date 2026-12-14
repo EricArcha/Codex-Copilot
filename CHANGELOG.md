@@ -5,6 +5,15 @@ exact source snapshot. Older entries also record product versions.
 
 ## 2026-12-14
 
+- Keep the active user operation and first open acceptance check through
+  handoffs. Count each baseline requirement once. Finish existing candidates
+  before unrelated research.
+- Respect ordinary usage permission and account limits. Optional Desktop
+  Persistent advice uses actual capacity and model support. Profiles stay fixed.
+- Opt into a shared pre-review recovery for heavy Terra work or a bounded L1
+  repair and recheck. Only new contracts use execution row format 2. Older
+  clients refuse those rows. Preserve the local quota access database on rollback.
+
 - Install from verified commits on `main`. The bilingual quick start now covers
   installation, a local health check and a first read-only plan. Source checks
   run on pull requests and pushes to `main`.

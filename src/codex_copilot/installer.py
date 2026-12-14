@@ -458,7 +458,7 @@ def configure_default_model(*, expected_plan_token: str | None = None) -> dict[s
     except ValueError:
         band = QuotaBand.UNKNOWN
     route = route_for(band, TaskLevel.L1, active_profile())
-    if route.pause:
+    if route.pause or getattr(snapshot, "blocked", False):
         return {"status": "paused"}
     model, effort = route.root_model, route.root_effort
     if config.get("model") == model:

@@ -378,17 +378,23 @@ class CliTests(unittest.TestCase):
                 result = doctor()
             self.assertTrue(any("installation residue" in warning for warning in result["warnings"]))
 
+    def test_launch_and_default_model_respect_explicit_denial(self):
+        from codex_copilot.installer import configure_default_model
+        from codex_copilot.quota import snapshot_from_result
+        denied = snapshot_from_result({"ordinaryUsageAllowed": False, "rateLimits": {"primary": {"usedPercent": 1}}})
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)), patch(
+                "codex_copilot.cli.get_quota", return_value=denied), patch(
+                "codex_copilot.installer.cached_quota", return_value=denied), redirect_stderr(StringIO()):
+            install()
+            self.assertEqual(main(["launch", "--level", "critical", "--override-quota", "--dry-run"]), 2)
+            self.assertEqual(configure_default_model()["status"], "paused")
+            self.assertEqual(configure_default_model(expected_plan_token="stale")["status"], "paused")
+
     def test_status_json_with_fixture(self):
         fixture = Path(__file__).parent / "fixtures" / "quota-green.json"
         with tempfile.TemporaryDirectory() as temp:
-            with patch.dict(
-                os.environ,
-                {
-                    **self.environment(temp),
-                    "CODEX_COPILOT_QUOTA_FIXTURE": str(fixture),
-                },
-                clear=False,
-            ):
+            with patch.dict(os.environ, self.environment(temp)), patch(
+                    "codex_copilot.quota._read_rpc_result", return_value=json.loads(fixture.read_text())["result"]):
                 output = StringIO()
                 with redirect_stdout(output):
                     code = main(["status", "--json", "--refresh"])
@@ -399,14 +405,8 @@ class CliTests(unittest.TestCase):
     def test_launch_dry_run_selects_expected_model(self, catalog):
         fixture = Path(__file__).parent / "fixtures" / "quota-green.json"
         with tempfile.TemporaryDirectory() as temp:
-            with patch.dict(
-                os.environ,
-                {
-                    **self.environment(temp),
-                    "CODEX_COPILOT_QUOTA_FIXTURE": str(fixture),
-                },
-                clear=False,
-            ):
+            with patch.dict(os.environ, self.environment(temp)), patch(
+                    "codex_copilot.quota._read_rpc_result", return_value=json.loads(fixture.read_text())["result"]):
                 install()
                 output = StringIO()
                 with redirect_stdout(output):

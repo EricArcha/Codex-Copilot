@@ -25,6 +25,50 @@ Use `light` for L0 with mandatory review or bounded L1, with two call slots for 
 - Capture the [baseline](context.md#git-evidence) before any in-tree write and inspect overlapping dirty paths. After edits and local checks, [freeze the candidate](context.md#writer-and-review-handoff), then run `run verify --run-id <uuid> --engineering passed`.
 - Dispatch required review after that check. Bind the actual reviewer session. Record `run verify --run-id <uuid> --review passed` only on a passing verdict with both candidate comparisons confirmed. For eligible self-review, record `--review self_passed` after inspecting scope and evidence. Use `run close --outcome completed` only when all required evidence passes. Follow [project record timing](context.md#explicit-handoff-and-project-records) for later documentation.
 
+### Optional recovery contracts
+
+Only for a newly approved run with a recent trusted Green Start, known account,
+ordinary permission and comparable windows. Never add options on resume.
+Use the original arguments plus the exact durable count when resuming a pause.
+
+| Workflow | Options for `run begin` | Normal / worst / limit / reserve |
+| --- | --- | --- |
+| Heavy L2 or L3 | `--review-rework terra --pre-review-recovery` | 3 / 6 / 6 / 1 |
+| Light L1 with required independent review | `--light-review-rework` alone | 2 / 4 / 4 / 1 |
+
+Both require the original Terra writer. Neither accepts `--engineering-rework`
+or self-review. Use fresh request UUIDs. At each boundary check `next_action`,
+`eligibility`, `remaining_calls`, `candidate_id` and `pre_review_used`. Unspent
+capacity never grants a step. The live gate checks again. Yellow may retain the
+first L1 review only. Expanded actions require Green. Checkpoint scope changes.
+
+1. For a first heavy implementation failure, reconcile the writer's explicit
+   result with the entire pre-write baseline. Check ignored and external effects
+   separately. On differences, cancellation, an incomplete comparison, uncertain
+   effects or missing session, keep the actual receipt and checkpoint. Never
+   invent success or a failed test. Only for confirmed empty failure record
+   `_delegate complete --outcome failure --no-candidate` with run, ordinal
+   and actual session. Preserve the bound plan, failure and consumed calls.
+2. Confirm the original session can continue, the specific obstacle is resolved,
+   the changed approach is authorized and review still fits. Keep proof in chat.
+   Use its fresh UUID as `--recovery-evidence-id` on the implementation dispatch
+   with `--followup-id` naming the failed request. Alternatively, after a
+   successful first write and actual `--engineering failed`, continue that writer
+   once without recovery evidence. Either use spends the same slot. Another
+   failure stops. Skip the slot entirely on first success.
+3. For both options, freeze each passing candidate with a fresh UUID. Add
+   `--evidence-id <candidate>` on `run verify --engineering passed`, then
+   `--candidate-id <candidate>` on review dispatch and `--evidence-id <candidate>`
+   on the verdict. The reviewer compares the actual candidate at both ends.
+   The ledger validates references only. Withhold verdict on drift.
+4. Only a completed first review with findings permits a repair. Reconfirm the
+   frozen contents and continue the latest successful implementation request
+   with its `--followup-id` and the same `--candidate-id`. Fix only those
+   findings. Recheck engineering, freeze a new UUID and use that UUID with
+   the original reviewer's follow-up. Apply the [review sequence](#one-heavy-rework-round)
+   with these additional flags. A second failure or lost session ends the attempt.
+   First-pass success never spends unused slots.
+
 ### Review checkpoint
 
 The read-only reviewer performs both comparisons, including on recheck.

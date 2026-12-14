@@ -1,5 +1,39 @@
 # Verification evidence
 
+## Delivery, recovery and ordinary access — 2026-12-14
+
+- The L3 change from `fe7bfe7` covers Skill delivery checkpoints, quota and
+  cache trust, role policy, execution rows and optional status advice. One
+  parent writer used the approved 2/3 route with independent planning and
+  a reserved final review. The original Desktop turn was GPT-6.3 Astra High.
+  The catalog listed Persistent. The parent kept the approved High selection.
+- The first engineering run exposed a compatibility regression when older
+  cache writers omitted null diagnostics. A Yellow gate then denied repair
+  because the required review could not be reserved. The maintainer expressly
+  authorized repair and final review by the original parent for this exact
+  source candidate. The managed run remains paused with one planner call,
+  failed engineering and pending review. No independent final review was
+  dispatched and no product gate was changed to authorize this integration.
+- Parent review separated absent diagnostics from missing permission or
+  modified authorization data in cache verification. It also checked that
+  advice pauses a Yellow L3, budget and session bindings survive a restart,
+  and first-review failure cannot close a run as completed.
+- A separate extraction of the role policy matched all 61,440 legacy matrix
+  decisions and passed the existing suite (309 tests including seven skips).
+  The full candidate also includes offline tests for a 52-ID baseline,
+  a failed first implementation, findings, races, scope changes, repeated
+  receipts, organization restrictions and five capacity cases across seven
+  plan labels. These scenarios use synthetic inputs only.
+- A copy install with a disposable home and all five path overrides reported
+  complete and no changes on the second preview. The empty home had no login
+  or persistent PATH change. A separate `fe7bfe7` reader accepted old rows,
+  rejected new status and begin operations, and a restored SQLite backup
+  preserved both budgets in the current reader.
+- The CLI checks evidence IDs and declared sessions. It cannot prove absence
+  of side effects or GUI behavior. New native Terra recovery, an actual mode
+  switch and other account tiers need applicable Desktop evidence. No paid
+  comparison, default change or account switching was part of verification.
+
 ## Three Desktop entries and project handoffs — 2026-12-14
 
 - The maintainer authorized direct parent implementation, review and integration

@@ -36,7 +36,7 @@ from .process import codex_command, codex_resolution, run_codex
 from .user_path import normalize
 from .profile import active_profile, set_profile
 from .quota import QuotaSnapshot, get_quota, unknown_snapshot
-from .routing import Profile, QuotaBand, TaskLevel, launch_level, route_for
+from .routing import Profile, QuotaBand, TaskLevel, launch_level, mode_advice, route_for
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -73,6 +73,13 @@ def _parser() -> argparse.ArgumentParser:
     status_parser = sub.add_parser("status", help="Read current ChatGPT rate-limit windows")
     status_parser.add_argument("--json", action="store_true")
     status_parser.add_argument("--refresh", action="store_true")
+    status_parser.add_argument("--task-shape", choices=("single", "multi-stage", "iteration", "blocked"),
+                               help="Explain the mode choice at an authorized development boundary")
+    status_parser.add_argument("--task-level", choices=("L1", "L2", "L3"))
+    status_parser.add_argument("--ready", action="store_true",
+                               help="Scope, acceptance, environment, writer, stop and review budget confirmed")
+    status_parser.add_argument("--desktop-persistent-available", action="store_true",
+                               help="Desktop offers this account Persistent (advisory only)")
 
     launch_parser = sub.add_parser("launch", help="Start Codex after quota-aware model selection")
     launch_parser.add_argument("--level", choices=("routine", "complex", "critical"), default="routine")
@@ -120,6 +127,10 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--self-review", action="store_true")
     run.add_argument("--review-rework", choices=tuple(execution.REWORK_CALLS),
                      help="Begin a heavy run with one budgeted repair by the selected original writer")
+    run.add_argument("--pre-review-recovery", action="store_true",
+                     help="Reserve one shared pre-review recovery on a new heavy Terra 3/6 run")
+    run.add_argument("--light-review-rework", action="store_true",
+                     help="Reserve a Terra repair and original reviewer recheck on a new L1 2/4 run")
     run.add_argument("--engineering-rework", action="store_true",
                      help="Also budget one repair after failed engineering checks before the first heavy review")
     run.add_argument("--astra-unavailable", action="store_true")
@@ -200,6 +211,9 @@ def _parser() -> argparse.ArgumentParser:
     delegate.add_argument("--request-id")
     delegate.add_argument("--grant-id")
     delegate.add_argument("--followup-id")
+    delegate.add_argument("--recovery-evidence-id")
+    delegate.add_argument("--candidate-id")
+    delegate.add_argument("--no-candidate", action="store_true")
     delegate.add_argument("--session-id")
     delegate.add_argument("--role")
     delegate.add_argument("--phase")
@@ -298,11 +312,53 @@ def _report_default_model(result: dict[str, Any], *, required: bool) -> int:
 def _format_reset(timestamp: int | None) -> str:
     if timestamp is None:
         return "unknown"
-    return datetime.fromtimestamp(timestamp).astimezone().isoformat(timespec="minutes")
+    try:
+        return datetime.fromtimestamp(timestamp).astimezone().isoformat(timespec="minutes")
+    except (OverflowError, OSError, ValueError):
+        return "unknown"
+
+
+def _advice(args: argparse.Namespace, snapshot: QuotaSnapshot) -> dict[str, Any]:
+    profile = active_profile()
+    verified = bool(snapshot.source == "app-server" and snapshot.verified_shape() and not snapshot.error)
+    capability = "not_checked"
+    if args.task_shape in {"multi-stage", "iteration"} and args.ready and verified and snapshot.band == "green":
+        available = model_policy.catalog()
+        if available is None:
+            capability = "catalog_unavailable"
+        elif (model_policy.ASTRA, "persistent") not in available:
+            capability = "persistent_unlisted"
+        elif not args.task_level:
+            capability = "task_level_unverified"
+        else:
+            level = TaskLevel(args.task_level)
+            roles = [delegation.final_role(level, profile), "copilot_terra_worker"]
+            if level != TaskLevel.L1:
+                roles.append("copilot_planner")
+            try:
+                require_dispatch_config()
+                specs = [delegation.dispatch_spec(role, profile) for role in roles]
+                capability = ("listed" if all((spec.model, spec.effort) in available for spec in specs)
+                              else "required_role_unlisted")
+            except (OSError, ValueError):
+                capability = "installed_policy_unverified"
+    restriction = (snapshot.restriction or snapshot.permission) if snapshot.blocked else None
+    if not restriction and args.task_level == "L3" and snapshot.band != "green":
+        restriction = "heavy_requires_green"
+    if not restriction and args.task_level == "L2" and snapshot.band == "red":
+        restriction = "complex_route_paused"
+    mode, reason = mode_advice(band=snapshot.band, restriction=restriction, verified=verified,
+                               shape=args.task_shape, ready=args.ready, capability=capability,
+                               desktop_available=args.desktop_persistent_available)
+    return dict(mode=mode, reason=reason, profile=profile.value, capability=capability,
+                desktop_access_reported=args.desktop_persistent_available, current_mode="unverified",
+                verified_windows=verified, advisory_only=True)
 
 
 def _status_text(snapshot: QuotaSnapshot) -> str:
     lines = [f"Quota band: {snapshot.band}"]
+    if snapshot.blocked:
+        lines.append(f"Ordinary usage paused: {snapshot.restriction or snapshot.permission}")
     lines.append(f"Quota source: {snapshot.source}")
     if snapshot.effective_remaining_percent is not None:
         lines.append(f"Effective remaining: {snapshot.effective_remaining_percent:g}%")
@@ -533,6 +589,9 @@ def _human_trace(result: dict[str, Any]) -> None:
 def _launch(args: argparse.Namespace) -> int:
     require_dispatch_config()
     snapshot = get_quota(refresh=True)
+    if snapshot.blocked:
+        print("Launch paused: ordinary usage is restricted or unverified.", file=sys.stderr)
+        return 2
     level = launch_level(args.level)
     profile = Profile(args.profile) if args.profile else active_profile()
     if profile is Profile.PREMIUM and not (codex_home() / "agents" / "copilot-astra-final-reviewer.toml").exists():
@@ -624,11 +683,21 @@ def main(argv: list[str] | None = None) -> int:
             _print_result(uninstall(dry_run=args.dry_run))
             return 0
         if args.command == "status":
+            if not args.task_shape and (args.ready or args.desktop_persistent_available or args.task_level):
+                raise ValueError("Select a task shape for mode advice")
             snapshot = get_quota(refresh=args.refresh)
+            advice = _advice(args, snapshot) if args.task_shape else None
             if args.json:
-                print(json.dumps({**snapshot.to_dict(), "measurement_enabled": measurement_enabled()}, indent=2))
+                result = dict(snapshot.to_dict(), measurement_enabled=measurement_enabled())
+                if advice:
+                    result["advice"] = advice
+                print(json.dumps(result, indent=2))
             else:
                 print(_status_text(snapshot))
+                if advice:
+                    print(f"Mode advice: {advice['mode']} ({advice['reason']})")
+                    print(f"Local preference: {advice['profile']} | Capability: {advice['capability']}")
+                    print("Desktop mode unverified. No selection, permission or budget changed.")
                 print(f"Measurement: {'on' if measurement_enabled() else 'off'}")
             return 0 if snapshot.band != QuotaBand.UNKNOWN.value else 1
         if args.command == "profile":
@@ -732,8 +801,9 @@ def main(argv: list[str] | None = None) -> int:
                                       fallback_cwd=args.fallback_cwd)))
             return 0
         if args.command == "run":
-            if (args.review_rework is not None or args.engineering_rework) and args.action != "begin":
-                raise execution.ExecutionDenied("Choose heavy rework only when beginning a run")
+            if args.action != "begin" and (args.review_rework is not None or args.engineering_rework
+                                           or args.pre_review_recovery or args.light_review_rework):
+                raise execution.ExecutionDenied("Choose recovery options only when beginning a run")
             if args.action == "begin":
                 result = execution.begin(run_id=args.run_id, normal_calls=args.normal_calls,
                     worst_calls=args.worst_calls, call_limit=args.call_limit, reserve_calls=args.reserve_calls,
@@ -742,7 +812,8 @@ def main(argv: list[str] | None = None) -> int:
                     smoke_calls=args.smoke_calls, pilot_calls=args.pilot_calls, batch_calls=args.batch_calls,
                     task_level=args.task_level, profile=args.profile, workflow=args.workflow,
                     self_review=args.self_review, review_rework=args.review_rework,
-                    engineering_rework=args.engineering_rework)
+                    engineering_rework=args.engineering_rework, pre_review_recovery=args.pre_review_recovery,
+                    light_review_rework=args.light_review_rework)
                 if args.quota_limit_pp is not None:
                     print("Optional local account allowance observation guard enabled; percentages are not exact task costs.", file=sys.stderr)
             elif args.action == "status":
@@ -758,7 +829,8 @@ def main(argv: list[str] | None = None) -> int:
             elif args.action == "reclassify":
                 result = execution.reclassify(args.run_id, args.task_level, args.workflow)
             elif args.action == "verify":
-                result = execution.verify_desktop(args.run_id, engineering=args.engineering, review=args.review)
+                result = execution.verify_desktop(args.run_id, engineering=args.engineering,
+                                                  review=args.review, evidence_id=args.evidence_id)
             else:
                 result = execution.close(run_id=args.run_id, outcome=args.outcome)
             print(json.dumps(result, indent=2))
@@ -788,6 +860,10 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(result, indent=2))
             return 0 if result["ready"] else 1
         if args.command == "_delegate":
+            if args.no_candidate and args.action != "complete":
+                raise DelegationDenied("--no-candidate belongs to a failure receipt")
+            if args.action != "dispatch" and (args.recovery_evidence_id is not None or args.candidate_id is not None):
+                raise DelegationDenied("Supply candidate or recovery evidence at dispatch")
             if args.action == "dispatch":
                 if not args.task_level or not args.role or not args.phase or not args.request_id:
                     raise DelegationDenied("dispatch requires --task-level, --role, --phase and --request-id")
@@ -801,11 +877,13 @@ def main(argv: list[str] | None = None) -> int:
                     profile=Profile(args.profile) if args.profile else None,
                     read_only=args.read_only, request_id=args.request_id,
                     grant_id=args.grant_id, followup_id=args.followup_id,
+                    recovery_evidence_id=args.recovery_evidence_id, candidate_id=args.candidate_id,
                 )
             else:
                 if args.ordinal is None or not args.outcome:
                     raise DelegationDenied("complete requires --ordinal and --outcome")
-                event = complete_delegation(run_id=args.run_id, ordinal=args.ordinal, outcome=args.outcome, session_id=args.session_id)
+                event = complete_delegation(run_id=args.run_id, ordinal=args.ordinal, outcome=args.outcome,
+                                            session_id=args.session_id, no_candidate=args.no_candidate)
             print(json.dumps(event, indent=2))
             return 0
     except (InstallError, DelegationDenied, OSError, ValueError, subprocess.SubprocessError) as exc:

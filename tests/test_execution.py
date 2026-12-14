@@ -77,6 +77,31 @@ class ExecutionTests(unittest.TestCase):
                             effort=effort, category="review" if phase == "final_review" else "subagent",
                             snapshot=quota(band), **kwargs)
 
+    def test_ordinary_denial_is_sticky_even_for_grants_or_legacy_snapshots(self):
+        now = 1800000000
+        self.desktop("L1", "light", normal_calls=1, worst_calls=2, call_limit=2, self_review=True)
+        blocked = replace(quota("critical", reset=now+100), permission="denied",
+                          restriction="ordinary_denied", fetched_at=now, scope="a")
+        with patch("codex_copilot.execution.time.time", return_value=now):
+            with self.assertRaisesRegex(ex.ExecutionDenied, "Ordinary"):
+                ex.authorize_write(self.run, blocked)
+        self.assertEqual(ex.status(self.run)["access_hold"], "ordinary_denied")
+        live = replace(quota(reset=now+300), fetched_at=now+105, permission="allowed", scope="a")
+        with patch("codex_copilot.execution.time.time", return_value=now+105):
+            for change in (dict(scope="b"), dict(permission="legacy"), dict(source="cache"),
+                           dict(fetched_at=now-1), dict(scope=None)):
+                with self.assertRaises(ex.ExecutionDenied):
+                    ex.authorize_write(self.run, replace(live, **change))
+            self.assertTrue(ex.authorize_write(self.run, live)["writing_started"])
+        self.run = uid()
+        self.begin()
+        self.preflight()
+        grant = self.grant()
+        with self.assertRaisesRegex(ex.ExecutionDenied, "Ordinary"):
+            self.reserve(snapshot=blocked, grant_id=grant["grant_id"])
+        self.assertEqual(ex.status(self.run)["consumed"], 0)
+        self.assertEqual(ex.status(self.run)["grants"][0]["remaining"], 1)
+
     def test_yellow_light_pair_and_self_review_elevation(self):
         self.desktop("L1", "light", call_limit=2, self_review=True)
         worker = self.desktop_call("copilot_terra_worker", "implementation", "L1", "yellow")

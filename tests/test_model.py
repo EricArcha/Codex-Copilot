@@ -43,6 +43,14 @@ class ModelTests(unittest.TestCase):
         options.update(kwargs)
         return model.execute(**options)
 
+    def test_denied_cache_cannot_start_bulk_model(self):
+        denied = snapshot_from_result({"ordinaryUsageAllowed": False, "rateLimits": {"primary": {"usedPercent": 1}}})
+        with patch("codex_copilot.model.cached_quota", return_value=denied), patch("codex_copilot.model._run") as run:
+            with self.assertRaisesRegex(ex.ExecutionDenied, "Ordinary"):
+                self.execute()
+            run.assert_not_called()
+            self.assertEqual(ex.status(self.run)["consumed"], 0)
+
     def test_catalog_cannot_substitute_another_data_model_or_effort(self):
         self.catalog.return_value = {("gpt-6.3-astra", "medium"), ("gpt-6.2-sol", "high")}
         with self.assertRaisesRegex(ex.ExecutionDenied, "fixed data model"):

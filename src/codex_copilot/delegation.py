@@ -103,6 +103,7 @@ def dispatch(
     *, run_id: str, level: TaskLevel, role: str, phase: str, override: bool = False,
     astra_unavailable: bool = False, profile: Profile | None = None, read_only: bool = False,
     request_id: str | None = None, grant_id: str | None = None, followup_id: str | None = None,
+    recovery_evidence_id: str | None = None, candidate_id: str | None = None,
 ) -> dict[str, Any]:
     if override:
         raise DelegationDenied("Bare --override is no longer accepted; use a scoped, expiring grant")
@@ -150,6 +151,7 @@ def dispatch(
             category="review" if phase == "final_review" else "subagent", phase=phase,
             snapshot=snapshot, role=spec.role, model=spec.model, effort=spec.effort,
             level=level.value, profile=selected_profile.value, grant_id=grant_id,
+            recovery_evidence_id=recovery_evidence_id, candidate_id=candidate_id,
             followup_id=followup_id, astra_unavailable=astra_unavailable, read_only=read_only,
         )
     except execution.ExecutionDenied as exc:
@@ -192,14 +194,16 @@ def _dispatch_event(run_id: str, call: dict[str, Any]) -> dict[str, Any]:
     return event
 
 
-def complete(*, run_id: str, ordinal: int, outcome: str, session_id: str | None = None) -> dict[str, Any]:
+def complete(*, run_id: str, ordinal: int, outcome: str, session_id: str | None = None,
+             no_candidate: bool = False) -> dict[str, Any]:
     try:
         state = execution.status(run_id)
         call = next((c for c in state["calls"] if c["kind"] == "subagent" and c["child_ordinal"] == ordinal), None)
         if call is None:
             raise execution.ExecutionDenied("No durable subagent reservation found")
         already = call["outcome"] is not None and call["outcome"] == outcome
-        finished = execution.complete(run_id=run_id, request_id=call["request_id"], outcome=outcome, session_id=session_id)
+        finished = execution.complete(run_id=run_id, request_id=call["request_id"], outcome=outcome,
+                                      session_id=session_id, no_candidate=no_candidate)
     except execution.ExecutionDenied as exc:
         raise DelegationDenied(str(exc)) from None
     event = _dispatch_event(run_id, finished)

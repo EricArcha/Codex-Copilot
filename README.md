@@ -88,6 +88,17 @@ Keep using `@codex-copilot plan`, `@codex-copilot handoff` or `@codex-copilot re
 
 Copilot checks scope and risk first. It handles ordinary questions and eligible micro-edits directly. When delegation is needed, it checks model availability and allowance, assigns one writer and reserves capacity for required independent review. For heavy tasks it connects each requirement to implementation steps and acceptance checks. If work pauses, [check the original task](#if-work-stops) before continuing.
 
+For a multi-stage product, Copilot keeps all agreed requirements in view and
+finishes the first open check on the active candidate. A passing build with
+review findings still needs repair. A locked desktop leaves GUI checks pending.
+
+**When to consider Persistent.** A migration with several independently
+testable stages can benefit. A single high-risk fix usually needs ordinary
+mode and careful review. Copilot checks capacity and capabilities, then leaves
+the choice to you. Plus, Pro and organization accounts use the actual reported
+windows and restrictions. A plan change never increases a run budget or changes
+your local profile. [How advice works](skill/codex-copilot/references/routing.md#persistent-in-desktop).
+
 ## Install or upgrade
 
 The full installation includes three Skill entries, eight managed roles and the CLI. Use Python 3.11+, Codex CLI 0.147.0+ on PATH and a ChatGPT login. Terra needs CLI 0.159.0+ and account access. Each route also checks the required model and effort.
@@ -149,6 +160,8 @@ codex-copilot measure status
 
 In the original Desktop chat, you can use `$codex-copilot resume` explicitly. Check the run ID, candidate and receipts before resuming. The following CLI templates are for operators working inside that thread. Each new run needs its own canonical UUID.
 
+Two [optional recovery routes](skill/codex-copilot/references/execution.md#optional-recovery-contracts) require Green and explicit approval at kickoff. Heavy Terra can share one slot between a verified empty failure and an engineering repair with `--pre-review-recovery` (3/6). L1 can reserve an original-writer repair and reviewer recheck with `--light-review-rework` (2/4). Existing runs keep their limits. The original heavy options remain available below.
+
 | Approved heavy workflow | Normal / maximum child calls | Flags at creation |
 | --- | --- | --- |
 | Terra writes, one repair after review | 3 / 5 | `--review-rework terra` |
@@ -204,6 +217,7 @@ See the [contribution guide](CONTRIBUTING.md), [local checks](AGENTS.md#verifica
 
 | Date | Milestone | What changed |
 | --- | --- | --- |
+| 2026-12-14 | [Delivery and recovery](CHANGELOG.md#2026-12-14) | Prioritize open acceptance checks, respect account limits and offer bounded recovery and Persistent advice. |
 | 2026-12-14 | [Three Skill entries](CHANGELOG.md#2026-12-14) | Select Plan and Handoff directly and discover project handoffs on first use. |
 | 2026-12-14 | [Model checks and recovery](CHANGELOG.md#2026-12-14) | Premium GPT-6.3 Astra, an optional engineering repair and recovery when limiting windows roll over. |
 | 2026-12-13 | [Evidence and handoffs](CHANGELOG.md#2026-12-13) | Link requirements to implementation and acceptance, and compare local Git evidence across handoffs. |
