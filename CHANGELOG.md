@@ -1,10 +1,13 @@
 # Changelog
 
-Dates identify source version changes; 0.1.x entries are historical source
-versions, not retroactively claimed GitHub releases.
+Changes on `main` are grouped by date, newest first. The commit identifies the
+exact source snapshot. Older entries also record product versions.
 
-## [Unreleased]
+## 2026-12-14
 
+- Install from verified commits on `main`. The bilingual quick start now covers
+  installation, a local health check and a first read-only plan. Source checks
+  run on pull requests and pushes to `main`.
 - Install two explicitly selectable Skills, `codex-copilot-plan` and
   `codex-copilot-handoff`, alongside `codex-copilot`. Existing plan, handoff
   and resume prompts still work. The first activation checks project-local
@@ -18,10 +21,16 @@ versions, not retroactively claimed GitHub releases.
   `--engineering-rework`. Keep the original writer and the separate review round.
 - Resume eligible Desktop steps after a verified live rollover of the limiting
   quota windows. Retain the historical band, receipts and original call cap.
+
+## 2026-12-13
+
 - Link requirements, steps, acceptance checks and review findings. Compare the
   frozen candidate at the start and end of review. The local Git helper declines
   tracked clean/process filters and submodules. Save requested in-tree review
   and handoff notes after acceptance, tied to the candidate they describe.
+
+## 2026-12-04
+
 - Recover a verified Desktop candidate's remaining reserved independent review
   after a fresh eligible quota window, while retaining the run's historical band
   and consumed calls. An optional project hook gates covered actions while that
@@ -30,10 +39,16 @@ versions, not retroactively claimed GitHub releases.
   implementation can reuse the draft through the existing heavy planning gate.
 - Resume long Desktop tasks from the first unfinished acceptance condition.
   Checkpoint an unchanged blocker and return to the original delivery when it clears.
+
+## 2026-12-03
+
 - Budget one round of heavy Desktop rework at kickoff. The original writer
   addresses the first review's findings, reruns engineering checks and returns
   the candidate to the original reviewer in the same run. Existing budgets
   and receipts remain durable.
+
+## 2026-11-29
+
 - Clarify that bounded changes to accepted inputs, outputs or error behavior
   require at least L1 routing, including single-file fixes and samples.
 

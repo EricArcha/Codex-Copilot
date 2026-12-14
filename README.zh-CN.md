@@ -7,36 +7,38 @@
 
 **在 Codex Desktop 里规划、实现和审查代码。** 小修复由一位作者负责。跨模块或高风险改动先明确需求和验收条件，再安排实现和独立审查。中途暂停时，保留原任务的进度、证据和调用次数。
 
-**源码版本 1.4.0，含[尚未发布的更新](CHANGELOG.md#unreleased)** · [正式发布](https://github.com/EricArcha/Codex-Copilot/releases) · [兼容性说明](docs/compatibility.md)
+[快速上手](#快速上手) · [三个入口](#在-desktop-里怎么用) · [更新记录](CHANGELOG.md) · [兼容性](docs/compatibility.md)
 
-## 在 Desktop 里怎么用
+## 项目演示
 
-完整安装后，在 Desktop 的 Skill 选择器里搜索 `codex-copilot`。三个入口共用一套流程。
+<p align="center">
+  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4">
+    <img src="videos/codex-copilot-demo/exports/codex-copilot-intro.gif" width="800" alt="Codex-Copilot 工作流：额度感知路由、有界委派与独立验证">
+  </a>
+</p>
+<p align="center">
+  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4"><strong>播放有声版 · MP4</strong></a>
+  &nbsp; · &nbsp;
+  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-master.mp4">1080p · 60fps</a>
+</p>
+<p align="center"><sub>24 秒，演示如何分配任务并检查结果。GIF 预览无声。</sub></p>
 
-| 入口 | 适合的任务 | 示例 |
-| --- | --- | --- |
-| `@codex-copilot` | 开发、诊断、验证或只读审查 | `@codex-copilot 修复 CSV 表头重复，补回归测试。` |
-| `@codex-copilot-plan` | 只做规划，写清规格和验收条件 | `@codex-copilot-plan 设计导入中断后的恢复流程。` |
-| `@codex-copilot-handoff` | 整理下一轮需要的决策、证据和未完成项 | `@codex-copilot-handoff 把本次交接保存到项目，供下次自动读取。` |
+## 快速上手
 
-**新对话不用先说“继续”。** 在同一项目新对话中第一次使用任一入口时，Copilot 会先[检查交接](skill/codex-copilot/references/context.md#first-use-in-a-project)。只找到一份时，读取相关背景并核对当前代码。多份时先列路径，只有影响当前任务才请你选择。新任务按本轮要求执行，旧记录不授予权限或调用次数。仅打开应用或空白聊天不会触发检查。
+第一次用？先让 Copilot 为你熟悉的项目写一份计划。你可以先看它准备改什么、怎么验收，再决定是否开发。
 
-交接默认留在聊天中。想让新对话找到它，请明确要求保存。支持项目根目录的 `handoff.md`、`.codex-copilot/handoff.md` 和 `.codex-copilot/tasks/<task-id>/handoff.md`，也识别大写文件名 `HANDOFF.md`。保存前请注意项目的 Git 可见性。
+### 1. 下载项目
 
-仍可用 `@codex-copilot plan`、`@codex-copilot handoff` 和 `@codex-copilot resume`。在使用 `$` 的客户端保留原写法，例如 `$codex-copilot plan`、`$codex-copilot handoff` 和 `$codex-copilot resume`。只有主入口跟随自动调用偏好，首次复制安装默认开启。两个快捷入口始终显式选择。普通问答和符合条件的微调不查额度、不建立任务。
-
-## 安装和升级
-
-完整安装包含三个 Skill 入口、8 个受管角色和命令行工具。准备 Python 3.11+、PATH 中可用的 Codex CLI 0.147.0+，并使用 ChatGPT 登录。Terra 需要 CLI 0.159.0+ 和账号访问权限。每条路线还会检查实际可用的模型和推理强度。下文介绍当前源码功能，旧标签支持的命令可能不同。
-
-首次下载时运行以下两条命令。
+准备 Git、Python 3.11+ 和 Codex Desktop。用 ChatGPT 账号登录 Codex CLI，确认终端运行 `codex --version` 能显示版本号（至少 0.147.0）。在终端或 PowerShell 中运行以下命令。已有仓库可以直接进入其目录，按下文的[升级说明](#安装和升级)操作。
 
 ```bash
 git clone https://github.com/EricArcha/Codex-Copilot.git
 cd Codex-Copilot
 ```
 
-升级时先保留本地改动，将已有仓库更新到目标版本。先预览，核对文件和设置后再确认安装。
+### 2. 安装并检查
+
+选你的系统，逐行执行。第一行预览将要写入的文件和设置。确认内容后运行第二行安装，第三行检查安装状态，不读取账号额度。
 
 **macOS 和 Linux**
 
@@ -54,6 +56,44 @@ cd Codex-Copilot
 & "$HOME\.local\bin\codex-copilot.cmd" doctor --skip-quota --json
 ```
 
+看到 `"installation_state": "complete"` 就说明文件和设置已就位。再确认最外层的 `"ok": true`。若 `chatgpt_login` 未通过，运行 `codex login`，使用 ChatGPT 登录后重跑最后一行。其他问题见[安装排查指南](skill/codex-copilot/references/installation.md#identify-the-mode)。
+
+### 3. 在自己的项目里试一次
+
+回到 Codex Desktop，打开你想开发的项目，新建聊天。在 Skill 选择器里搜索并选择 `codex-copilot-plan`，试试这条消息。
+
+```text
+@codex-copilot-plan 帮我规划一个深色模式，列出要改的文件和验收步骤。先不改代码。
+```
+
+你会在聊天里看到一份计划和验收标准。确认方向后，再用主入口发出开发请求。找不到入口时，先检查安装结果，再试一次新聊天。必要时重新加载 Desktop。
+
+## 在 Desktop 里怎么用
+
+完整安装后，在 Desktop 的 Skill 选择器里搜索 `codex-copilot`。三个入口共用一套流程。
+
+| 入口 | 适合的任务 | 示例 |
+| --- | --- | --- |
+| `@codex-copilot` | 开发、诊断、验证或只读审查 | `@codex-copilot 修复 CSV 表头重复，补回归测试。` |
+| `@codex-copilot-plan` | 只做规划，写清规格和验收条件 | `@codex-copilot-plan 设计导入中断后的恢复流程。` |
+| `@codex-copilot-handoff` | 整理下一轮需要的决策、证据和未完成项 | `@codex-copilot-handoff 把本次交接保存到项目，供下次自动读取。` |
+
+**新对话不用先说“继续”。** 在同一项目新对话中第一次使用任一入口时，Copilot 会先[检查交接](skill/codex-copilot/references/context.md#first-use-in-a-project)。只找到一份时，读取相关背景并核对当前代码。多份时先列路径，只有影响当前任务才请你选择。新任务按本轮要求执行，旧记录不授予权限或调用次数。仅打开应用或空白聊天不会触发检查。
+
+交接默认留在聊天中。想让新对话找到它，请明确要求保存。支持项目根目录的 `handoff.md`、`.codex-copilot/handoff.md` 和 `.codex-copilot/tasks/<task-id>/handoff.md`，也识别大写文件名 `HANDOFF.md`。保存前请注意项目的 Git 可见性。
+
+仍可用 `@codex-copilot plan`、`@codex-copilot handoff` 和 `@codex-copilot resume`。在使用 `$` 的客户端保留原写法，例如 `$codex-copilot plan`、`$codex-copilot handoff` 和 `$codex-copilot resume`。只有主入口跟随自动调用偏好，首次复制安装默认开启。两个快捷入口始终显式选择。普通问答和符合条件的微调不查额度、不建立任务。
+
+## 工作原理
+
+Copilot 先判断改动范围和风险。普通问答和符合条件的微调可以直接完成。需要派单时，它会检查模型和额度，指定一位写入者并为必要的独立审查预留次数。重任务先把需求、实现步骤和验收条件对应起来。遇到阻塞时，按[任务恢复说明](#中途卡住了怎么办)核对原进度和剩余次数。
+
+## 安装和升级
+
+完整安装包含三个 Skill 入口、8 个受管角色和命令行工具。准备 Python 3.11+、PATH 中可用的 Codex CLI 0.147.0+，并使用 ChatGPT 登录。Terra 需要 CLI 0.159.0+ 和账号访问权限。每条路线还会检查实际可用的模型和推理强度。
+
+升级时先保存本地改动。在干净的 `main` 分支运行 `git pull --ff-only`，然后重复[安装和检查](#2-安装并检查)。如果 Git 无法快进，先检查分支差异，保留你的改动。
+
 如果终端找不到 `codex-copilot`，请使用安装时显示的完整路径。Windows 支持 `py -3` 或 `python`，可通过 `--add-to-path` 更新用户 PATH。安装器默认保留原 PATH。
 
 - **复制模式**安装当前源码快照。更新源码后再执行一次预览和安装。升级会保留已记录的自动调用偏好，旧安装没有记录时默认关闭。
@@ -70,7 +110,7 @@ npx skills add EricArcha/Codex-Copilot --skill codex-copilot -g --copy -y
 
 | 命令 | 看什么 |
 | --- | --- |
-| `codex-copilot --version` | 对照仓库 `VERSION`。尚未发布的改动可能共用同一版本号。 |
+| `codex-copilot --version` | 对照仓库 `VERSION`。用 `git rev-parse --short HEAD` 区分同一版本下的不同源码提交。 |
 | `codex-copilot doctor --skip-quota --json` | 不查额度，检查安装状态 `installation_state`、自动调用 `implicit_invocation`、CLI 路径 `codex_runtime` 和模型目录 `model_catalog`。 |
 | `codex --version` 和 `codex debug models` | 查看终端 CLI 版本与推理强度。Desktop 自带客户端和已加载角色需单独确认。 |
 | `codex-copilot status --json` | 查看账号返回的额度窗口、当前档位和测量开关。 |
@@ -158,47 +198,31 @@ codex-copilot uninstall
 
 ## 参与开发
 
-运行 `PYTHONPATH=src python3 -m unittest discover -s tests -v`、[Skill 校验器](AGENTS.md)和 `python3 scripts/check_release.py`。PowerShell 先设 `$env:PYTHONPATH = 'src'`，再运行 `python -m unittest discover -s tests -v`。`codex-copilot release-check --json` 用于检查仓库本地 Git 身份。参见[贡献指南](CONTRIBUTING.md)、[验证记录](docs/verification.md)和[发布规则](docs/releasing.md)。
-
-## 项目演示
-
-<p align="center">
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4">
-    <img src="videos/codex-copilot-demo/exports/codex-copilot-intro.gif" width="800" alt="Codex-Copilot 工作流：额度感知路由、有界委派与独立验证">
-  </a>
-</p>
-<p align="center">
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4"><strong>播放有声版 · MP4</strong></a>
-  &nbsp; · &nbsp;
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-master.mp4">1080p · 60fps</a>
-</p>
-<p align="center"><sub>24 秒，从任务请求走到有证据的交付。GIF 预览无声。</sub></p>
+参见[贡献指南](CONTRIBUTING.md)、[本地检查](AGENTS.md#verification)和[验证记录](docs/verification.md)。提交后推送到 `main`，核对远端提交和跨平台 CI 结果。
 
 ## 项目里程碑
 
-按时间倒序列出，源码版本与正式发布分别标明；0.1.x 是历史源码版本，并非带标签的 GitHub 正式发布。
-
 | 日期 | 里程碑 | 主要变化 |
 | --- | --- | --- |
-| 2026-12-14 | [源码更新 · 三个 Skill 入口](CHANGELOG.md#unreleased) | 可直接选择规划与交接，首次使用时自动查找项目交接记录。 |
-| 2026-12-14 | [源码更新 · 模型检查与任务恢复](CHANGELOG.md#unreleased) | Premium 支持 GPT-6.3 Astra，可单独授权工程返工，限制额度的窗口刷新后可继续原任务。 |
-| 2026-12-13 | [源码更新：验收证据与交接](CHANGELOG.md#unreleased) | 关联需求、实施和验收，并在交接时比较本地 Git 证据。 |
-| 2026-12-04 | [源码候选：审查恢复](CHANGELOG.md#unreleased) | 额度恢复后继续原任务已预留的审查，并可为待审候选启用项目内工具调用检查。 |
-| 2026-12-04 | [源码更新：规划和续跑](CHANGELOG.md#unreleased) | 用 `$codex-copilot plan <范围>` 起草 Plan + Spec，Desktop 长任务从下一项未通过的验收继续。 |
-| 2026-12-03 | [源码候选：Desktop 重任务返工](CHANGELOG.md#unreleased) | 开工时预留一轮返工，由原写入者和原审查者在同一 run 内完成。 |
+| 2026-12-14 | [三个 Skill 入口](CHANGELOG.md#2026-12-14) | 可直接选择规划与交接，首次使用时自动查找项目交接记录。 |
+| 2026-12-14 | [模型检查与任务恢复](CHANGELOG.md#2026-12-14) | Premium 支持 GPT-6.3 Astra，可单独授权工程返工，限制额度的窗口刷新后可继续原任务。 |
+| 2026-12-13 | [验收证据与交接](CHANGELOG.md#2026-12-13) | 关联需求、实施和验收，并在交接时比较本地 Git 证据。 |
+| 2026-12-04 | [审查恢复](CHANGELOG.md#2026-12-04) | 额度恢复后继续原任务已预留的审查，并可为待审候选启用项目内工具调用检查。 |
+| 2026-12-04 | [规划和续跑](CHANGELOG.md#2026-12-04) | 用 `$codex-copilot plan <范围>` 起草 Plan + Spec，Desktop 长任务从下一项未通过的验收继续。 |
+| 2026-12-03 | [Desktop 重任务返工](CHANGELOG.md#2026-12-03) | 开工时预留一轮返工，由原写入者和原审查者在同一 run 内完成。 |
 | 2026-11-28 | [1.4.0 源码：Desktop 任务路由](CHANGELOG.md#140---2026-11-28) | 新 copy 安装自动触发，Terra 实现，重任务独立规划与终审。 |
 | 2026-11-19 | [1.3.4 源码：升级交付](CHANGELOG.md#134---2026-11-19) | 覆盖合并、清理分支和本地同步，只在对应功能发生变更时提示重新加载。 |
 | 2026-11-19 | [1.3.3 源码：桌面端模型确认](CHANGELOG.md#133---2026-11-19) | Desktop 聊天在安装后展示本次推荐，并单独确认是否应用。 |
 | 2026-11-19 | [1.3.2 源码：单独确认默认模型](CHANGELOG.md#132---2026-11-19) | 安装完成后，先询问用户再更改新聊天的默认模型。 |
 | 2026-11-19 | [1.3.1 源码：默认模型迁移](CHANGELOG.md#131---2026-11-19) | 安装器升级旧版 Sol 默认值，并修复并发额度查询的缓存写入。 |
-| 2026-11-18 | [1.3.0 源码：GPT-6.2 路由](CHANGELOG.md#130---2026-11-18) | 更新 Sol/Astra 型号及分工，保留权限与预算限制；尚未正式发布。 |
-| 2026-10-29 | [1.2.0 正式发布：Terra 路由](https://github.com/EricArcha/Codex-Copilot/releases/tag/v1.2.0) | 按任务分工接入 Terra，新增有界 L1 worker，并与 Sol 共用写入锁。 |
+| 2026-11-18 | [1.3.0 源码：GPT-6.2 路由](CHANGELOG.md#130---2026-11-18) | 更新 Sol/Astra 型号及分工，保留权限与预算限制。 |
+| 2026-10-29 | [1.2.0 · Terra 路由](CHANGELOG.md#120---2026-10-29) | 按任务分工接入 Terra，新增有界 L1 worker，并与 Sol 共用写入锁。 |
 | 2026-10-27 | [已安装启动器的设置控制](https://github.com/EricArcha/Codex-Copilot/commit/2a2366d) | 通过已安装的启动器，以事务方式修改隐式调用偏好。 |
 | 2026-10-26 | [默认显式启动](https://github.com/EricArcha/Codex-Copilot/commit/ad61c51) | 安装时选择是否允许隐式调用，升级时保留本地选择。 |
 | 2026-10-26 | [最终审查预算](https://github.com/EricArcha/Codex-Copilot/commit/aade150) | 每次运行默认只开一个最终审查会话，复查沿用原会话并计入累计预算。 |
 | 2026-10-07 | [有界执行（1.1.0 源码）](https://github.com/EricArcha/Codex-Copilot/pull/8) | 持久化调用预算、收尾预留、有限授权，以及批量模型工作的证据门槛。 |
 | 2026-10-05 | [安装诊断（1.0.1 源码）](https://github.com/EricArcha/Codex-Copilot/pull/7) | 保留服务档位偏好，分别诊断受管文件完整性、运行时可用性与额度读取失败。 |
-| 2026-10-02 | [源码版本：1.0.0](https://github.com/EricArcha/Codex-Copilot/tree/v1.0.0) | 兼容承诺、升级验证与发布边界。 |
+| 2026-10-02 | [源码版本：1.0.0](CHANGELOG.md#100---2026-10-02) | 兼容承诺、升级验证与源码检查。 |
 | 2026-10-02 | Windows 原生支持 | 跨平台安装、进程处理与 CI。 |
 | 2026-09-30 | 常规路线升级 | 常规开发与审查迁移到 GPT-6.1 Sol。 |
 | 2026-09-25 | 可选用量测量 | 主动开启的本地额度观测与 GPT-6 路由。 |

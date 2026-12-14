@@ -30,8 +30,8 @@ retains the existing 60-second bound and labels its source explicitly.
 The default `doctor` behavior still includes live quota.
 
 Hidden underscore commands, exact model IDs, effort routing and quota thresholds
-are internal policy interfaces, not fixed forever. Changes still require release
-notes, validated configurations and delegation-budget regression coverage.
+are internal policy interfaces, not fixed forever. Changes still require a changelog
+entry, validated configurations and delegation-budget regression coverage.
 
 In 1.2.x and 1.3.x, Green/Yellow L0 recommended Terra (Medium, or Low for
 Conservative Green). The original `copilot_terra_worker` used Terra Medium and
@@ -65,7 +65,7 @@ retain their records. New requests still pass the cumulative budget and current
 policy checks. Installation preserves unrelated configuration and measurement
 preferences/history, validates fingerprints, and rolls back transaction failures.
 
-## Unreleased Skill entries and local handoffs
+## Skill entries and local handoffs
 
 Full installs manage three sibling directories. The installer retains the
 original `skill` artifact and adds two `skill_entry` artifacts on schema 2.
@@ -84,7 +84,7 @@ Only an explicit save request creates a project document. The repository's
 own `.codex-copilot/handoff.md` is ignored locally by Git. Installing the
 product never changes another repository's ignore rules.
 
-## Unreleased model policy
+## Current model policy
 
 `model_policy` owns fixed model IDs, role/effort pairs, writer membership and
 the PATH catalog reader. Agent TOMLs remain installation inputs. Delegation
@@ -126,7 +126,7 @@ From 1.3.3, Desktop chat previews that same recommendation with
 pair and the reviewed local configuration and installation. It is not a
 permission grant. Ordinary development tasks do not change the global default.
 
-Support upgrade from 0.1.0 and 0.1.1 to 1.0.0 and from previously released 1.x
+Support upgrade from 0.1.0 and 0.1.1 to 1.0.0 and from earlier 1.x
 versions to later 1.x versions. Historical fixtures are immutable source snapshots.
 Do not require downgrades to be supported; recovery uses installer backups and
 journals, not overwriting user data with an older installation.
@@ -186,7 +186,7 @@ allowance guards unchanged. Data-plane runs keep their original policy.
 Product version, installer manifest schema, quota cache fields and measurement /
 trace schemas evolve separately. Read supported old records with defaults for
 new optional fields. Any incompatible persisted format needs a tested migration
-and explicit release note; schema changes must not silently discard history.
+and an explicit changelog entry; schema changes must not silently discard history.
 
 ## Permissions, trust and privacy
 
@@ -212,15 +212,15 @@ disabled. Reset credits are never suggested or redeemed by this Skill.
 The copied user runtime contains only src, skill, agents, bin and VERSION.
 Repository-root governance, CI scripts, tests/fixtures, evidence and user files
 outside those product trees are not installed. The product trees are copied
-recursively; they must contain only product content. Tag validation refuses
-uncommitted/untracked content in those trees, preventing accidental release of
-local additions. This is a release-source fence, not a Git-based runtime filter. Agent files declare validated roles; they cannot expand
+recursively; they must contain only product content. The pre-push source check rejects
+local additions and edits in those trees. The installer copies files without
+consulting Git. Agent files declare validated roles; they cannot expand
 model, effort, phase or host permissions independently of the runtime gate.
 Documentation explains contracts; verification evidence cannot create policy.
 Diagnostic recovery guidance requests command-specific host approval and never
 performs privilege escalation itself. Measurement observes; delegation authorizes.
 
-See [release-source checks](releasing.md) for ignored-file exclusions.
+See [source checks](../CONTRIBUTING.md#source-checks) for ignored-file exclusions.
 
 ## Diagnostics and preference ownership from 1.0.1
 

@@ -17,7 +17,7 @@ This repository is the source of truth for the Codex-Copilot skill, custom agent
 - For every project update, check the milestone sections in `README.md` and
   `README.zh-CN.md` together. Keep dates, events and links aligned in newest-first
   order; add substantive user-facing milestones without turning routine maintenance
-  into a milestone. Distinguish source versions from published releases.
+  into a milestone. Link dated changes to their source history.
 - Preserve one writer by default. Parallel work should be read-heavy and bounded.
 - Treat delegation limits as a run-wide cumulative budget. Every child dispatch must pass the
   delegation gate; do not bypass it because an earlier child completed or quota later improved.
@@ -41,16 +41,15 @@ On Windows PowerShell, use `$env:PYTHONPATH = 'src'`, then `python -m unittest d
 
 ## Governance
 
-Follow [CONTRIBUTING.md](CONTRIBUTING.md), [release policy](docs/releasing.md) and
+Follow [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [compatibility contract](docs/compatibility.md). `VERSION` is authoritative; run
-`python3 scripts/check_release.py` before completion and with `--tag v<version>`
-before release. Update CHANGELOG for user-facing changes. A sole maintainer's
+`python3 scripts/check_source.py` before committing and add `--committed`
+before pushing. Update CHANGELOG for user-facing changes. A sole maintainer's
 verified changes may go directly to `main` when branch protections allow it.
 Permission, installation/migration and delegation changes are L3 and normally
 receive independent final review. For source integration, the sole maintainer
 may explicitly authorize parent review for a specific candidate. Record the
-choice, verification and any remaining limits. Formal releases follow their
-own review gates.
+choice, verification and any remaining limits.
 
 ## Responsibility boundaries and change fences
 
@@ -77,9 +76,9 @@ own review gates.
   dependency graph. Only src, skill, agents, bin and VERSION enter the copied
   distribution; repository-root docs, scripts, tests, fixtures and user files
   outside those trees do not. Their contents are copied recursively: keep those
-  trees product-only, and reject uncommitted/untracked product content at release.
+  trees product-only, and reject uncommitted/untracked product content before pushing.
 - Document owners: AGENTS = mandatory contributor fences; CONTRIBUTING = workflow
-  entry; compatibility = supported/stable behavior; releasing = publication gates;
+  entry and source delivery; compatibility = supported/stable behavior;
   CHANGELOG = user-visible version history; verification = dated evidence, never
   new policy. README summarizes and links. Keep each rule in its owner's document.
 - Record the responsibility owner, affected interfaces or trust boundaries
@@ -93,4 +92,4 @@ own review gates.
   No silent automatic install/escalation, caller-provided quota authorization,
   periodic quota polling, extra telemetry or destructive recovery.
 
-See [release-source checks](docs/releasing.md) for ignored-file exclusions.
+See [source checks](CONTRIBUTING.md#source-checks) for ignored-file exclusions.

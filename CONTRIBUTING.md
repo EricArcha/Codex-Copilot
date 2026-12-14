@@ -1,13 +1,12 @@
 # Contributing
 
-Read [AGENTS.md](AGENTS.md), [compatibility](docs/compatibility.md) and
-[release policy](docs/releasing.md) before changing public behavior.
+Read [AGENTS.md](AGENTS.md) and the [compatibility contract](docs/compatibility.md) before changing public behavior.
 
 Keep one writer. Use read-only bounded agents only through the Skill delegation
 gate. Match the verification and review to the change under [AGENTS.md](AGENTS.md).
 Fix findings before integrating the candidate.
 
-Use the local checks in [AGENTS.md](AGENTS.md), including `python3 scripts/check_release.py`.
+Use the local checks in [AGENTS.md](AGENTS.md), including the [source checks](#source-checks).
 Do installation experiments with all five path overrides in temporary directories.
 Never write a developer's persistent PATH or reset account state to pass tests.
 
@@ -15,8 +14,26 @@ Never write a developer's persistent PATH or reset account state to pass tests.
 
 In this repository, “发布” alone means pushing the verified source to the
 intended remote. Confirm the remote commit and the applicable CI result.
-An explicit request for a versioned release or GitHub Release follows the
-[release policy](docs/releasing.md).
+The verified commit on `main` is the installation source. Identify it by SHA.
+Check project-local Git identity with `codex-copilot release-check --json`
+before committing. Keep global Git settings intact.
+Keep existing tags intact. The delivery workflow ends with verification of the
+pushed commit and its CI results.
+
+## Source checks
+
+Run `python3 scripts/check_source.py` before committing. Keep `VERSION` and
+`pyproject.toml` aligned. Record changes under dated headings in CHANGELOG,
+newest first. When the product version changes, keep a dated version entry.
+Use PATCH for compatible fixes, MINOR for compatible features and MAJOR for
+breaking changes. Preserve historical fixtures and independent schema versions.
+
+After committing and before pushing, run `python3 scripts/check_source.py --committed`.
+CI runs this same check. It rejects modified, staged, untracked or ignored
+files in the copied product trees (`src`, `skill`, `agents`, `bin`, `VERSION`).
+Only ignored `.pyc` and `.pyo` files are exempt. Resolve unexpected files
+without discarding user work. Verify affected upgrade paths when changing
+installation or compatibility. Fix regressions in a new commit.
 
 ## Upgrade delivery
 
@@ -64,9 +81,8 @@ the affected checks and obtain the applicable recheck.
 For a PR, run its CI and complete the applicable review before merge. Pin the
 verified head and recheck the candidate if the head or base moves. For direct
 integration, verify the outgoing commit against current `main`, then check
-the `main` CI run after the push. CI runs on PRs, pushes to `main`, and version
-tags. A feature branch push has no separate CI run. Publication follows the
-[release policy](docs/releasing.md).
+the `main` CI run after the push. CI runs on PRs and pushes to `main`.
+A feature branch push has no separate CI run.
 
 Give the independent reviewer the candidate SHA, affected behavior, risk
 boundaries and existing check results. Use the Skill's
@@ -76,8 +92,7 @@ for bounded follow-up and stalled reviews.
 When the maintainer authorizes parent review of an L3 source candidate, record
 the authorization and review findings for the exact commit. Keep native Desktop
 evidence and automated results identifiable in the record. The repository's
-integration choice leaves the product's runtime gates and formal release checks
-in effect.
+integration choice leaves the product's runtime gates in effect.
 
 Record the concrete problem, resulting behavior, compatibility impact, tests
 and material limitations in the commit or PR description. Keep relevant evidence

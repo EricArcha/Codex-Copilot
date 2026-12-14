@@ -34,7 +34,7 @@ installed roles usable when their own requirements are met.
 
 ## Install or upgrade when requested
 
-Clone `https://github.com/EricArcha/Codex-Copilot.git`, enter that directory and select a reviewed source version (public v1.0.0 Release is withdrawn; its source tag remains). For an existing checkout, preserve local work and fetch tags before selecting a release; do not overwrite or reset user changes. On Windows PowerShell:
+Clone `https://github.com/EricArcha/Codex-Copilot.git`, enter that directory and select a verified commit on `main`. For an existing checkout, preserve local work and update to the intended commit without overwriting user changes. On Windows PowerShell:
 
 ```powershell
 .\bin\codex-copilot.cmd install --dry-run
@@ -106,7 +106,7 @@ use the terminal's combined `--set-default-model` option to complete a chat
 confirmation. Do not prompt or change the global default during ordinary
 development tasks. Per-task model advice applies to the active task.
 
-The installer reuses an existing `$CODEX_HOME/skills/codex-copilot`; otherwise its default is `~/.agents/skills/codex-copilot`. A verified current or known release Skill can be backed up and adopted. Unknown content, changed managed artifacts, and duplicate registrations block installation. Never delete a conflict without examining and backing it up. `CODEX_COPILOT_SKILLS_HOME` selects the parent directory explicitly; `CODEX_HOME` selects Codex configuration, not the default shared Skill directory.
+The installer reuses an existing `$CODEX_HOME/skills/codex-copilot`; otherwise its default is `~/.agents/skills/codex-copilot`. A verified current or known historical Skill can be backed up and adopted. Unknown content, changed managed artifacts, and duplicate registrations block installation. Never delete a conflict without examining and backing it up. `CODEX_COPILOT_SKILLS_HOME` selects the parent directory explicitly; `CODEX_HOME` selects Codex configuration, not the default shared Skill directory.
 
 Uninstall before changing the Codex configuration directory, Skill registration directory, or an owned persistent-PATH bin directory. Resolve the restored original Skill registration before reinstalling at a different location. This keeps original settings, backups and PATH ownership attached to the correct installation.
 
@@ -124,9 +124,9 @@ Windows launcher discovers `py -3` or `python` and requires Python 3.11+. It rec
 
 ## Acceptance after install or upgrade
 
-Verify the installed `--version` matches the selected release and `doctor --json` reports
+Verify the installed `--version` matches the `VERSION` in the selected checkout and `doctor --json` reports
 complete with intact managed files. Use the displayed launcher path if PATH is
-not configured. Repeating install from the same release should report no changes.
+not configured. Repeating install from the same commit should report no changes.
 A complete installation verifies the managed files and settings. Model access is checked at runtime.
 
 Before asking for a restart or a fresh chat, check the current conversation,
