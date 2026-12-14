@@ -42,7 +42,7 @@ class RoutingTests(unittest.TestCase):
 
     def test_premium_uses_astra_only_for_l3_root_route(self):
         self.assertEqual(route_for(QuotaBand.GREEN, TaskLevel.L2, Profile.PREMIUM).root_model, "gpt-6.2-sol")
-        self.assertEqual(route_for(QuotaBand.GREEN, TaskLevel.L3, Profile.PREMIUM).root_model, "gpt-6.2-astra")
+        self.assertEqual(route_for(QuotaBand.GREEN, TaskLevel.L3, Profile.PREMIUM).root_model, "gpt-6.3-astra")
 
     def test_balanced_routes_use_sol_and_luna_by_task_criticality(self):
         self.assertEqual(route_for(QuotaBand.GREEN, TaskLevel.L1).root_model, "gpt-6.2-sol")
@@ -61,7 +61,7 @@ class RoutingTests(unittest.TestCase):
                         elif band in {QuotaBand.GREEN, QuotaBand.YELLOW} and level is TaskLevel.L0:
                             expected = "gpt-6.1-terra"
                         elif band is QuotaBand.GREEN and profile is Profile.PREMIUM and level is TaskLevel.L3:
-                            expected = "gpt-6.2-astra"
+                            expected = "gpt-6.3-astra"
                         self.assertEqual(route.root_model, expected)
                         low = band in {QuotaBand.RED, QuotaBand.CRITICAL} or (
                             band is QuotaBand.GREEN and profile is Profile.CONSERVATIVE)

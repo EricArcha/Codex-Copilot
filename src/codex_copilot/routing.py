@@ -4,6 +4,8 @@ from dataclasses import asdict, dataclass
 from enum import Enum
 from typing import Any
 
+from .model_policy import ASTRA, LUNA, SOL, TERRA
+
 
 class QuotaBand(str, Enum):
     GREEN = "green"
@@ -100,9 +102,9 @@ def route_for(band: QuotaBand, level: TaskLevel, profile: Profile = Profile.BALA
     )
 
     if band is QuotaBand.GREEN:
-        root_model = "gpt-6.2-astra" if profile is Profile.PREMIUM and level is TaskLevel.L3 else "gpt-6.2-sol"
+        root_model = ASTRA if profile is Profile.PREMIUM and level is TaskLevel.L3 else SOL
         if level is TaskLevel.L0:
-            root_model = "gpt-6.1-terra"
+            root_model = TERRA
         root_effort = "low" if profile is Profile.CONSERVATIVE else "medium"
         return Route(
             **base,
@@ -118,7 +120,7 @@ def route_for(band: QuotaBand, level: TaskLevel, profile: Profile = Profile.BALA
     if band is QuotaBand.YELLOW:
         return Route(
             **base,
-            root_model="gpt-6.1-terra" if level is TaskLevel.L0 else "gpt-6.2-sol",
+            root_model=TERRA if level is TaskLevel.L0 else SOL,
             root_effort="medium",
             max_subagents=0 if level is TaskLevel.L0 else 1,
             allow_sol=level is TaskLevel.L3 and profile is not Profile.PREMIUM,
@@ -131,7 +133,7 @@ def route_for(band: QuotaBand, level: TaskLevel, profile: Profile = Profile.BALA
         paused = level in {TaskLevel.L2, TaskLevel.L3}
         return Route(
             **base,
-            root_model="gpt-6-luna" if level is TaskLevel.L0 else "gpt-6.2-sol",
+            root_model=LUNA if level is TaskLevel.L0 else SOL,
             root_effort="low",
             max_subagents=0,
             allow_sol=False,
@@ -147,7 +149,7 @@ def route_for(band: QuotaBand, level: TaskLevel, profile: Profile = Profile.BALA
     if band is QuotaBand.CRITICAL:
         return Route(
             **base,
-            root_model="gpt-6-luna",
+            root_model=LUNA,
             root_effort="low",
             max_subagents=0,
             allow_sol=False,
@@ -158,7 +160,7 @@ def route_for(band: QuotaBand, level: TaskLevel, profile: Profile = Profile.BALA
         )
     return Route(
         **base,
-        root_model="gpt-6.2-sol",
+        root_model=SOL,
         root_effort="medium",
         max_subagents=0 if level is TaskLevel.L0 else 1,
         allow_sol=False,

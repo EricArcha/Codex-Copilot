@@ -1,5 +1,46 @@
 # Verification evidence
 
+## Three Desktop entries and project handoffs — 2026-12-14
+
+- The maintainer authorized direct parent implementation, review and integration
+  of the combined L3 source candidate based on `8a035db`, including the model,
+  recovery and README work described below. No independent child was dispatched.
+- Parent review checked that automatic invocation stays on the main Skill only,
+  shortcut installation participates in rollback, and local records cannot
+  authorize actions. The first full run caught a changed installation notice.
+  Restoring its original prefix fixed the compatibility check.
+- On macOS, 301 tests passed and seven Windows-only tests were skipped. All
+  three Skill validators and the release metadata check passed. The READMEs
+  matched on 26 milestones and 30 command examples. Local links resolved.
+- A temporary copy install with all five overrides and a disposable home exposed
+  the main, Plan and Handoff entries as enabled through the Desktop-bundled
+  CLI 0.177.4 App Server `skills/list` with a forced reload. The installed
+  helper distinguished missing, unique, ambiguous, linked and invalid records.
+  No model call, GUI interaction or global startup hook was used. Native
+  discovery does not verify a future model's interpretation of a handoff.
+
+## Model policy, engineering repair and window recovery — 2026-12-14
+
+- The maintainer chose parent implementation and verification for this L3
+  working tree based on `8a035db`. No independent planning, agent dispatch,
+  live Desktop continuation, integration or publication was performed.
+- On macOS with Python 3.14.6, 293 tests passed and seven Windows-specific
+  tests were skipped. Skill validation and release metadata checks passed.
+  Both READMEs matched across 25 milestone rows and 30 parsed command examples.
+  Local links, section anchors and demo image paths resolved.
+- Both PATH and Desktop-bundled Codex CLI 0.177.4 listed the required pairs.
+  The candidate diagnostic found Astra 6.3 High listed and the existing local
+  Astra 6.2 reviewer out of date. A copy installation with all five paths
+  isolated matched all eight roles and fingerprints. Its launcher created a
+  six-call policy with zero consumption. Doctor reported the expected missing
+  login in the empty test home. The user installation and defaults stayed intact.
+- CLI and ledger fixtures exercised both writer routes with and without a
+  pre-review repair, an independent verdict and a same-session recheck.
+  Time-controlled quota fixtures covered partial rollover, stale and cached
+  observations, unavailable reads, wrong threads and unchanged allowance
+  guards. These simulations do not establish live account rollover or native
+  continuation. No persistent effort or comparative model run was exercised.
+
 ## Planning, handoff and local evidence source candidate — 2026-12-13
 
 - Disposable-repository tests exercise staged, unstaged, combined and duplicate

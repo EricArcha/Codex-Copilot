@@ -25,8 +25,8 @@ An L1 may declare self-review only when the scope is local, contracts and shared
 ## Models and writer
 
 - `gpt-6.1-terra` High, current catalog tier 3, is the default actual L1 writer. The same verified parent model and effort may write directly if equally suitable. Heavy Terra is limited to one complete, independently verifiable scope under an accepted Plan + Spec. It is a single writer, with existing workspace permissions.
-- `gpt-6-luna` High is a named, read-only scout. `gpt-6.2-sol` Medium handles ordinary reasoning, diagnosis and parent implementation. `gpt-6.2-sol` High handles independent planning and review. `gpt-6.2-astra` High is the explicit Premium L3 final reviewer. If Astra is unavailable for a non-quota reason, use the approved Sol High fallback. Max and Ultra are outside the workflow.
-- Before a dispatch, verify the actual executing client's catalog (for example `codex debug models`), account access, and the loaded Desktop role. Pin the model and effort and display the current tier. Use the installed role rather than a generic agent. Terra requires Codex CLI 0.159.0+ and account access.
+- `gpt-6-luna` High is a named, read-only scout. `gpt-6.2-sol` Medium handles ordinary reasoning, diagnosis and parent implementation. `gpt-6.2-sol` High handles independent planning and review. `gpt-6.3-astra` High is the explicit Premium L3 final reviewer. If Astra is unavailable for a non-quota reason, use the approved Sol High fallback. Max and Ultra are outside the workflow.
+- Check `doctor --skip-quota --json` for `model_catalog` from PATH. A listed pair alone cannot establish Desktop access. Before a dispatch, verify the actual executing client's catalog (for example `codex debug models`), account access, and the loaded Desktop role. Pin the model and effort and display the current tier. Use the installed role rather than a generic agent. Terra requires Codex CLI 0.159.0+ and account access.
 - Verify the actual parent model and effort from the active Desktop turn when available. Treat missing metadata as unknown; use the interaction tool when it matters to writer safety or cost. A saved default gives no evidence of the active turn. The Skill does not switch Desktop settings.
 - Heavy work first checks the planner, final reviewer and at least one feasible writer. Prefer a suitable Terra child for a complete handoff. When implementation needs to stay in the parent, prefer reducing Sol High to Sol Medium in the same chat if Medium is sufficient. If the current model cannot serve at a suitable effort, suggest another supported selection. Verify the next active turn before writing. Using High or Astra for sustained writing needs a concrete reason or an explicit user choice. Verify the original parent writer's model and effort again before any rework.
 
@@ -38,6 +38,8 @@ Show the selected route before planning. List the approved scope, active Desktop
 | --- | --- | --- | --- | --- |
 | Terra | Planner and reviewer each use GPT-6.2 Sol High (tier 2). The writer uses GPT-6.1 Terra High (tier 3). | 3 calls for planning, implementation and review | 2 calls for the original Terra and original reviewer. Rerun engineering checks between them. | 5, with the last slot reserved for review |
 | Desktop parent | Planner and reviewer each use GPT-6.2 Sol High (tier 2). The parent writes in the active Desktop chat. | 2 calls for planning and review | 1 call for the original reviewer. The parent needs fresh write authorization and reruns engineering checks. | 3, with the last slot reserved for review |
+
+Offer a separate [engineering repair](execution.md#engineering-repair-before-review) when test failures may need the original writer before review. Display the extra step and get approval at kickoff. Terra adds one call for a maximum of 6. A parent repair keeps the maximum at 3. Leave the flag off when the user chooses only review rework.
 
 For a first-delivery-only budget, state the cap and the checkpoint if review finds issues. A user who selects a route with rework authorizes one bounded round within the approved scope. Return to the user if scope, writer, model or total budget must change.
 
@@ -51,7 +53,7 @@ For a first-delivery-only budget, state the cap and the checkpoint if review fin
 | Critical | Under 10% in either window or reached | No code change. Return a checkpoint and the next natural refresh. |
 | Unknown | Unavailable | No Terra or heavy work. A permitted single managed independent review may remain available. |
 
-When only one quota window is reported, use Green ≥60%, Yellow 30–59%, Red 10–29%, and Critical under 10% or reached. Use trusted quota from the gate. A completed, failed, cancelled or unresolved attempt stays consumed. Retain the strictest observed band and cumulative budget, including when scope is raised. User-provided allowances do not authorize calls.
+When only one quota window is reported, use Green ≥60%, Yellow 30–59%, Red 10–29%, and Critical under 10% or reached. Use trusted quota from the gate. A completed, failed, cancelled or unresolved attempt stays consumed. Retain the historical strictest band and cumulative budget, including when scope is raised. Use the gate's `route_band` for eligibility after a [verified rollover](execution.md#resume-after-a-quota-window-change). User-provided allowances do not authorize calls.
 
 An override must be scoped and explicitly authorized, and may not bypass the new Desktop route prerequisites, role or writer protections, the call limit or the closing reserve. Legacy runs retain their existing policies. Never suggest or use reset credits.
 

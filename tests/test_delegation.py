@@ -55,6 +55,9 @@ class DelegationTests(unittest.TestCase):
                          "config_policy.py: copilot_scout default model drift")
 
     def setUp(self):
+        catalog = patch("codex_copilot.model_policy.catalog", return_value=set(delegation._ROLE_CONFIGURATION.values()))
+        self.catalog = catalog.start()
+        self.addCleanup(catalog.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         home = Path(self.temp.name) / "codex"
@@ -68,12 +71,13 @@ class DelegationTests(unittest.TestCase):
             "copilot-terra-worker": ("gpt-6.1-terra", "high"),
             "copilot-reviewer": ("gpt-6.2-sol", "high"),
             "copilot-final-reviewer": ("gpt-6.2-sol", "high"),
-            "copilot-astra-final-reviewer": ("gpt-6.2-astra", "high"),
+            "copilot-astra-final-reviewer": ("gpt-6.3-astra", "high"),
         }
         for name, (model, effort) in specs.items():
+            role = name.replace("-", "_")
             sandbox = "workspace-write" if name.endswith("worker") else "read-only"
             (agents / f"{name}.toml").write_text(
-                f'name = "{name}"\nmodel = "{model}"\nmodel_reasoning_effort = "{effort}"\nsandbox_mode = "{sandbox}"\n'
+                f'name = "{role}"\nmodel = "{model}"\nmodel_reasoning_effort = "{effort}"\nsandbox_mode = "{sandbox}"\n'
             )
         self.environment = patch.dict(
             os.environ,
@@ -264,6 +268,30 @@ class DelegationTests(unittest.TestCase):
                                  role="copilot_reviewer", phase="final_review")
                     reader.assert_not_called()
 
+    def test_heavy_planner_waits_for_live_reset_and_keeps_existing_metrics(self):
+        run_id = str(uuid.uuid4())
+        base = 1700001000
+        yellow = replace(snapshot(QuotaBand.YELLOW), source="app-server", fetched_at=base,
+                         primary=Window(60, 40, 300, base + 50))
+        green = replace(yellow, band="green", fetched_at=base + 60, primary=Window(5, 95, 300, base + 300))
+        with patch.dict(os.environ, {"CODEX_THREAD_ID": str(uuid.uuid4())}), patch(
+                "codex_copilot.delegation.get_quota", side_effect=[yellow, green]) as reader:
+            execution.begin(run_id=run_id, normal_calls=3, worst_calls=5, call_limit=5, reserve_calls=1,
+                            task_level="L3", profile="balanced", workflow="heavy", review_rework="terra")
+            args = dict(run_id=run_id, level=TaskLevel.L3, role="copilot_planner", phase="planning")
+            with patch("codex_copilot.execution.time.time", return_value=base):
+                for _ in range(2):
+                    with self.assertRaises(DelegationDenied):
+                        dispatch(**args)
+                reader.assert_called_once_with(refresh=True)
+            with patch("codex_copilot.execution.time.time", return_value=base + 60):
+                call = dispatch(**args)
+            self.assertEqual((call["effective_quota_band"], call["route_quota_band"]), ("yellow", "green"))
+            complete(run_id=run_id, ordinal=1, outcome="success", session_id=str(uuid.uuid4()))
+            events = delegation.records_for_run(run_id)
+            self.assertEqual([e["event"] for e in events], ["subagent_dispatched", "subagent_completed"])
+            self.assertTrue(all("route_quota_band" not in e for e in events))
+
     def test_known_restrictive_window_suppresses_repeat_quota_fetch(self):
         thread_id, run_id = str(uuid.uuid4()), str(uuid.uuid4())
         now = int(time.time())
@@ -326,6 +354,39 @@ class DelegationTests(unittest.TestCase):
         with self.assertRaises(DelegationDenied):
             dispatch_spec("copilot_terra_worker", Profile.BALANCED)
 
+    def test_catalog_checks_writer_and_reviewer_before_spending_on_planner(self):
+        run_id = str(uuid.uuid4())
+        with patch.dict(os.environ, {"CODEX_THREAD_ID": str(uuid.uuid4())}), patch(
+                "codex_copilot.delegation.get_quota", return_value=snapshot(QuotaBand.GREEN)) as reader:
+            execution.begin(run_id=run_id, normal_calls=3, worst_calls=5, call_limit=5, reserve_calls=1,
+                            task_level="L3", profile="premium", workflow="heavy", review_rework="terra")
+            args = dict(run_id=run_id, level=TaskLevel.L3, profile=Profile.PREMIUM, role="copilot_planner",
+                        phase="planning", request_id=str(uuid.uuid4()))
+            pins = set(delegation._ROLE_CONFIGURATION.values())
+            for unavailable in (None, pins - {("gpt-6.1-terra", "high")},
+                                pins - {("gpt-6.3-astra", "high")} | {("gpt-6.2-astra", "high"),
+                                                                     ("gpt-6.3-astra", "persistent")}):
+                self.catalog.return_value = unavailable
+                with self.assertRaisesRegex(DelegationDenied, "PATH CLI"):
+                    dispatch(**args)
+            reader.assert_not_called()
+            self.assertEqual(execution.status(run_id)["consumed"], 0)
+            result = dispatch(**args, astra_unavailable=True)
+            self.assertFalse(result["replayed"])
+            self.catalog.return_value = None
+            self.assertTrue(dispatch(**args, astra_unavailable=True)["replayed"])
+            reader.assert_called_once_with(refresh=True)
+
+    def test_astra_role_cannot_change_name_model_effort_or_sandbox(self):
+        path = Path(os.environ["CODEX_HOME"]) / "agents/copilot-astra-final-reviewer.toml"
+        original = path.read_text()
+        for before, after in (("copilot_astra_final_reviewer", "copilot_worker"),
+                              ("gpt-6.3-astra", "gpt-6.2-astra"), ("high", "persistent"),
+                              ("read-only", "workspace-write")):
+            path.write_text(original.replace(before, after))
+            with self.assertRaises(DelegationDenied):
+                dispatch_spec("copilot_astra_final_reviewer", Profile.PREMIUM)
+
     def test_premium_l3_uses_dedicated_astra_final_reviewer(self):
         with patch("codex_copilot.delegation.get_quota", return_value=snapshot(QuotaBand.GREEN)):
             event = dispatch(
@@ -335,7 +396,7 @@ class DelegationTests(unittest.TestCase):
                 phase="final_review",
                 profile=Profile.PREMIUM,
             )
-        self.assertEqual(event["subagent_model"], "gpt-6.2-astra")
+        self.assertEqual(event["subagent_model"], "gpt-6.3-astra")
         self.assertEqual(event["profile"], "premium")
 
     def test_astra_fallback_uses_the_standard_sol_reviewer(self):

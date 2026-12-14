@@ -25,6 +25,8 @@ observations supported by optional measurement. It is not a trusted CLI bridge:
 do not import its percentages into cache, claim that the CLI gate used them, or
 bypass the gate. The gate independently refreshes official quota before every
 child and retains cumulative budgets and the strictest observed band.
+For a blocked Desktop step, check [rollover eligibility](execution.md#resume-after-a-quota-window-change).
+The gate reevaluates the next step in the same run when live reset evidence is available.
 
 A cache-write warning with source=app-server still has authoritative live quota;
 resolve state access before commands requiring trace persistence. stderr is only

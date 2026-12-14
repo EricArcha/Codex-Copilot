@@ -65,6 +65,43 @@ retain their records. New requests still pass the cumulative budget and current
 policy checks. Installation preserves unrelated configuration and measurement
 preferences/history, validates fingerprints, and rolls back transaction failures.
 
+## Unreleased Skill entries and local handoffs
+
+Full installs manage three sibling directories. The installer retains the
+original `skill` artifact and adds two `skill_entry` artifacts on schema 2.
+The main entry alone follows the invocation preference. Both shortcuts require
+explicit selection and refer to the main Skill's shared instructions. Existing
+`codex-copilot plan`, `handoff` and `resume` prompts remain supported. CLI syntax
+is unchanged. Upgrades retain the current preference and protect conflicting
+files. The single-Skill install still works with the original prompts.
+
+The Skill owns a first-use check in each project chat. There is no global startup
+hook. The installed helper reads at most one regular UTF-8 record up to 64 KiB
+at the project root, in `.codex-copilot` or in one of up to 128 task entries.
+Multiple matches return paths only. Linked, ambiguous or unavailable records
+cannot grant authority. No content enters metrics, quota reads or the ledger.
+Only an explicit save request creates a project document. The repository's
+own `.codex-copilot/handoff.md` is ignored locally by Git. Installing the
+product never changes another repository's ignore rules.
+
+## Unreleased model policy
+
+`model_policy` owns fixed model IDs, role/effort pairs, writer membership and
+the PATH catalog reader. Agent TOMLs remain installation inputs. Delegation
+checks the installed name, pair, sandbox and managed integrity. Execution
+checks pinned identities again. Premium Green L3 recommends GPT-6.3 Astra
+Medium and the Premium L3 reviewer uses GPT-6.3 Astra High. Other roles and
+default-model consent remain unchanged. Earlier Astra receipts remain readable
+but cannot be rebound. No additional effort or role is authorized.
+
+`doctor` adds `model_catalog` with PATH source, availability and a tri-state
+`listed` value for each role. `installed_match` reports whether installed role configuration and managed integrity pass the current policy check. Missing capability is a warning separate from
+installation integrity. A new native reservation, managed model call or launch
+requires the selected pair in the PATH CLI catalog. Planning also preflights
+the required reviewer and a declared Terra writer. Catalog inspection never
+selects an alternative or proves Desktop entitlement. Launch previews and
+failed capability checks leave the active profile unchanged.
+
 ## User data and upgrades
 
 Never overwrite unknown files or replace the whole Codex configuration. Preserve
@@ -130,6 +167,22 @@ keeping separate request IDs and receipts. This uses optional fields on schema
 1. Records without the opt-in retain their prior rules and counters. Complete
 or checkpoint opted-in runs before switching to a build that predates the flag.
 
+Add `--engineering-rework` at creation to authorize one pre-review repair
+after failed engineering checks, with the approved writer. Terra then requires
+3 normal and 6 maximum calls. Parent remains at 2 and 3. The closing reserve
+stays at 1. Keep both flags on resume. A repair invalidates engineering and
+review evidence and requires new checks. Review findings retain their own
+single round. Older policies gain no repair or additional calls.
+
+Desktop `route_band` is the current eligibility band. `effective_band` remains
+the historical maximum. The execution ledger retains optional per-window
+restrictions, observation time, duration and reset times on schema 1. Only
+a fresh App Server observation with matching windows, nondecreasing resets
+and an expired, advanced limiting window can lift its restriction. Legacy
+reserved-review recovery remains available under its existing evidence rules.
+A rollover leaves call totals, grants, session bindings, approval scope and
+allowance guards unchanged. Data-plane runs keep their original policy.
+
 Product version, installer manifest schema, quota cache fields and measurement /
 trace schemas evolve separately. Read supported old records with defaults for
 new optional fields. Any incompatible persisted format needs a tested migration
@@ -140,8 +193,8 @@ and explicit release note; schema changes must not silently discard history.
 CLI reads official App Server quota itself. Desktop tool output may corroborate
 status and supply existing measurement observations, but cannot authorize a
 child or override the delegation gate. No caller-reported band or percentage
-is accepted by the gate. Run-wide cumulative budgets and the most restrictive
-observed band remain binding.
+is accepted by the gate. Run-wide cumulative budgets remain binding. Desktop eligibility follows the
+window rules above. The strictest observation remains in history.
 
 When sandbox permissions block a necessary CLI query or local state write,
 request host-approved execution for that command. Do not modify global sandbox

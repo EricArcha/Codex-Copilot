@@ -5,7 +5,6 @@ import json
 import os
 import shutil
 import stat
-import subprocess
 import time
 import uuid
 from dataclasses import asdict
@@ -14,8 +13,8 @@ from typing import Any
 
 from . import VERSION
 from .config_edit import MISSING, apply_updates, get_path, parse_toml, restore_updates
-from .paths import bin_dir, codex_home, repo_root, share_dir, skill_locations, skills_home, state_dir
-from .process import run_codex
+from .paths import SKILL_NAMES, bin_dir, codex_home, repo_root, share_dir, skill_locations, skills_home, state_dir
+from . import model_policy
 from .profile import active_profile
 from .quota import cached_quota
 from .routing import QuotaBand, TaskLevel, route_for
@@ -25,16 +24,7 @@ from .config_policy import REQUIRED_CONFIG, config_checks
 
 
 CONFIG_UPDATES: dict[str, Any] = REQUIRED_CONFIG
-AGENT_FILES = (
-    "copilot-scout.toml",
-    "copilot-investigator.toml",
-    "copilot-planner.toml",
-    "copilot-worker.toml",
-    "copilot-terra-worker.toml",
-    "copilot-reviewer.toml",
-    "copilot-final-reviewer.toml",
-    "copilot-astra-final-reviewer.toml",
-)
+AGENT_FILES = tuple(role.replace("_", "-") + ".toml" for role in model_policy.ROLE_CONFIGURATION)
 SYMLINK_RISK_WARNING = (
     "WARNING: Codex may reject symlinked custom-agent configuration files and report "
     "'agent type is currently not available'. Use regular copies when reliability matters: "
@@ -52,7 +42,9 @@ MEASUREMENT_NOTICE = (
     "once for future skill tasks; 'codex-copilot measure off' stops new automatic measurements."
 )
 IMPLICIT_INVOCATION_NOTICE = (
-    "Explicit invocation is $codex-copilot. New copy installations default to automatic invocation; "
+    "Explicit invocation is $codex-copilot. Shortcuts are $codex-copilot-plan and $codex-copilot-handoff. "
+    "Only the main Skill can be invoked automatically. On first use Copilot checks for local project handoffs. "
+    "New copy installations default to automatic invocation; "
     "upgrades preserve the recorded choice. Only tasks that need orchestration read quota or create run state. Change it with "
     "'codex-copilot install --implicit-invocation on|off'. Check it with 'codex-copilot doctor --json'."
 )
@@ -218,7 +210,8 @@ def _launcher_names() -> tuple[str, ...]:
 def _planned() -> list[tuple[Path, Path, str]]:
     root = repo_root()
     return [
-        (root / "skill" / "codex-copilot", skills_home() / "codex-copilot", "skill"),
+        *[(root / "skill" / name, skills_home() / name,
+           "skill" if name == "codex-copilot" else "skill_entry") for name in SKILL_NAMES],
         *[(root / "agents" / name, codex_home() / "agents" / name, "agent") for name in AGENT_FILES],
         *[(root / "bin" / name, bin_dir() / name, "executable") for name in _launcher_names()],
     ]
@@ -397,9 +390,9 @@ def _preflight(target: Path, source: Path | None, kind: str, managed: dict[str, 
         if not artifact_matches(item) and not _legacy_agent_matches(item, source):
             raise InstallError(f"Refusing to overwrite modified managed path: {target}. Back up and resolve the conflict first.")
         return False
-    if kind == "skill" and source:
+    if kind in {"skill", "skill_entry"} and source and target.is_dir():
         digest = _skill_digest(target)
-        if digest in KNOWN_SKILL_DIGESTS or digest == _skill_digest(source):
+        if (kind == "skill" and digest in KNOWN_SKILL_DIGESTS) or digest == _skill_digest(source):
             return True
     if source and target.is_symlink() and target.resolve() == source.resolve():
         return True
@@ -445,14 +438,7 @@ def _switch_implicit_invocation(current: dict[str, Any], desired: str, result: d
 
 
 def _supports_default_model(model_id: str, effort: str) -> bool:
-    try:
-        result = run_codex(["debug", "models"], capture_output=True, text=True,
-                           encoding="utf-8", check=True, timeout=5)
-        return any(model["slug"] == model_id and
-                   any(level["effort"] == effort for level in model["supported_reasoning_levels"])
-                   for model in json.loads(result.stdout)["models"])
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
-        return False
+    return (model_id, effort) in (model_policy.catalog() or set())
 
 
 def configure_default_model(*, expected_plan_token: str | None = None) -> dict[str, Any]:
@@ -559,7 +545,8 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
         if root == destination or root.is_relative_to(destination) or destination.is_relative_to(root):
             raise InstallError("Copy-mode upgrades must run from a source checkout outside the installed copy")
     managed = {item["target"]: item for item in (current or {}).get("artifacts", [])}
-    duplicates = [p for p in skill_locations() if p != skills_home() / "codex-copilot" and (p.exists() or p.is_symlink())]
+    duplicates = [p for name in SKILL_NAMES for p in skill_locations(name)
+                  if p != skills_home() / name and (p.exists() or p.is_symlink())]
     if duplicates:
         raise InstallError("Duplicate Skill registrations detected; back up and resolve them first: " + ", ".join(map(str, duplicates)))
     pointer = bin_dir() / "codex-copilot.runtime.json"

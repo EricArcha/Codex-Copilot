@@ -1,0 +1,7 @@
+interface:
+  display_name: "Codex Copilot Plan"
+  short_description: "Draft a Plan and Spec for a repository change"
+  default_prompt: "Use $codex-copilot-plan to prepare a Plan and Spec with acceptance checks for the requested change."
+
+policy:
+  allow_implicit_invocation: false

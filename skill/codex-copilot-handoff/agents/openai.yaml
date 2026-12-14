@@ -1,0 +1,7 @@
+interface:
+  display_name: "Codex Copilot Handoff"
+  short_description: "Prepare a project handoff with decisions, evidence and the next unfinished check"
+  default_prompt: "Use $codex-copilot-handoff to prepare a handoff for a new chat, including the next unfinished acceptance check."
+
+policy:
+  allow_implicit_invocation: false

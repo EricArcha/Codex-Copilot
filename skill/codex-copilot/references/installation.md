@@ -2,6 +2,16 @@
 
 Read this when installation is requested, diagnostics show residue, or the CLI is missing. Support Windows, macOS and Linux with Python 3.11+; full agent orchestration remains Codex Desktop-only.
 
+## Installed entries
+
+Full installation places `codex-copilot`, `codex-copilot-plan` and
+`codex-copilot-handoff` together. Only the main entry uses the user's implicit
+invocation preference. The shortcuts always require explicit selection.
+Inspect the `skill_registration` check in `doctor --skip-quota --json`.
+If the picker is stale after an upgrade, verify the files and open a fresh
+chat. Reload Desktop if needed. The main entry still understands the original
+plan, handoff and resume prompts. All three share the [first-use handoff check](context.md#first-use-in-a-project).
+
 ## Identify the mode
 
 - **Skill-only:** instructions exist, but no managed installation is recorded. Continue using the guidance and the unknown quota route; do not assume custom agents exist.
@@ -9,6 +19,18 @@ Read this when installation is requested, diagnostics show residue, or the CLI i
 - **Incomplete:** a manifest, launcher or agents exist, but required files/settings differ or are missing (service_tier preference does not count). Report the exact blocking `config_checks` keys and expected values, or failed artifact checks; distinguish configuration drift from missing/modified files and from quota-access failure. Preview repair from a reviewed source checkout with `install --dry-run`; install only when authorized. Preserve state/backups. Do not dispatch missing or invalid agents. Continue the user's task with available guidance unless its required review cannot be performed.
 
 If the CLI is missing, inspect the known launcher location or run diagnostics from a source checkout before calling an existing full installation Skill-only. Default bin directory is `~/.local/bin`; Windows uses `codex-copilot.cmd`. `doctor` does not require PATH to pass when called by full path.
+
+### Check the executing client
+
+Read `codex_runtime` and `model_catalog.roles` in `doctor --skip-quota --json`.
+`listed` is true or false for a readable PATH catalog and null if unavailable.
+`installed_match` checks the installed role identity, pair, sandbox and any managed fingerprint. A stale copy can differ even with a complete installation.
+Check `codex --version` and `codex debug models` in that environment. Compare the
+Desktop client's catalog and loaded role separately. If they disagree, report
+which client lacks the required pair. Never change PATH or a model implicitly.
+Premium L3 review requires `gpt-6.3-astra` High. Finish or checkpoint existing
+Astra 6.2 sessions before upgrading. A missing Premium pair leaves the other
+installed roles usable when their own requirements are met.
 
 ## Install or upgrade when requested
 

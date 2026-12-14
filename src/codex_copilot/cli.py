@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import VERSION, delegation, execution, model
+from . import VERSION, delegation, execution, model, model_policy
 from .release_identity import check as check_release_identity
 from .config_edit import parse_toml
 from .config_policy import config_checks, require_dispatch_config
@@ -31,7 +31,7 @@ from .installer import (
 )
 from .metrics import project_hash, record, summarize
 from .measurement import begin as begin_measurement, compare as compare_measurements, enabled as measurement_enabled, end as end_measurement, set_enabled as set_measurement_enabled
-from .paths import bin_dir, codex_home, skill_locations, skills_home
+from .paths import SKILL_NAMES, bin_dir, codex_home, skill_locations, skills_home
 from .process import codex_command, codex_resolution, run_codex
 from .user_path import normalize
 from .profile import active_profile, set_profile
@@ -120,6 +120,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--self-review", action="store_true")
     run.add_argument("--review-rework", choices=tuple(execution.REWORK_CALLS),
                      help="Begin a heavy run with one budgeted repair by the selected original writer")
+    run.add_argument("--engineering-rework", action="store_true",
+                     help="Also budget one repair after failed engineering checks before the first heavy review")
     run.add_argument("--astra-unavailable", action="store_true")
     run.add_argument("--normal-calls", type=int)
     run.add_argument("--worst-calls", type=int)
@@ -422,17 +424,48 @@ def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
     path_entries = {normalize(item) for item in os.environ.get("PATH", "").split(os.pathsep) if item}
     in_path = normalize(str(bin_dir())) in path_entries
     add("path", in_path, f"{bin_dir()} in current process PATH" if in_path else f"{bin_dir()} is absent from current PATH; use the absolute launcher path. This does not diagnose quota access.", severity="ok" if in_path else "warning")
-    registered = [p for p in skill_locations() if (p / "SKILL.md").exists()]
-    add("skill_registration", len(registered) <= 1, "single registration" if len(registered) <= 1 else "duplicate Skill registrations detected")
+    registrations = {name: [p for p in skill_locations(name) if (p / "SKILL.md").is_file()]
+                     for name in SKILL_NAMES}
+    duplicates = [name for name, paths in registrations.items() if len(paths) > 1]
+    missing_skills = [name for name in SKILL_NAMES if not (skills_home() / name / "SKILL.md").is_file()]
+    add("skill_registration", not duplicates and not (manifest and missing_skills),
+        "duplicate Skill registrations detected: " + ", ".join(duplicates) if duplicates else
+        "Missing managed Skills: " + ", ".join(missing_skills) if manifest and missing_skills else
+        "No duplicate Skill registrations")
+    checks[-1]["registered"] = [name for name, paths in registrations.items() if paths]
     quota = (unknown_snapshot("Live quota check skipped. Run 'codex-copilot status --refresh --json' separately.")
              if skip_quota else get_quota(refresh=True))
     profile = active_profile()
     add("profile", True, profile.value)
+    available = model_policy.catalog() if resolution else None
+    roles = {role: {"model": pin[0], "effort": pin[1],
+                    "listed": pin in available if available is not None else None}
+             for role, pin in model_policy.ROLE_CONFIGURATION.items()}
+    for role, entry in roles.items():
+        try:
+            # Inspect every installed role, including the optional Premium one.
+            # This does not change the active profile or authorize dispatch.
+            delegation.dispatch_spec(role, Profile.PREMIUM)
+        except DelegationDenied:
+            entry["installed_match"] = False
+        else:
+            entry["installed_match"] = True
+    drift = [role for role, entry in roles.items() if not entry["installed_match"]]
+    add("role_policy", not drift,
+        "Installed roles need inspection or upgrade: " + ", ".join(drift) if drift else
+        "Installed roles match the current policy. Verify loaded Desktop roles separately",
+        severity="warning" if drift else "ok")
+    missing = [role for role, entry in roles.items() if not entry["listed"]]
+    add("model_catalog", not missing,
+        "PATH CLI catalog unavailable. Check codex debug models" if available is None else
+        "PATH CLI missing required model or effort for: " + ", ".join(missing) if missing else
+        "PATH CLI lists all managed role pins. Verify Desktop roles separately",
+        severity="warning" if missing else "ok")
     astra_agent = codex_home() / "agents" / "copilot-astra-final-reviewer.toml"
     add(
         "astra_profile",
         astra_agent.exists(),
-        "configuration installed; account entitlement is checked when premium is launched"
+        "configuration installed; verify loaded Desktop role and account access separately"
         if astra_agent.exists() else "premium profile unavailable: Astra agent is not installed",
         severity="ok" if astra_agent.exists() else "warning",
     )
@@ -462,6 +495,7 @@ def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
             "implicit_invocation": (manifest or {}).get("implicit_invocation", "unknown"),
             "checks": checks, "warnings": warnings, "config_checks": settings,
             "codex_runtime": resolution, "runtime_available": runtime_ok,
+            "model_catalog": {"source": "PATH", "available": available is not None, "roles": roles},
             "quota_status": quota_status}
 
 
@@ -501,8 +535,6 @@ def _launch(args: argparse.Namespace) -> int:
     snapshot = get_quota(refresh=True)
     level = launch_level(args.level)
     profile = Profile(args.profile) if args.profile else active_profile()
-    if args.profile:
-        set_profile(profile)
     if profile is Profile.PREMIUM and not (codex_home() / "agents" / "copilot-astra-final-reviewer.toml").exists():
         print("Premium profile unavailable: install the Astra reviewer or switch to balanced.", file=sys.stderr)
         return 2
@@ -515,7 +547,13 @@ def _launch(args: argparse.Namespace) -> int:
     model = route.root_model
     effort = route.root_effort
     if route.pause and args.override_quota and level.value in {"L2", "L3"}:
-        model, effort = "gpt-6.2-sol", "medium"
+        model, effort = model_policy.SOL, "medium"
+    required = [delegation.DispatchSpec("root", model, effort)]
+    if model == model_policy.ASTRA:
+        required.append(delegation.dispatch_spec("copilot_astra_final_reviewer", profile))
+    delegation.require_catalog(*required)
+    if args.profile and not args.dry_run:
+        set_profile(profile)
     extra = list(args.codex_args)
     if extra and extra[0] == "--":
         extra = extra[1:]
@@ -694,8 +732,8 @@ def main(argv: list[str] | None = None) -> int:
                                       fallback_cwd=args.fallback_cwd)))
             return 0
         if args.command == "run":
-            if args.review_rework is not None and args.action != "begin":
-                raise execution.ExecutionDenied("Choose heavy review rework only when beginning a run")
+            if (args.review_rework is not None or args.engineering_rework) and args.action != "begin":
+                raise execution.ExecutionDenied("Choose heavy rework only when beginning a run")
             if args.action == "begin":
                 result = execution.begin(run_id=args.run_id, normal_calls=args.normal_calls,
                     worst_calls=args.worst_calls, call_limit=args.call_limit, reserve_calls=args.reserve_calls,
@@ -703,7 +741,8 @@ def main(argv: list[str] | None = None) -> int:
                     quota_reserve_pp=args.quota_reserve_pp, resume_consumed=args.resume_consumed,
                     smoke_calls=args.smoke_calls, pilot_calls=args.pilot_calls, batch_calls=args.batch_calls,
                     task_level=args.task_level, profile=args.profile, workflow=args.workflow,
-                    self_review=args.self_review, review_rework=args.review_rework)
+                    self_review=args.self_review, review_rework=args.review_rework,
+                    engineering_rework=args.engineering_rework)
                 if args.quota_limit_pp is not None:
                     print("Optional local account allowance observation guard enabled; percentages are not exact task costs.", file=sys.stderr)
             elif args.action == "status":

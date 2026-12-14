@@ -68,15 +68,19 @@ class ExecutionCliTests(unittest.TestCase):
         self.assertTrue(self.invoke(["run", "reclassify", *arguments])[1]["independent_review"])
         self.assertEqual(self.invoke(["run", "close", *arguments, "--outcome", "completed"])[0], 1)
 
-    def test_desktop_heavy_rework_uses_the_native_dispatch_cli_for_both_writers(self):
+    @patch("codex_copilot.model_policy.catalog", return_value={("gpt-6.3-astra", "high"), ("gpt-6.2-sol", "high"), ("gpt-6.1-terra", "high")})
+    def test_desktop_heavy_rework_uses_the_native_dispatch_cli_for_both_writers(self, catalog):
         home = Path(self.tmp.name) / "codex"
         shutil.copytree(Path(__file__).resolve().parents[1] / "agents", home / "agents")
         (home / "config.toml").write_text(apply_updates("", REQUIRED_CONFIG)[0], encoding="utf-8")
         green = replace(unknown_snapshot("test"), band="green", source="app-server")
         with patch.dict(os.environ, {"CODEX_HOME": str(home)}), patch(
                 "codex_copilot.delegation.get_quota", return_value=green) as get_quota:
-            for writer, normal, limit in (("terra", 3, 5), ("parent", 2, 3)):
-                with self.subTest(writer=writer):
+            for writer, normal, limit, engineering in (
+                ("terra", 3, 5, False), ("parent", 2, 3, False),
+                ("terra", 3, 6, True), ("parent", 2, 3, True),
+            ):
+                with self.subTest(writer=writer, engineering=engineering):
                     self.run = uid()
 
                     def run(command, action, *args):
@@ -98,7 +102,8 @@ class ExecutionCliTests(unittest.TestCase):
 
                     run("run", "begin", "--workflow", "heavy", "--task-level", "L3", "--profile", "balanced",
                         "--review-rework", writer, "--normal-calls", str(normal), "--worst-calls", str(limit),
-                        "--call-limit", str(limit), "--reserve-calls", "1")
+                        "--call-limit", str(limit), "--reserve-calls", "1",
+                        *(["--engineering-rework"] if engineering else []))
                     dispatch("copilot_planner", "planning")
                     run("run", "accept-plan", "--evidence-id", uid())
                     implementation = None
@@ -106,6 +111,15 @@ class ExecutionCliTests(unittest.TestCase):
                         implementation = dispatch("copilot_terra_worker", "implementation")
                     else:
                         run("run", "authorize-write")
+                    if engineering:
+                        run("run", "verify", "--engineering", "failed")
+                        if implementation:
+                            dispatch("copilot_terra_worker", "implementation", implementation)
+                        else:
+                            run("run", "authorize-write")
+                        state = run("run", "status")
+                        self.assertTrue(state["engineering_rework_used"])
+                        self.assertEqual((state["engineering"], state["review"]), ("pending", "pending"))
                     run("run", "verify", "--engineering", "passed")
                     reviewer = dispatch("copilot_final_reviewer", "final_review")
                     run("run", "verify", "--review", "failed")
@@ -118,7 +132,7 @@ class ExecutionCliTests(unittest.TestCase):
                     dispatch("copilot_final_reviewer", "final_review", reviewer)
                     run("run", "verify", "--review", "passed")
                     closed = run("run", "close", "--outcome", "completed")
-                    self.assertEqual((closed["consumed"], closed["calls"][:normal]), (limit, before["calls"]))
+                    self.assertEqual((closed["consumed"], closed["calls"][:before["consumed"]]), (limit, before["calls"]))
                     self.assertTrue(closed["publication_eligible"])
             self.assertTrue(all(call.kwargs == {"refresh": True} for call in get_quota.call_args_list))
 

@@ -52,7 +52,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_confirmed_model_step_validates_catalog_and_preserves_concurrent_settings(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)), patch(
-            "codex_copilot.installer.run_codex"
+            "codex_copilot.model_policy.run_codex"
         ) as codex:
             config = Path(os.environ["CODEX_HOME"]) / "config.toml"
             config.parent.mkdir()

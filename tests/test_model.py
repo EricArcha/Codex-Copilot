@@ -28,6 +28,9 @@ class ModelTests(unittest.TestCase):
         self.run = uid()
         ex.begin(run_id=self.run, normal_calls=2, worst_calls=3, call_limit=3)
         ex.checkpoint(run_id=self.run, stage="offline", outcome="success", evidence_id=uid())
+        catalog = patch("codex_copilot.model_policy.catalog", return_value={("gpt-6.2-sol", "medium")})
+        self.catalog = catalog.start()
+        self.addCleanup(catalog.stop)
         self.config = patch("codex_copilot.model.require_dispatch_config")
         self.config.start()
         self.addCleanup(self.config.stop)
@@ -40,6 +43,12 @@ class ModelTests(unittest.TestCase):
         options.update(kwargs)
         return model.execute(**options)
 
+    def test_catalog_cannot_substitute_another_data_model_or_effort(self):
+        self.catalog.return_value = {("gpt-6.3-astra", "medium"), ("gpt-6.2-sol", "high")}
+        with self.assertRaisesRegex(ex.ExecutionDenied, "fixed data model"):
+            self.execute()
+        self.assertEqual(ex.status(self.run)["consumed"], 0)
+
     def test_model_exec_replay_never_executes_again_or_saves_content(self):
         request = uid()
         with patch("codex_copilot.model._check_features"), patch("codex_copilot.model._run", return_value=uid()) as run:
@@ -48,6 +57,7 @@ class ModelTests(unittest.TestCase):
         self.assertTrue(first["executed"])
         self.assertFalse(again["executed"])
         self.assertEqual(run.call_count, 1)
+        self.catalog.assert_called_once_with()
         self.assertNotIn(b"PRIVATE PROMPT", (Path(self.tmp.name)/"execution.sqlite3").read_bytes())
 
     def test_failure_stays_consumed_and_does_not_reexecute(self):

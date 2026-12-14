@@ -368,6 +368,63 @@ class ExecutionTests(unittest.TestCase):
         self.assertEqual((after["consumed"], after["engineering"], after["review"]), (2, "passed", "failed"))
         self.assertEqual(after["calls"], before["calls"])
 
+    def test_engineering_repair_is_preapproved_bound_and_once_only(self):
+        budget = dict(review_rework="terra", normal_calls=3, worst_calls=6, call_limit=6,
+                      engineering_rework=True)
+        for invalid in (dict(review_rework=None), dict(worst_calls=5, call_limit=5), dict(call_limit=5)):
+            with self.assertRaises(ex.ExecutionDenied):
+                self.desktop("L3", "heavy", **(budget | invalid))
+        self.desktop("L3", "heavy", **budget)
+        self.finish(self.desktop_call("copilot_planner", "planning", "L3"), session_id=uid())
+        ex.accept_plan(self.run, uid())
+        with self.assertRaises(ex.ExecutionDenied):
+            ex.verify_desktop(self.run, engineering="failed")
+        writer = self.desktop_call("copilot_terra_worker", "implementation", "L3")
+        session = uid()
+        self.finish(writer, session_id=session)
+        args = dict(followup_id=writer["request_id"], request_id=uid())
+        with self.assertRaises(ex.ExecutionDenied):
+            self.desktop_call("copilot_terra_worker", "implementation", "L3", **args)
+        ex.verify_desktop(self.run, engineering="failed")
+        with self.assertRaises(ex.ExecutionDenied):
+            self.desktop_call("copilot_final_reviewer", "final_review", "L3")
+        with self.assertRaises(ex.ExecutionDenied):
+            self.desktop_call("copilot_terra_worker", "implementation", "L3")
+        with self.assertRaises(ex.ExecutionDenied):
+            ex.authorize_write(self.run, quota())
+        ex.close(run_id=self.run, outcome="paused")
+        self.desktop("L3", "heavy", resume_consumed=2, **budget)
+        repair = self.desktop_call("copilot_terra_worker", "implementation", "L3", **args)
+        self.assertTrue(self.desktop_call("copilot_terra_worker", "implementation", "L3", **args)["replayed"])
+        with self.assertRaises(ex.ExecutionDenied):
+            self.finish(repair, session_id=uid())
+        self.finish(repair, session_id=session)
+        with self.assertRaises(ex.ExecutionDenied):
+            self.desktop_call("copilot_final_reviewer", "final_review", "L3")
+        ex.verify_desktop(self.run, engineering="failed")
+        with self.assertRaises(ex.ExecutionDenied):
+            self.desktop_call("copilot_terra_worker", "implementation", "L3", followup_id=writer["request_id"])
+        self.assertEqual(ex.status(self.run)["consumed"], 3)
+
+    def test_engineering_repair_parent_cannot_reopen_or_retrofit_opt_in(self):
+        budget = dict(review_rework="parent", normal_calls=2, worst_calls=3, call_limit=3)
+        self.desktop("L3", "heavy", **budget)
+        with self.assertRaisesRegex(ex.ExecutionDenied, "different budget"):
+            self.desktop("L3", "heavy", engineering_rework=True, **budget)
+        self.run = uid()
+        self.desktop("L3", "heavy", engineering_rework=True, **budget)
+        self.finish(self.desktop_call("copilot_planner", "planning", "L3"), session_id=uid())
+        ex.accept_plan(self.run, uid())
+        ex.authorize_write(self.run, quota())
+        ex.verify_desktop(self.run, engineering="failed")
+        with patch.dict(os.environ, {"CODEX_THREAD_ID": uid()}), self.assertRaises(ex.ExecutionDenied):
+            ex.authorize_write(self.run, quota())
+        self.assertEqual(ex.authorize_write(self.run, quota()), ex.authorize_write(self.run, quota()))
+        ex.verify_desktop(self.run, engineering="failed")
+        with self.assertRaises(ex.ExecutionDenied):
+            ex.authorize_write(self.run, quota())
+        self.assertEqual(ex.status(self.run)["consumed"], 1)
+
     def test_heavy_terra_repairs_in_original_sessions_and_rechecks_new_candidate(self):
         budget = dict(review_rework="terra", normal_calls=3, worst_calls=5, call_limit=5)
         original_writer, original_review = self.prepare_heavy_findings(**budget)
@@ -450,10 +507,107 @@ class ExecutionTests(unittest.TestCase):
         ex.verify_desktop(self.run, review="failed")
         with self.assertRaisesRegex(ex.ExecutionDenied, "cannot be replaced"):
             ex.verify_desktop(self.run, review="passed")
-        with patch.dict(_ROLE_CONFIGURATION, {"copilot_final_reviewer": ("gpt-6.1-sol", "high")}):
+        with patch.object(ex, "ROLE_CONFIGURATION", {**_ROLE_CONFIGURATION, "copilot_final_reviewer": ("gpt-6.1-sol", "high")}):
             with self.assertRaisesRegex(ex.ExecutionDenied, "original model and effort"):
                 ex.authorize_write(self.run, quota())
         self.assertEqual(ex.status(self.run)["consumed"], 2)
+
+    def test_live_rollover_recovers_pending_terra_repair_and_original_reviewer(self):
+        budget = dict(review_rework="terra", normal_calls=3, worst_calls=5, call_limit=5)
+        writer, reviewer = self.prepare_heavy_findings(**budget)
+        base = 1700001000
+        args = dict(kind="subagent", category="subagent", phase="implementation", role="copilot_terra_worker",
+                    model="gpt-6.1-terra", effort="high", level="L3", followup_id=writer["request_id"])
+        yellow = replace(quota("yellow", used=60, reset=base + 100), fetched_at=base,
+                         secondary=Window(15, 85, 10080, base + 900))
+        with patch("codex_copilot.execution.time.time", return_value=base):
+            with self.assertRaises(ex.ExecutionDenied):
+                self.reserve(snapshot=yellow, **args)
+            with self.assertRaises(ex.ExecutionDenied):
+                self.reserve(snapshot=replace(yellow, primary=Window(5, 95, 300, base + 100), band="green"), **args)
+        prior = ex.close(run_id=self.run, outcome="paused")
+        self.desktop("L3", "heavy", resume_consumed=3, **budget)
+        fresh = replace(quota(reset=base + 300), fetched_at=base + 105, secondary=yellow.secondary)
+        with patch("codex_copilot.execution.time.time", return_value=base + 105):
+            for bad in (replace(fresh, source="cache-fallback"), replace(fresh, source="cache"),
+                        replace(fresh, fetched_at=base + 40), replace(fresh, fetched_at=base + 106),
+                        replace(fresh, secondary=None), replace(fresh, secondary=Window(10, 90, 300, base + 900)),
+                        replace(fresh, secondary=Window(10, 90, 10080, base + 899))):
+                with self.assertRaises(ex.ExecutionDenied):
+                    self.reserve(snapshot=bad, **args)
+            self.assertEqual(ex.status(self.run)["calls"], prior["calls"])
+            self.assertEqual(ex.status(self.run)["route_band"], "yellow")
+            with patch.dict(os.environ, {"CODEX_THREAD_ID": uid()}), self.assertRaises(ex.ExecutionDenied):
+                self.reserve(snapshot=fresh, **args)
+            repair = self.reserve(snapshot=fresh, **args)
+            self.assertEqual((repair["effective_band"], repair["route_band"], repair["ordinal"]), ("yellow", "green", 4))
+            self.finish(repair, session_id=repair["session_id"])
+            ex.verify_desktop(self.run, engineering="passed")
+            with self.assertRaises(ex.ExecutionDenied):
+                self.reserve(snapshot=fresh, **args)
+            review = self.reserve(snapshot=fresh, role="copilot_final_reviewer", category="review",
+                                  phase="final_review", model="gpt-6.2-sol", effort="high", level="L3",
+                                  kind="subagent", followup_id=reviewer["request_id"])
+            self.finish(review, session_id=review["session_id"])
+            ex.verify_desktop(self.run, review="passed")
+            closed = ex.close(run_id=self.run, outcome="completed")
+            self.assertEqual((closed["consumed"], closed["policy"]), (5, prior["policy"]))
+
+    def test_temporary_unavailability_does_not_erase_a_proven_window(self):
+        self.desktop("L3", "heavy", review_rework="parent", normal_calls=2, worst_calls=3, call_limit=3)
+        self.finish(self.desktop_call("copilot_planner", "planning", "L3"), session_id=uid())
+        ex.accept_plan(self.run, uid())
+        base = 1700001000
+        yellow = replace(quota("yellow", used=60, reset=base + 100), fetched_at=base)
+        green = replace(quota(reset=base + 500), fetched_at=base + 105)
+        with patch("codex_copilot.execution.time.time", return_value=base):
+            for invalid in (yellow, replace(green, fetched_at=base), unknown_snapshot("offline")):
+                with self.assertRaises(ex.ExecutionDenied):
+                    ex.authorize_write(self.run, invalid)
+            self.assertEqual(ex.status(self.run)["route_windows"], {"primary": base + 100})
+        with patch("codex_copilot.execution.time.time", return_value=base + 105):
+            result = ex.authorize_write(self.run, green)
+        self.assertEqual((result["route_band"], result["effective_band"]), ("green", "unknown"))
+
+    def test_weekly_restriction_survives_primary_rollover_before_parent_write(self):
+        self.desktop("L3", "heavy", review_rework="parent", normal_calls=2, worst_calls=3, call_limit=3)
+        self.finish(self.desktop_call("copilot_planner", "planning", "L3"), session_id=uid())
+        ex.accept_plan(self.run, uid())
+        base = 1700001000
+        red = replace(quota("red", used=76, reset=base + 100), fetched_at=base,
+                      secondary=Window(75, 25, 10080, base + 400))
+        green = replace(quota(reset=base + 700), fetched_at=base + 105,
+                        secondary=Window(5, 95, 10080, base + 400))
+        for snap, band in ((red, "red"), (green, "yellow")):
+            with patch("codex_copilot.execution.time.time", return_value=snap.fetched_at):
+                with self.assertRaises(ex.ExecutionDenied):
+                    ex.authorize_write(self.run, snap)
+                self.assertEqual(ex.status(self.run)["route_band"], band)
+        with patch("codex_copilot.execution.time.time", return_value=base + 405):
+            result = ex.authorize_write(self.run, replace(green, fetched_at=base + 405,
+                                                          secondary=Window(5, 95, 10080, base + 999)))
+        self.assertEqual((result["consumed"], result["route_band"], result["effective_band"]), (1, "green", "red"))
+
+    def test_planning_after_reset_keeps_observed_allowance_guard(self):
+        base = 1700001000
+        red = replace(quota("critical", used=95, reset=base + 100), fetched_at=base)
+        green = replace(quota(reset=base + 300), fetched_at=base + 101)
+        for guard in (None, 10):
+            self.run = uid()
+            with patch("codex_copilot.execution.cached_quota", return_value=red):
+                self.desktop("L3", "heavy", quota_limit_pp=guard)
+            args = dict(kind="subagent", category="subagent", phase="planning", role="copilot_planner",
+                        model="gpt-6.2-sol", effort="high", level="L3")
+            with patch("codex_copilot.execution.time.time", return_value=base), self.assertRaises(ex.ExecutionDenied):
+                self.reserve(snapshot=red, **args)
+            with patch("codex_copilot.execution.time.time", return_value=base + 101):
+                if guard:
+                    with self.assertRaisesRegex(ex.ExecutionDenied, "allowance guard"):
+                        self.reserve(snapshot=green, **args)
+                    self.assertTrue(ex.status(self.run)["quota_guard_blocked"])
+                else:
+                    self.assertEqual(self.reserve(snapshot=green, **args)["route_band"], "green")
+                self.assertEqual(ex.status(self.run)["consumed"], 0 if guard else 1)
 
     def test_heavy_repair_blocks_on_low_quota_even_after_refresh(self):
         for band in ("yellow", "red", "critical", "unknown"):
@@ -714,7 +868,7 @@ class ExecutionTests(unittest.TestCase):
         from codex_copilot.delegation import _ROLE_CONFIGURATION
         self.begin()
         options = dict(kind="subagent", role="copilot_reviewer", phase="final_review", category="review")
-        with patch.dict(_ROLE_CONFIGURATION, {"copilot_reviewer": ("gpt-6.1-sol", "high")}):
+        with patch.object(ex, "ROLE_CONFIGURATION", {**_ROLE_CONFIGURATION, "copilot_reviewer": ("gpt-6.1-sol", "high")}):
             call = self.reserve(**options, model="gpt-6.1-sol")
             self.finish(call, session_id=uid())
         self.assertEqual(ex.status(self.run)["calls"][0]["model"], "gpt-6.1-sol")
@@ -824,7 +978,7 @@ class ExecutionTests(unittest.TestCase):
                 self.run = uid()
                 self.begin()
                 options = dict(level=level, profile=profile, role=role,
-                               model="gpt-6.2-astra" if role == "copilot_astra_final_reviewer" else "gpt-6.2-sol",
+                               model="gpt-6.3-astra" if role == "copilot_astra_final_reviewer" else "gpt-6.2-sol",
                                astra_unavailable=fallback)
                 call = self.review(**options)
                 self.finish(call, session_id=uid())

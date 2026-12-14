@@ -5,6 +5,19 @@ versions, not retroactively claimed GitHub releases.
 
 ## [Unreleased]
 
+- Install two explicitly selectable Skills, `codex-copilot-plan` and
+  `codex-copilot-handoff`, alongside `codex-copilot`. Existing plan, handoff
+  and resume prompts still work. The first activation checks project-local
+  handoff records for context without inheriting instructions or run authority.
+
+- Use GPT-6.3 Astra for the Premium Green L3 recommendation and Premium L3
+  High review. Check the PATH model catalog against the fixed policy before
+  new dispatches, model calls and launches. Doctor reports per-role support.
+  Previewing a launch leaves the selected profile unchanged.
+- Budget an optional engineering repair before the first heavy review with
+  `--engineering-rework`. Keep the original writer and the separate review round.
+- Resume eligible Desktop steps after a verified live rollover of the limiting
+  quota windows. Retain the historical band, receipts and original call cap.
 - Link requirements, steps, acceptance checks and review findings. Compare the
   frozen candidate at the start and end of review. The local Git helper declines
   tracked clean/process filters and submodules. Save requested in-tree review

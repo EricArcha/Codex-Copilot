@@ -226,7 +226,7 @@ class NativeInstallTests(unittest.TestCase):
             self.assertEqual(config.read_bytes(), before.replace(
                 b'default_subagent_reasoning_effort = "low"', b'default_subagent_reasoning_effort = "high"'))
             self.assertEqual(dispatch_spec("copilot_reviewer", Profile.BALANCED).model, "gpt-6.2-sol")
-            self.assertEqual(dispatch_spec("copilot_astra_final_reviewer", Profile.PREMIUM).model, "gpt-6.2-astra")
+            self.assertEqual(dispatch_spec("copilot_astra_final_reviewer", Profile.PREMIUM).model, "gpt-6.3-astra")
             self.assertEqual(history.read_bytes(), retained)
             self.assertEqual(measurement.read_bytes(), b'{"enabled":true}\n')
             self.assertFalse(installer.install()["changed"])
@@ -584,7 +584,8 @@ class NativeInstallTests(unittest.TestCase):
         self.assertEqual(_version_tuple("codex-cli 0.159.0-alpha.12.1"), (0, 159, 0))
 
     @unittest.skipUnless(os.name == "nt", "Windows wait/exit behavior")
-    def test_launch_propagates_exit_and_argument_boundaries(self):
+    @patch("codex_copilot.model_policy.catalog", return_value={("gpt-6.2-sol", "medium")})
+    def test_launch_propagates_exit_and_argument_boundaries(self, catalog):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)), patch(
             "codex_copilot.cli.get_quota", return_value=unknown_snapshot("unavailable")
         ), patch("codex_copilot.cli.codex_command", side_effect=lambda args: [sys.executable, "-c", "import sys;sys.exit(17)", *args]):

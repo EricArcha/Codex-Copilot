@@ -46,6 +46,25 @@ engineering checks and review. If no permitted continuation remains, leave
 the original run paused and obtain separate authorization for a new scope
 and budget. Never fabricate findings to unlock rework.
 
+### Engineering repair before review
+
+For a new heavy run with separate approval, add `--engineering-rework` to
+`run begin --review-rework terra` and use `--normal-calls 3 --worst-calls 6 --call-limit 6 --reserve-calls 1`.
+For `--review-rework parent` add the same flag and keep 2/3/3/1.
+This is one optional repair before first review. Leave unused calls unspent.
+
+1. After the original writer completes, record a real failed check with
+   `run verify --run-id <uuid> --engineering failed`. Keep the failure and
+   the affected acceptance checks in chat. Withhold review.
+2. Reserve an implementation follow-up in the original Terra session with
+   a fresh request UUID and `--followup-id <original-writer-request-uuid>`.
+   For a parent writer, verify the active chat model and effort and repeat
+   `run authorize-write --run-id <uuid>`. Stay within the accepted scope.
+3. Check the repair and rerun engineering checks. Record the actual outcome.
+   A passing candidate proceeds to the first independent review. On another
+   failure, an unavailable writer or a denial, save a checkpoint. Do not
+   invent a verdict, start a replacement run or reuse the review repair.
+
 ### One heavy rework round
 
 1. Record the first review's actual completed session as `--outcome success` when the review turn finishes and supplies a verdict. Use `run verify --run-id <uuid> --review failed` for findings on the engineering-verified candidate. A failed, cancelled, or unresolved review call does not supply that verdict.
@@ -55,6 +74,21 @@ and budget. Never fabricate findings to unlock rework.
 Keep the first candidate, findings, repaired candidate reference and engineering results in chat or caller-owned artifacts. The ledger tracks opaque requests, session receipts, verdicts and their order. It relies on the caller for the actual candidate and parent model metadata.
 
 If a role cannot continue, a gate denies capacity or quota, a finding exceeds the approved scope, or the recheck still finds issues, stop at a checkpoint. Keep the current candidate, results, open findings and receipt references. A paused eligible run can resume in its original chat with its original policy and durable count as described below.
+
+### Resume after a quota window change
+
+Use `run status --run-id <uuid> --json` first. `current_band` shows the last
+observation, `effective_band` the historical strictest and `route_band` the
+current Desktop gate. A paused run needs its original arguments, including
+both rework options when used, plus `--resume-consumed <stored-count>`.
+Stay in the original thread. Confirm evidence and session identity before
+retrying the pending step through its normal gate.
+
+A fresh App Server observation must show the limiting window expired and its
+reset advanced. A weekly constraint can outlast a primary reset. Cache fallback,
+a manual status refresh or the passage of time alone cannot lift a restriction.
+Heavy work still requires Green. Preserve call counts, review reserve and any
+allowance guard. Do not poll. Use a checkpoint if proof is missing.
 
 ## Evidence-based data-plane runs
 
@@ -160,7 +194,7 @@ Old traces remain legacy declarations. To recover one, explicitly confirm at lea
 retained maximum ordinal/consumed count using `run begin --resume-consumed <n>` with a
 budget covering previous consumption. Missing history is never automatically assumed zero.
 For a paused durable run, repeat its original budget with `--resume-consumed` equal to the
-stored count and include `--review-rework` only if the original policy included it. The
+stored count and repeat the original rework options exactly. The
 run resumes with the same caps, strictest band and call receipts. A live Green refresh
 updates the account observation while the approved call limit and consumed count stay fixed.
 

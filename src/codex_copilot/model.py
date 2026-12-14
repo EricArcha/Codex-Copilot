@@ -10,8 +10,9 @@ import time
 from pathlib import Path
 from typing import Any, TextIO
 
-from . import execution, process_tree
+from . import execution, model_policy, process_tree
 from .config_policy import require_dispatch_config
+from .model_policy import DATA_MODEL
 from .paths import state_dir
 from .process import codex_command, run_codex
 from .profile import active_profile
@@ -24,8 +25,7 @@ DISABLED_FEATURES = (
     "image_generation", "view_image", "skill_search", "skill_mcp_dependency_install",
     "workspace_dependencies", "goals", "in_app_local_automation", "sleep_tool",
 )
-MODEL = "gpt-6.2-sol"
-EFFORT = "medium"
+MODEL, EFFORT = DATA_MODEL
 
 
 class ModelCallError(execution.ExecutionDenied):
@@ -56,6 +56,8 @@ def reserve(*, run_id: str, request_id: str, category: str, grant_id: str | None
         snapshot = cached_quota(ttl=60)
     if snapshot is None:
         raise execution.ExecutionDenied("Bulk model work needs a recent trusted quota snapshot; use the planned status checkpoint, never poll")
+    if not prior and DATA_MODEL not in (model_policy.catalog() or set()):
+        raise execution.ExecutionDenied(f"PATH CLI cannot verify the fixed data model {MODEL} {EFFORT}")
     return execution.reserve(run_id=run_id, request_id=request_id, kind="model", category=category,
                              phase="evaluation", snapshot=snapshot, role="data_model",
                              model=MODEL, effort=EFFORT, level=level, profile=profile,

@@ -25,3 +25,6 @@ build/
 # HyperFrames build dependencies and intermediate renders
 videos/*/node_modules/
 videos/*/renders/*.mp4
+
+# Local handoff for this checkout only
+/.codex-copilot/handoff.md

@@ -52,4 +52,8 @@ jobs:
           sparse-checkout: skills/.system/skill-creator
           persist-credentials: false
       - run: python -m pip install 'PyYAML>=6,<7'
-      - run: python .ci/openai-skills/skills/.system/skill-creator/scripts/quick_validate.py skill/codex-copilot
+      - name: Validate all Copilot Skills
+        run: |
+          for skill in skill/codex-copilot*; do
+            python .ci/openai-skills/skills/.system/skill-creator/scripts/quick_validate.py "$skill" || exit 1
+          done

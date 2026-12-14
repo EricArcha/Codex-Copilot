@@ -62,6 +62,45 @@ class InstallationDiagnosticsTests(unittest.TestCase):
         self.assertFalse(result["quota_status"]["read_success"])
         self.assertEqual(result["quota_status"]["cache_status"], "not_checked")
 
+    def test_catalog_diagnostics_are_path_only_and_separate_from_installation(self):
+        installer.install()
+        with patch.object(cli, "get_quota") as reader, patch.object(cli.shutil, "which", return_value="codex"), patch.object(
+                cli, "run_codex", side_effect=lambda args, **kw: subprocess.CompletedProcess(
+                    args, 0, stdout="codex-cli 0.177.4" if args == ["--version"] else "ChatGPT")), patch.object(
+                cli.model_policy, "catalog") as catalog:
+            for pairs, listed in ((None, None), ({("gpt-6.2-astra", "high")}, False),
+                                  ({("gpt-6.3-astra", "high")}, True)):
+                catalog.return_value = pairs
+                result = cli.doctor(skip_quota=True)
+                self.assertEqual(result["installation_state"], "complete")
+                self.assertTrue(result["ok"])
+                diagnostic = result["model_catalog"]
+                self.assertEqual(diagnostic["source"], "PATH")
+                self.assertIs(diagnostic["roles"]["copilot_astra_final_reviewer"]["listed"], listed)
+            reader.assert_not_called()
+
+    def test_catalog_support_is_separate_from_installed_role_policy(self):
+        installer.install()
+        role = "copilot_astra_final_reviewer"
+        path = self.config.parent / "agents" / "copilot-astra-final-reviewer.toml"
+        path.write_text(path.read_text(encoding="utf-8").replace("gpt-6.3-astra", "gpt-6.2-astra"), encoding="utf-8")
+        with patch.object(cli.shutil, "which", return_value="codex"), patch.object(
+                cli, "run_codex", return_value=subprocess.CompletedProcess([], 0, stdout="ChatGPT 0.177.4")), patch.object(
+                cli.model_policy, "catalog", return_value={("gpt-6.3-astra", "high")}):
+            roles = cli.doctor(skip_quota=True)["model_catalog"]["roles"]
+        self.assertTrue(roles[role]["listed"])
+        self.assertFalse(roles[role]["installed_match"])
+        self.assertTrue(roles["copilot_planner"]["installed_match"])
+
+    def test_catalog_protocol_errors_do_not_disclose_output(self):
+        with patch.object(cli.model_policy, "run_codex") as reader:
+            for payload in ("private", "{}", '{"models":{}}', '{"models":[null]}',
+                            '{"models":[{"slug":"private","supported_reasoning_levels":null}]}'):
+                reader.return_value = subprocess.CompletedProcess([], 0, stdout=payload)
+                self.assertIsNone(cli.model_policy.catalog())
+            reader.side_effect = subprocess.TimeoutExpired("private", 5)
+            self.assertIsNone(cli.model_policy.catalog())
+
     def test_direct_uninstall_of_legacy_manifest_preserves_current_tier(self):
         installer.install()
         manifest = installer.load_manifest()

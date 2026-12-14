@@ -22,10 +22,13 @@ def skills_home() -> Path:
     return Path.home() / ".agents" / "skills"
 
 
-def skill_locations() -> list[Path]:
-    candidates = [skills_home() / "codex-copilot", codex_home() / "skills" / "codex-copilot"]
+SKILL_NAMES = ("codex-copilot", "codex-copilot-plan", "codex-copilot-handoff")
+
+
+def skill_locations(name: str = "codex-copilot") -> list[Path]:
+    candidates = [skills_home() / name, codex_home() / "skills" / name]
     if codex_home().resolve() == (Path.home() / ".codex").resolve():
-        candidates.append(Path.home() / ".agents" / "skills" / "codex-copilot")
+        candidates.append(Path.home() / ".agents" / "skills" / name)
     return list(dict.fromkeys(candidates))
 
 

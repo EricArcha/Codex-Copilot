@@ -122,6 +122,7 @@ class CliTests(unittest.TestCase):
                 (
                     SimpleNamespace(stdout="codex-cli 0.147.0", stderr="", returncode=0),
                     SimpleNamespace(stdout="Logged in using ChatGPT", stderr="", returncode=0),
+                    SimpleNamespace(stdout='{"models":[]}', stderr="", returncode=0),
                 )
             )
             with patch.dict(os.environ, env, clear=False), patch(
@@ -394,7 +395,8 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertEqual(json.loads(output.getvalue())["band"], "green")
 
-    def test_launch_dry_run_selects_expected_model(self):
+    @patch("codex_copilot.model_policy.catalog", return_value={("gpt-6.2-sol", "medium")})
+    def test_launch_dry_run_selects_expected_model(self, catalog):
         fixture = Path(__file__).parent / "fixtures" / "quota-green.json"
         with tempfile.TemporaryDirectory() as temp:
             with patch.dict(
@@ -413,6 +415,23 @@ class CliTests(unittest.TestCase):
                 data = json.loads(output.getvalue())
                 self.assertEqual(data["command"][2], "gpt-6.2-sol")
                 self.assertEqual(data["route"]["max_subagents"], 2)
+
+    def test_premium_preview_requires_both_astra_efforts_and_preserves_profile(self):
+        from codex_copilot.profile import active_profile
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)), patch(
+                "codex_copilot.cli.get_quota", return_value=replace(self.yellow_snapshot(), band="green")), patch(
+                "codex_copilot.model_policy.catalog") as catalog:
+            install()
+            args = ["launch", "--profile", "premium", "--level", "critical", "--dry-run"]
+            catalog.return_value = {("gpt-6.3-astra", "medium"), ("gpt-6.2-astra", "high")}
+            with redirect_stderr(StringIO()):
+                self.assertEqual(main(args), 1)
+            catalog.return_value.add(("gpt-6.3-astra", "high"))
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(main(args), 0)
+            self.assertEqual(json.loads(output.getvalue())["route"]["root_model"], "gpt-6.3-astra")
+            self.assertEqual(active_profile().value, "balanced")
 
     def test_trace_json_reports_retained_subagent_run(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -438,7 +457,8 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(data["run_id"], "11111111-1111-4111-8111-111111111111")
                 self.assertEqual(data["agents"][0]["role"], "copilot_reviewer")
 
-    def test_delegate_accepts_the_astra_fallback_flag(self):
+    @patch("codex_copilot.model_policy.catalog", return_value={("gpt-6.3-astra", "high"), ("gpt-6.2-sol", "high"), ("gpt-6.1-terra", "high")})
+    def test_delegate_accepts_the_astra_fallback_flag(self, catalog):
         with tempfile.TemporaryDirectory() as temp:
             env = self.environment(temp)
             env["CODEX_THREAD_ID"] = "77777777-7777-4777-8777-777777777777"

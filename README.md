@@ -5,9 +5,160 @@
 [![License](https://img.shields.io/badge/License-MIT-f59e0b)](LICENSE)
 [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-2563eb)](README.zh-CN.md)
 
-**A friendly air-traffic controller for big Codex tasks.** It helps Codex decide what deserves a subagent, what should stay focused, and when to save tokens for the final check.
+**Plan, implement and review changes in Codex Desktop.** For a small fix, Copilot keeps one writer. For a larger change, it connects requirements to tests, reserves time for independent review and records where to resume if work stops.
 
-> Made for **Codex Desktop** on Windows, macOS and Linux. Requires Python 3.11+ and Codex CLI 0.147.0+.
+**Source 1.4.0 plus [unreleased changes](CHANGELOG.md#unreleased)** · [Published releases](https://github.com/EricArcha/Codex-Copilot/releases) · [Compatibility](docs/compatibility.md)
+
+## Start in Desktop
+
+Search for `codex-copilot` in the Desktop Skill picker after full installation. Three entries share the same workflow.
+
+| Entry | Purpose | Example |
+| --- | --- | --- |
+| `@codex-copilot` | Implement, diagnose, verify or review | `@codex-copilot Fix duplicate CSV headers and add a regression test.` |
+| `@codex-copilot-plan` | Plan and specify acceptance before implementation | `@codex-copilot-plan Design resumable imports.` |
+| `@codex-copilot-handoff` | Capture decisions, evidence and unfinished checks | `@codex-copilot-handoff Save a project handoff for the next chat.` |
+
+**Start a new project chat without a resume phrase.** On first use of any entry in that chat, Copilot [checks for handoffs](skill/codex-copilot/references/context.md#first-use-in-a-project). It reads a single record as background and checks relevant facts against the current code. With multiple records, it lists paths and asks only if the selection matters. The current request controls the task. Authority and budgets stay in the original thread. Opening the app or an empty chat alone does not run the check.
+
+Handoffs stay in chat by default. Ask to save a record for discovery in another chat. Supported paths are `handoff.md` at the project root, `.codex-copilot/handoff.md` and `.codex-copilot/tasks/<task-id>/handoff.md`. Uppercase `HANDOFF.md` also works. Check Git visibility before saving.
+
+Keep using `@codex-copilot plan`, `@codex-copilot handoff` or `@codex-copilot resume` if preferred. Clients using `$` still accept `$codex-copilot plan`, `$codex-copilot handoff` and `$codex-copilot resume`. Only the main entry follows the automatic invocation preference, enabled for new copy installs. Both shortcuts require explicit selection. Ordinary questions and eligible micro-edits skip quota and run setup.
+
+## Install or upgrade
+
+The full installation includes three Skill entries, eight managed roles and the CLI. Use Python 3.11+, Codex CLI 0.147.0+ on PATH and a ChatGPT login. Terra needs CLI 0.159.0+ and account access. Each route also checks the required model and effort. Choose a reviewed source revision for the features below. Older tags have their own command sets.
+
+For a new checkout, run these commands once.
+
+```bash
+git clone https://github.com/EricArcha/Codex-Copilot.git
+cd Codex-Copilot
+```
+
+For upgrades, preserve local changes and update the checkout to the intended revision first. Preview the changes, inspect the files and settings, then confirm installation.
+
+**macOS and Linux**
+
+```bash
+./bin/codex-copilot install --dry-run
+./bin/codex-copilot install
+~/.local/bin/codex-copilot doctor --skip-quota --json
+```
+
+**Windows PowerShell**
+
+```powershell
+.\bin\codex-copilot.cmd install --dry-run
+.\bin\codex-copilot.cmd install
+& "$HOME\.local\bin\codex-copilot.cmd" doctor --skip-quota --json
+```
+
+Use the displayed launcher path if `codex-copilot` is outside PATH. Windows supports `py -3` or `python` and an optional `--add-to-path` for user PATH. By default the installer leaves PATH alone.
+
+- **Copy** installs a snapshot. Repeat the preview and install after changing source. An upgrade preserves the recorded invocation choice. Older installations without that choice default to off.
+- **Symlink** follows working-tree edits, including uncommitted ones. Use `install --mode symlink --implicit-invocation off` only with a trusted checkout. Desktop can reject linked agent files. Reload when the installer reports a changed role or invocation setting.
+- **Skill only** installs the main entry alone without managed agents, CLI or settings. It lacks executable quota and dispatch checks.
+
+```bash
+npx skills add EricArcha/Codex-Copilot --skill codex-copilot -g --copy -y
+```
+
+## Terminal reference
+
+### Check installation, models and quota
+
+| Command | What to look for |
+| --- | --- |
+| `codex-copilot --version` | Compare with the checkout's `VERSION`. Unreleased changes can share a version. |
+| `codex-copilot doctor --skip-quota --json` | Check `installation_state`, `implicit_invocation`, `codex_runtime` and `model_catalog` without reading quota. |
+| `codex --version` and `codex debug models` | Check the terminal CLI and reasoning levels. Verify the Desktop client and loaded roles separately. |
+| `codex-copilot status --json` | See both windows when available, the band and measurement preference. |
+| `codex-copilot status --refresh --json` | Request one live check. Look for `source=app-server`. Avoid polling. |
+| `codex-copilot doctor --json` | Include quota in the installation checks. |
+
+A `complete` install confirms managed files and settings. In `model_catalog.roles`, `listed` reports whether the CLI lists the required model and effort. A missing catalog yields `null`. `installed_match` checks local role files against policy. If `listed=true` and `installed_match=false`, inspect the installed version and role files. Check a discrepancy in the client running the task. A missing pair stops the affected dispatch before it spends a call. See [quota diagnostics](skill/codex-copilot/references/quota.md).
+
+### Choose a route
+
+| Command | Effect |
+| --- | --- |
+| `codex-copilot profile list` · `codex-copilot profile show` | List profiles or show the active one. |
+| `codex-copilot profile set balanced` | Save a profile locally. Other choices are `conservative` and `premium`. |
+| `codex-copilot launch --level critical --profile premium --dry-run` | Preview CLI selection under current quota. Levels are `routine`, `complex` and `critical`. |
+| `codex-copilot default-model --json` | Preview the recommendation for future chats. |
+| `codex-copilot default-model --apply-plan <token> --json` | Apply only the exact separately approved preview. |
+| `codex-copilot install --implicit-invocation off` | Require explicit invocation. Use `on` in copy mode to enable automatic invocation again. |
+
+The [routing guide](skill/codex-copilot/references/routing.md) assigns focused read-only exploration to Luna High, bounded implementation to Terra 6.1 High, and independent planning and standard review to Sol 6.2 High. Sol 6.2 Medium handles ordinary work and the fixed data model. Premium Green L3 recommends Astra 6.3 Medium for the parent and Astra 6.3 High for review. These recommendations leave the current chat unchanged.
+
+### Inspect a task
+
+Replace `<uuid>` with the existing run ID. `status` reads account quota. `run status` reads local task state.
+
+```text
+codex-copilot run status --run-id <uuid> --json
+codex-copilot trace --run <uuid> --json
+codex-copilot metrics --days 30 --json
+codex-copilot measure status
+```
+
+`codex-copilot trace` without `--run` selects the latest retained delegation trace. `codex-copilot measure on` enables optional local observations. `codex-copilot measure off` preserves history. Percentages can include concurrent activity. Metrics exclude prompts, code, raw project paths, secrets and command output. See [measurement and comparisons](skill/codex-copilot/references/metrics.md).
+
+## If work stops
+
+In the original Desktop chat, you can use `$codex-copilot resume` explicitly. Check the run ID, candidate and receipts before resuming. The following CLI templates are for operators working inside that thread. Each new run needs its own canonical UUID.
+
+| Approved heavy workflow | Normal / maximum child calls | Flags at creation |
+| --- | --- | --- |
+| Terra writes, one repair after review | 3 / 5 | `--review-rework terra` |
+| Terra also gets one repair for failed checks before review | 3 / 6 | `--review-rework terra --engineering-rework` |
+| Parent writes, one repair after review | 2 / 3 | `--review-rework parent` |
+| Parent also gets one repair before review | 2 / 3 | `--review-rework parent --engineering-rework` |
+
+The last slot stays reserved for review. The parent uses no child call to edit. Start the six-call example only with approval and Green capacity.
+
+```text
+codex-copilot run begin --run-id <uuid> --task-level L3 --profile balanced --workflow heavy --review-rework terra --engineering-rework --normal-calls 3 --worst-calls 6 --call-limit 6 --reserve-calls 1
+```
+
+- **A test failed before review.** Record the actual result with `codex-copilot run verify --run-id <uuid> --engineering failed`. If the extra repair was approved, continue the original writer, rerun checks and record `--engineering passed` only after they pass. A second failure needs a checkpoint.
+- **Quota changed.** Inspect `current_band` (latest observation), `effective_band` (historical strictest) and `route_band` (eligible route). The normal gate needs fresh live evidence that the limiting window expired and advanced. A weekly limit may still apply. No calls are refunded.
+- **The run is paused.** Repeat the original `run begin` command with `--resume-consumed <stored-count>`. A run already at its cap has no remaining calls. Keep the original model, sessions and scope.
+
+<details>
+<summary>Operator commands for progress and acceptance</summary>
+
+Use the command that matches the actual evidence at the current step.
+
+| When | Command |
+| --- | --- |
+| Accept the completed independent plan | `codex-copilot run accept-plan --run-id <uuid> --evidence-id <evidence-uuid>` |
+| Authorize the selected parent before editing | `codex-copilot run authorize-write --run-id <uuid>` |
+| All engineering checks passed | `codex-copilot run verify --run-id <uuid> --engineering passed` |
+| The original reviewer returned findings | `codex-copilot run verify --run-id <uuid> --review failed` |
+| An independent reviewer returned a passing verdict | `codex-copilot run verify --run-id <uuid> --review passed` |
+| Save a pause | `codex-copilot run close --run-id <uuid> --outcome paused` |
+| All acceptance conditions are satisfied | `codex-copilot run close --run-id <uuid> --outcome completed` |
+
+</details>
+
+Use `codex-copilot run --help` for all options. The [execution guide](skill/codex-copilot/references/execution.md) covers accepting plans, parent write authorization, review receipts, closing a run, scoped grants and separate `model exec` batch work.
+
+## Settings and removal
+
+Installation enables multi-agent support, sets a three-thread limit and Luna High as the subagent default, and disables fast mode. It preserves the service tier. Keep the restoration records in `~/.codex-copilot`. Preview removal first.
+
+```bash
+codex-copilot uninstall --dry-run
+codex-copilot uninstall
+```
+
+Uninstall restores eligible settings and preserves modified files, backups and measurement history. If the launcher is missing, use the source launcher above. See [installation and recovery](skill/codex-copilot/references/installation.md) for conflicts, custom directories and rollback.
+
+## Contributing
+
+Run `PYTHONPATH=src python3 -m unittest discover -s tests -v`, the [Skill validator](AGENTS.md) and `python3 scripts/check_release.py`. On PowerShell use `$env:PYTHONPATH = 'src'` and `python -m unittest discover -s tests -v`. `codex-copilot release-check --json` checks local Git identity. See [contributing](CONTRIBUTING.md), [verification](docs/verification.md) and [release policy](docs/releasing.md).
 
 ## Project demo
 
@@ -23,16 +174,6 @@
 </p>
 <p align="center"><sub>24 seconds. A clear route from request to evidence. The GIF preview is silent.</sub></p>
 
-## Current source version: 1.4.0
-
-Source 1.4.0 classifies Desktop tasks before checking quota, defaults to a Terra writer for bounded fixes, and reserves independent planning and review for heavy work. Published packages and tags are listed in [GitHub Releases](https://github.com/EricArcha/Codex-Copilot/releases).
-
-Codex-Copilot 1.0.0 establishes stable installation, CLI/JSON compatibility and release boundaries. The GitHub Release has been withdrawn; the source version and tag remain available. See [CHANGELOG](CHANGELOG.md), [compatibility](docs/compatibility.md), [release policy](docs/releasing.md) and [contributing](CONTRIBUTING.md).
-
-**Terra High** writes bounded changes, **Luna High** handles focused read-only discovery, **Sol High** handles independent planning and review, and **Astra High** is the explicit Premium L3 reviewer. Terra requires Codex CLI 0.159.0+ and account access. Parent-model recommendations leave Desktop model selection with the user.
-
-For example, use `$codex-copilot handoff` to capture decisions and the next unfinished acceptance check, then `$codex-copilot resume` in the original thread and run after verifying the candidate and authorization. A new chat receives context only; records stay in chat unless you request project Markdown. See the [handoff and Git evidence guide](skill/codex-copilot/references/context.md#explicit-handoff-and-project-records).
-
 ## Project milestones
 
 Newest first. Source-version milestones are distinguished from published releases;
@@ -40,6 +181,8 @@ Newest first. Source-version milestones are distinguished from published release
 
 | Date | Milestone | What changed |
 | --- | --- | --- |
+| 2026-12-14 | [Source update for three Skill entries](CHANGELOG.md#unreleased) | Select Plan and Handoff directly and discover project handoffs on first use. |
+| 2026-12-14 | [Source update for model checks and recovery](CHANGELOG.md#unreleased) | Premium GPT-6.3 Astra, an optional engineering repair and recovery when limiting windows roll over. |
 | 2026-12-13 | [Source update for evidence and handoffs](CHANGELOG.md#unreleased) | Link requirements to implementation and acceptance, and compare local Git evidence across handoffs. |
 | 2026-12-04 | [Source candidate for review recovery](CHANGELOG.md#unreleased) | Recover an existing reserved review after quota returns and optionally gate covered actions on the pending candidate. |
 | 2026-12-04 | [Source update for planning and resuming](CHANGELOG.md#unreleased) | Draft a Plan + Spec with `$codex-copilot plan <scope>` and resume long Desktop tasks from the next unfinished acceptance condition. |
@@ -66,130 +209,3 @@ Newest first. Source-version milestones are distinguished from published release
 | 2026-09-05 | Initial foundation | Quota-aware orchestration, managed roles and installation. |
 
 See [CHANGELOG](CHANGELOG.md) for version details.
-
-## Start in 30 seconds
-
-Want to try the Skill with **zero settings changes**? Install just the instructions:
-
-```bash
-npx skills add EricArcha/Codex-Copilot --skill codex-copilot -g --copy -y
-```
-
-Then ask Codex:
-
-```text
-$codex-copilot help me build this feature end to end.
-```
-
-That is it. No agents, CLI files, or Codex settings are added.
-
-Skill-only provides workflow instructions. Actual CLI quota reads, managed roles and the executable delegation gate require the full installation below.
-
-## Want the full cockpit?
-
-New copy installations enable automatic invocation. Ordinary questions and eligible micro-edits exit before quota queries or run state. Use `$codex-copilot` explicitly or change the setting with `codex-copilot install --implicit-invocation on|off`. Upgrades preserve the recorded choice, legacy manifests without a choice default to off, and symlink installs use explicit invocation. Check the setting with `codex-copilot doctor --json`.
-
-The optional full install adds eight custom agents, the `codex-copilot` command, and a few managed Codex settings for multi-agent work. Copy mode is the default and needs no administrator rights. On macOS/Linux:
-
-```bash
-git clone --branch v1.2.0 https://github.com/EricArcha/Codex-Copilot.git
-cd Codex-Copilot
-./bin/codex-copilot install --dry-run  # look first
-./bin/codex-copilot install            # confirm in the terminal
-```
-
-On Windows PowerShell:
-
-```powershell
-git clone --branch v1.2.0 https://github.com/EricArcha/Codex-Copilot.git
-cd Codex-Copilot
-.\bin\codex-copilot.cmd install --dry-run
-.\bin\codex-copilot.cmd install
-& "$HOME\.local\bin\codex-copilot.cmd" doctor --json
-```
-
-The Windows launcher discovers `py -3` or `python`; no version-specific interpreter path is embedded. Keep a Python 3.11+ installation available. Codex is discovered on PATH; native executables and standard npm wrappers with Node/the adjacent JS entry are supported. Quote shell metacharacters in arguments.
-
-Default installation does not edit PATH. Use the displayed full launcher path, or set `$env:PATH = "$HOME\.local\bin;$env:PATH"` for a PowerShell session. Add `--add-to-path` to both preview and install to manage persistent **Windows user PATH** explicitly; open a new terminal afterward. It never changes system PATH. Configure your shell PATH yourself on macOS/Linux.
-
-An existing `$CODEX_HOME/skills/codex-copilot` registration is reused; otherwise the default is `~/.agents/skills`. Verified current/known release instructions can be backed up and adopted. Unknown files, edited managed artifacts and duplicate registrations block installation. Resolve conflicts after backing them up. `CODEX_COPILOT_SKILLS_HOME`, `CODEX_COPILOT_BIN_DIR`, `CODEX_COPILOT_SHARE_DIR` and `CODEX_COPILOT_STATE_DIR` override their respective locations; `CODEX_HOME` selects Codex configuration. Custom runtime locations are supported. Uninstall before changing configuration/Skill directories or a bin directory with owned persistent PATH; resolve any restored original Skill registration before moving it.
-
-Before changing anything, the installer shows every file action and managed setting. For scripts or CI, review the dry run and add `--yes` to confirm.
-
-<details>
-<summary>Which Codex settings change?</summary>
-
-- Enable multi-agent work
-- Allow up to 3 concurrent subagent tasks
-- Set the managed subagent default (`gpt-6-luna`, High reasoning)
-- After installation, Desktop chat offers the current recommendation as the default for new chats and waits for a separate decision. The interactive terminal also offers this choice.
-- Preserve your service-tier preference; keep fast mode disabled by managed policy
-
-The original values are recorded for safe restoration.
-</details>
-
-## What happens inside?
-
-```text
-Understand the task → choose the smallest useful team → protect the token budget → verify independently → ship with evidence
-```
-
-Codex-Copilot is intentionally a little stubborn: it would rather finish one well-checked change than send a crowd of agents chasing tiny edits.
-
-## Remove it safely
-
-Use this when you want to uninstall the complete workflow:
-
-```bash
-codex-copilot uninstall
-```
-
-Preview with `uninstall --dry-run`. Uninstall removes unchanged managed artifacts and restores a setting only while it still equals the installed value. An unchanged adopted Skill is restored from backup. Modified artifacts remain with a recovery manifest; resolve them and rerun uninstall from a source checkout. Backups and measurement records are retained.
-
-**Deleting `~/.agents/skills/codex-copilot` by hand only removes the Skill. It does not restore Codex settings.** Run `codex-copilot uninstall` instead. If that command is gone too, clone this repository again and run:
-
-```bash
-./bin/codex-copilot uninstall
-```
-
-On Windows use `.\bin\codex-copilot.cmd uninstall`. Upgrade by updating the source checkout and using the same platform's `install --dry-run` and `install` commands. Upgrades preserve the original restoration records. Unique backups and staging allow rollback on caught errors; file locks may also prevent rollback, in which case preserve the reported backup directory and recover from its `recovery.json`. An interrupted process may require manual recovery.
-
-Keep `~/.codex-copilot` until recovery is finished—it contains the safe, per-setting restoration record.
-
-`doctor --json` distinguishes `skill-only`, `complete` and `incomplete` installations. It checks configuration and artifacts, but installed agent files do not prove runtime model entitlement. Quota errors use a recent successful cache only within the existing TTL; otherwise the route is `unknown`. Reads time out and reap their subprocess. See the [installation reference](skill/codex-copilot/references/installation.md) for recovery and platform commands.
-
-## Handy commands
-
-```bash
-codex-copilot doctor       # Is everything ready?
-codex-copilot status       # How much allowance is left?
-codex-copilot profile show # Which routing style is active?
-codex-copilot measure status # Is optional allowance measurement on?
-codex-copilot measure on     # Opt in to task-level measurement
-codex-copilot measure off    # Stop new automatic measurement
-```
-
-Allowance measurement is off by default. New installs and upgrades show the one-time opt-in command; enabling it once persists locally. When enabled, a skill task briefly notes that recording is on, reuses its start quota check, and makes at most one extra read at completion. Turning it off preserves prior records. Percentages are observations, not exact bills or proven savings. Codex-Copilot never redeems usage reset credits. Its GPT-6 routing uses Luna for focused exploration, GPT-6.2 Sol for standard coding and review, and Astra only for premium L3 work. It keeps local routing notes private: no prompts, code, command output, or raw project paths are stored.
-
-## For contributors
-
-```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -v
-```
-
-PowerShell: `$env:PYTHONPATH = 'src'`, then `python -m unittest discover -s tests -v`. Also run the Skill Creator `quick_validate.py` as specified in [AGENTS.md](AGENTS.md). Product code uses only the standard library; PyYAML is only for the external validator. CI covers Python 3.11–3.14 on all three platforms. Symlink tests probe actual capability; ordinary-user Windows copy installation remains fully tested.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the maintainer integration paths and [verification evidence](docs/verification.md) for local results and links to CI.
-
-
-## Verify and upgrade
-
-For an existing source checkout, preserve local work and select the intended release tag or reviewed source revision. Preview and apply the installation. When the installer reports a Desktop reload requirement, restart the app and open a fresh chat to verify the affected behavior. Check that `codex-copilot --version` matches the selected source's `VERSION` and that `doctor --json` reports `complete`. Use the displayed launcher path if it is absent from PATH.
-
-`status --refresh --json` must return real windows with source=app-server. A complete installation alone does not certify live quota or model access. For permission/state errors use command-scoped host-approved execution described in [quota access](skill/codex-copilot/references/quota.md). Unknown is temporary degradation; Desktop percentages do not replace the executable gate. A live cache-write warning preserves the observation but state access must be resolved before trace-writing commands.
-
-Detailed platform, upgrade, conflict and recovery instructions: [installation reference](skill/codex-copilot/references/installation.md).
-
-## Bounded execution (1.1.0)
-
-Runs now use explicit total-call budgets, closing reserves and finite route grants. Native follow-ups and model evaluation turns share durable authorization state; logs and measurement do not authorize work. Batch generation requires offline, smoke and paired-scoring evidence gates. See the [execution guide](skill/codex-copilot/references/execution.md) and [compatibility contract](docs/compatibility.md). `release-check --json` verifies project-local commit identity. Desktop parent usage and exact account cost remain outside hard enforcement.

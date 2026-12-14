@@ -4,14 +4,15 @@ from __future__ import annotations
 from typing import Any
 
 from .config_edit import MISSING, get_path, parse_toml
+from .model_policy import ROLE_CONFIGURATION
 from .paths import codex_home
 
 
 REQUIRED_CONFIG: dict[str, Any] = {
     "features.multi_agent": True,
     "agents.max_concurrent_threads_per_session": 3,
-    "agents.default_subagent_model": "gpt-6-luna",
-    "agents.default_subagent_reasoning_effort": "high",
+    "agents.default_subagent_model": ROLE_CONFIGURATION["copilot_scout"][0],
+    "agents.default_subagent_reasoning_effort": ROLE_CONFIGURATION["copilot_scout"][1],
     "features.fast_mode": False,
 }
 

@@ -14,9 +14,10 @@ import uuid
 from contextlib import contextmanager
 from typing import Any, Iterator
 
+from .model_policy import DATA_MODEL, ROLE_CONFIGURATION, WRITER_ROLES
 from .paths import state_dir
 from .quota import QuotaSnapshot, cached_quota
-from .routing import QuotaBand
+from .routing import QuotaBand, band_for_windows
 
 APPLICATION_ID = 0x43435045
 SCHEMA = 1
@@ -118,7 +119,8 @@ def _load(db: sqlite3.Connection, run_id: str) -> dict[str, Any]:
     if (not _integer(data["consumed"]) or not _integer(data["legacy_consumed"]) or
             data["consumed"] != data["legacy_consumed"] + len(data["calls"]) or
             data["child_consumed"] != data["legacy_consumed"] + sum(c["kind"] == "subagent" for c in data["calls"]) or
-            data["effective_band"] not in {None, *BAND_ORDER} or data["status"] not in {"active", "paused", "failed", "completed"}):
+            data["effective_band"] not in {None, *BAND_ORDER} or data.get("route_band") not in {None, *BAND_ORDER} or
+            data["status"] not in {"active", "paused", "failed", "completed"}):
         raise ExecutionDenied("Invalid run counters or policy state; no call authorized")
     return data
 
@@ -134,7 +136,7 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
           pilot_calls: int = 3, batch_calls: int = 3,
           task_level: str | None = None, profile: str | None = None,
           workflow: str | None = None, self_review: bool = False,
-          review_rework: str | None = None) -> dict[str, Any]:
+          review_rework: str | None = None, engineering_rework: bool = False) -> dict[str, Any]:
     run_id = opaque_id(run_id)
     if task_level not in {None, "L0", "L1", "L2", "L3"} or profile not in {None, "balanced", "conservative", "premium"}:
         raise ExecutionDenied("Invalid initial task level or profile")
@@ -156,8 +158,11 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
         raise ExecutionDenied("Desktop workflow needs a matching level, profile and closing reserve")
     if type(self_review) is not bool or (self_review and (workflow, task_level) != ("light", "L1")):
         raise ExecutionDenied("Only a light L1 may declare self-review")
+    if type(engineering_rework) is not bool or (engineering_rework and not review_rework):
+        raise ExecutionDenied("Engineering rework requires a new heavy run with an approved original writer")
+    budgets = {"terra": (3, 6), "parent": (2, 3)} if engineering_rework else REWORK_CALLS
     if review_rework is not None and (workflow != "heavy" or review_rework not in REWORK_CALLS or
-            (normal_calls, worst_calls) != REWORK_CALLS[review_rework] or call_limit != worst_calls or reserve_calls != 1):
+            (normal_calls, worst_calls) != budgets[review_rework] or call_limit != worst_calls or reserve_calls != 1):
         raise ExecutionDenied("Heavy review rework needs the selected writer's full call budget and one closing slot")
     parent_session_id = _desktop_parent() if workflow else None
     if quota_limit_pp is not None and (not _number(quota_limit_pp) or quota_limit_pp <= 0):
@@ -176,6 +181,8 @@ def begin(*, run_id: str, normal_calls: int | None = None, worst_calls: int | No
         policy.update(initial_workflow=workflow, initial_self_review=self_review)
     if review_rework is not None:
         policy["review_rework"] = review_rework
+    if engineering_rework:
+        policy["engineering_rework"] = True
     with _database(create=True) as db:
         row = db.execute("SELECT payload FROM runs WHERE run_id=?", (run_id,)).fetchone()
         if row:
@@ -245,8 +252,9 @@ def _summary(data: dict[str, Any]) -> dict[str, Any]:
         and data["effect"] in {"passed", "not_required"} and _review_satisfied(data),
         "configuration_label": "declared", "calls": data["calls"], "grants": data["grants"]} | {
         key: data[key] for key in ("workflow", "independent_review", "plan_evidence", "writing_started",
-                                   "requires_heavy_l3", "rework_review_ordinal", "red_windows",
-                                   "red_observed_at") if key in data}
+                                   "requires_heavy_l3", "rework_review_ordinal", "engineering_rework_used", "red_windows",
+                                   "red_observed_at", "route_windows", "route_observed_at", "route_holds") if key in data} | (
+        {"route_band": _route_band(data)} if data.get("workflow") else {})
 
 
 def status(run_id: str) -> dict[str, Any]:
@@ -320,10 +328,10 @@ def reclassify(run_id: str, level: str | None = None, workflow: str | None = Non
 def _review_capacity(data: dict[str, Any], astra_unavailable: bool, *, after_calls: int = 0) -> None:
     if not data["independent_review"]:
         return
-    from .delegation import _ROLE_CONFIGURATION, desktop_role_allowed, final_role
+    from .delegation import desktop_role_allowed, final_role
     from .routing import Profile, TaskLevel
     _check_allowance(data, final=True)
-    band = QuotaBand(data["effective_band"])
+    band = QuotaBand(_route_band(data))
     role = final_role(TaskLevel(data["task_level"]), Profile(data["profile"]), astra_unavailable)
     limit = data["policy"]["call_limit"]
     yellow_pair = (after_calls == 1 and band is QuotaBand.YELLOW and data["workflow"] == "light" and
@@ -337,7 +345,7 @@ def _review_capacity(data: dict[str, Any], astra_unavailable: bool, *, after_cal
                      not reviewer["session_id"] or reviewer["outcome"] in {None, "unknown"}):
         raise ExecutionDenied("The existing reviewer cannot continue for the current scope")
     if reviewer and data["policy"].get("review_rework") and (
-            not _bound_success(reviewer) or (reviewer["model"], reviewer["effort"]) != _ROLE_CONFIGURATION[role]):
+            not _bound_success(reviewer) or (reviewer["model"], reviewer["effort"]) != ROLE_CONFIGURATION[role]):
         raise ExecutionDenied("Rework requires the completed reviewer with its original model and effort")
 
 
@@ -353,11 +361,12 @@ def _check_write(data: dict[str, Any], astra_unavailable: bool, *, child: bool =
                  followup: dict[str, Any] | None = None) -> int | None:
     if _writer_unresolved(data) or (child and data["primary_writer"]):
         raise ExecutionDenied("The current writer must finish before another writer starts")
-    if data["effective_band"] == "critical" or (data["workflow"] != "light" and data["effective_band"] == "red"):
+    band = _route_band(data)
+    if band == "critical" or (data["workflow"] != "light" and band == "red"):
         raise ExecutionDenied("Quota route pauses this workflow before writing")
     if data["workflow"] == "heavy" and not data["plan_evidence"]:
         raise ExecutionDenied("Accept the completed independent Plan + Spec before writing")
-    if (not child and data["effective_band"] == "yellow" and data["workflow"] == "light" and
+    if (not child and band == "yellow" and data["workflow"] == "light" and
             data["task_level"] == "L1" and data["independent_review"]):
         raise ExecutionDenied("Yellow L1 with required review must use the Terra and reviewer pair")
     _check_allowance(data, final=False)
@@ -369,6 +378,15 @@ def _check_write(data: dict[str, Any], astra_unavailable: bool, *, child: bool =
         raise ExecutionDenied("This heavy run must keep its original Terra or parent writer route")
     reviewer = _latest_phase(data, "final_review")
     if reviewer is None:
+        if data["policy"].get("engineering_rework") and data["writing_started"]:
+            if not child and data["engineering"] == "pending":
+                return None  # Repeat an interrupted parent authorization.
+            if data["engineering"] != "failed" or data.get("engineering_rework_used"):
+                raise ExecutionDenied("One engineering repair requires failed checks before the first review")
+            if child and (not _bound_success(followup) or followup is not _latest_phase(data, "implementation")):
+                raise ExecutionDenied("Engineering repair must continue the original completed Terra session")
+            if not child and not data["primary_writer"]:
+                raise ExecutionDenied("Engineering repair must keep the original parent")
         return None
     ordinal = reviewer["ordinal"]
     started = data.get("rework_review_ordinal")
@@ -378,7 +396,8 @@ def _check_write(data: dict[str, Any], astra_unavailable: bool, *, child: bool =
         raise ExecutionDenied("Rework requires first-review findings on an engineering-verified candidate and can start only once")
     if child:
         implementation = _latest_phase(data, "implementation")
-        if not _bound_success(implementation) or followup is not implementation:
+        if (not _bound_success(implementation) or not _bound_success(followup) or
+                followup["session_id"] != implementation["session_id"]):
             raise ExecutionDenied("Rework must continue the original completed Terra session")
     elif not data["primary_writer"]:
         raise ExecutionDenied("Rework must use the original Desktop parent writer")
@@ -386,6 +405,8 @@ def _check_write(data: dict[str, Any], astra_unavailable: bool, *, child: bool =
 
 
 def _start_write(data: dict[str, Any], review_after: int, rework_review: int | None) -> None:
+    if data["policy"].get("engineering_rework") and rework_review is None and data["engineering"] == "failed":
+        data["engineering_rework_used"] = True
     data.update(writing_started=True, engineering="pending", review="pending", review_after=review_after)
     if rework_review is not None:
         data["rework_review_ordinal"] = rework_review
@@ -412,7 +433,7 @@ def verify_desktop(run_id: str, *, engineering: str | None = None, review: str |
             raise ExecutionDenied("Finish the active write before verification")
         reviewer = _latest_phase(data, "final_review")
         writer = data["policy"].get("review_rework")
-        if writer and engineering == "passed":
+        if writer and (engineering == "passed" or (engineering == "failed" and data["policy"].get("engineering_rework"))):
             implementation = _latest_phase(data, "implementation")
             if not data["plan_evidence"] or (
                 writer == "terra" and (not _bound_success(implementation) or implementation["ordinal"] < data["review_after"])
@@ -547,8 +568,65 @@ def close(*, run_id: str, outcome: str) -> dict[str, Any]:
         return _summary(data)
 
 
+def _route_band(data: dict[str, Any]) -> str | None:
+    return data.get("route_band") or data["effective_band"]
+
+
+def _window_bands(snapshot: QuotaSnapshot, windows: dict[str, int]) -> dict[str, str]:
+    # Isolate each window using the same thresholds as the quota reader.
+    if snapshot.secondary is None or snapshot.spend_control_reached:
+        return {name: snapshot.band for name in windows}
+    bands = {"primary": band_for_windows(snapshot.primary.remaining_percent, 100).value,
+             "secondary": band_for_windows(100, snapshot.secondary.remaining_percent).value}
+    if max(bands.values(), key=BAND_ORDER.__getitem__) != snapshot.band:
+        return {name: snapshot.band for name in windows}
+    return bands
+
+
+def _observe_route(data: dict[str, Any], snapshot: QuotaSnapshot, current: str) -> None:
+    """Only live rollover evidence can loosen a Desktop route. Keep the historical maximum."""
+    previous = _route_band(data) or current
+    stricter = max(previous, current, key=BAND_ORDER.__getitem__)
+    windows = _live_windows(snapshot)
+    old = data.get("route_windows")
+    durations = {name: getattr(snapshot, name).duration_mins for name in (windows or {})}
+    if not windows or current == "unknown" or (old and (
+            durations != data["route_durations"] or snapshot.fetched_at < data["route_observed_at"] or
+            any(windows[k] < old[k] or (windows[k] > old[k] > snapshot.fetched_at) for k in old))):
+        # An unavailable read blocks this attempt. Keep proven window evidence
+        # for a later live retry, without letting the failed read lift a hold.
+        if stricter != previous and current != "unknown":
+            data.pop("route_holds", None)
+        if "route_band" in data:
+            data["route_band"] = stricter
+        return
+    if not old and (stricter == "green" or stricter != current):
+        return
+
+    holds = data.get("route_holds", {})
+    remaining = {}
+    if old:
+        for name, band in holds.items():
+            if not (old[name] <= snapshot.fetched_at and windows[name] > old[name]
+                    and snapshot.fetched_at > data["route_observed_at"]):
+                remaining[name] = band
+    for name, band in _window_bands(snapshot, windows).items():
+        if band != "green":
+            remaining[name] = max(remaining.get(name, band), band, key=BAND_ORDER.__getitem__)
+    # An unproven restriction (legacy, unknown, cache-only) cannot be
+    # attributed to an arbitrary earlier window.
+    if holds and (max(holds.values(), key=BAND_ORDER.__getitem__) == previous or
+                  (previous == "unknown" and all(old[k] <= snapshot.fetched_at for k in holds))):
+        stricter = max([current, *remaining.values()], key=BAND_ORDER.__getitem__)
+    data["route_band"] = stricter
+    data.update(route_windows=windows, route_holds=remaining, route_durations=durations,
+                route_observed_at=snapshot.fetched_at)
+
+
 def _observe(data: dict[str, Any], snapshot: QuotaSnapshot) -> None:
     current = snapshot.band if snapshot.band in BAND_ORDER else "unknown"
+    if data.get("workflow"):
+        _observe_route(data, snapshot, current)
     if current in {"red", "critical"} and snapshot.source == "app-server":
         windows = _live_windows(snapshot)
         if windows and snapshot.fetched_at > data.get("red_observed_at", 0):
@@ -586,6 +664,8 @@ def _live_windows(snapshot: QuotaSnapshot) -> dict[str, int] | None:
             if name == "primary":
                 return None
             continue
+        if window.duration_mins is not None and not _integer(window.duration_mins, 1):
+            return None
         if type(window.resets_at) is not int or not now < window.resets_at < 253402300800:
             return None
         windows[name] = window.resets_at
@@ -593,7 +673,7 @@ def _live_windows(snapshot: QuotaSnapshot) -> dict[str, int] | None:
 
 
 def _closing_recovery(data: dict[str, Any], snapshot: QuotaSnapshot) -> bool:
-    if (data.get("workflow") is None or not data.get("independent_review") or
+    if (data.get("route_windows") or data.get("workflow") is None or not data.get("independent_review") or
             data["engineering"] != "passed" or data["review"] != "pending" or
             data["effective_band"] not in {"red", "critical"} or
             data["consumed"] != data["policy"]["call_limit"] - 1 or
@@ -624,10 +704,11 @@ def _closing_recovery(data: dict[str, Any], snapshot: QuotaSnapshot) -> bool:
 
 
 def restrictive_window_held(data: dict[str, Any]) -> bool:
-    windows = data.get("red_windows")
-    observed = data.get("red_observed_at")
+    windows = data.get("route_windows") or data.get("red_windows")
+    observed = data.get("route_observed_at", data.get("red_observed_at"))
     now = time.time()
-    return (data.get("effective_band") in {"red", "critical"} and
+    band = _route_band(data)
+    return ((band in {"red", "critical"} or (band == "yellow" and data.get("workflow") == "heavy")) and
             type(observed) is int and observed >= 1_000_000_000 and
             math.isfinite(now) and 1_000_000_000 <= observed <= now < 253402300800 and isinstance(windows, dict) and
             "primary" in windows and all(type(reset) is int and now < reset < 253402300800 for reset in windows.values()))
@@ -645,14 +726,14 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
     if kind not in {"subagent", "model"} or category not in CATEGORIES or phase not in PHASES:
         raise ExecutionDenied("Invalid call kind, category or phase")
     # Role/config validation happens at the entry point, before any quota override.
-    from .delegation import _allow_role, desktop_role_allowed, validate_role, _ROLE_CONFIGURATION, _WRITER_ROLES
+    from .delegation import _allow_role, desktop_role_allowed, validate_role
     from .routing import Profile, TaskLevel
     if kind == "subagent":
-        if _ROLE_CONFIGURATION.get(role) != (model, effort) or category != ("review" if phase == "final_review" else "subagent"):
+        if ROLE_CONFIGURATION.get(role) != (model, effort) or category != ("review" if phase == "final_review" else "subagent"):
             raise ExecutionDenied("Subagent configuration or category violates role policy")
-        if read_only and role in _WRITER_ROLES:
+        if read_only and role in WRITER_ROLES:
             raise ExecutionDenied("A read-only request cannot reserve a writer")
-    elif (role, model, effort, phase) != ("data_model", "gpt-6.2-sol", "medium", "evaluation") or category in {"subagent", "review"}:
+    elif (role, model, effort, phase) != ("data_model", *DATA_MODEL, "evaluation") or category in {"subagent", "review"}:
         raise ExecutionDenied("Invalid data-plane model configuration")
     with _database() as db:
         data = _load(db, run_id)
@@ -683,7 +764,7 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
         _save(db, data)
         if kind == "subagent":
             validate_role(TaskLevel(level), role, phase, Profile(profile), astra_unavailable=astra_unavailable,
-                          band=snapshot.band if recovering_review else data["effective_band"], workflow=workflow)
+                          band=snapshot.band if recovering_review else _route_band(data), workflow=workflow)
         policy = data["policy"]
         if not policy["call_limit"]:
             raise ExecutionDenied("No model budget: only offline preflight is permitted")
@@ -715,9 +796,9 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
             if any(parent[k] != identity[k] for k in ("kind", "role", "model", "effort", "level", "profile", "phase", "category")):
                 raise ExecutionDenied("Follow-up cannot change the session role, phase, model or effort")
         # A writing child cannot overlap any unresolved writing child.
-        if role in _WRITER_ROLES and any(c["role"] in _WRITER_ROLES and c["outcome"] in {None, "unknown"} for c in data["calls"]):
+        if role in WRITER_ROLES and any(c["role"] in WRITER_ROLES and c["outcome"] in {None, "unknown"} for c in data["calls"]):
             raise ExecutionDenied("An unresolved writing child already owns the writer slot")
-        effective = QuotaBand(snapshot.band if recovering_review else data["effective_band"])
+        effective = QuotaBand(snapshot.band if recovering_review else _route_band(data))
         fresh_final_review_used = (kind == "subagent" and phase == "final_review" and parent is None and
                                   any(c["kind"] == "subagent" and c["phase"] == "final_review" for c in data["calls"]))
         if kind == "subagent":
@@ -771,8 +852,8 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
                      stage=data["stage"], current_band=data["current_band"], effective_band=data["effective_band"],
                      quota_source=snapshot.source, outcome=None, session_id=parent["session_id"] if parent else None,
                      execution_claimed=False, configuration_label="declared")
-        if recovering_review:
-            entry["route_band"] = snapshot.band
+        if recovering_review or effective.value != data["effective_band"]:
+            entry["route_band"] = effective.value
         data["calls"].append(entry)
         _save(db, data)
         return dict(entry, replayed=False)

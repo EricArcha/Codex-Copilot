@@ -9,33 +9,15 @@ from .metrics import record, records_for_run
 from .paths import codex_home
 from .profile import active_profile
 from .quota import get_quota, unknown_snapshot
-from .routing import Profile, QuotaBand, TaskLevel, route_for
+from .routing import Profile, QuotaBand, TaskLevel
 from .config_policy import require_dispatch_config
-from . import execution
+from . import execution, model_policy
 
 
-_KNOWN_ROLES = {
-    "copilot_scout",
-    "copilot_investigator",
-    "copilot_planner",
-    "copilot_worker",
-    "copilot_terra_worker",
-    "copilot_reviewer",
-    "copilot_final_reviewer",
-    "copilot_astra_final_reviewer",
-}
+_ROLE_CONFIGURATION = model_policy.ROLE_CONFIGURATION
+_KNOWN_ROLES = _ROLE_CONFIGURATION.keys()
+_WRITER_ROLES = model_policy.WRITER_ROLES
 _PHASES = {"exploration", "planning", "implementation", "final_review"}
-_ROLE_CONFIGURATION = {
-    "copilot_scout": ("gpt-6-luna", "high"),
-    "copilot_investigator": ("gpt-6.2-sol", "medium"),
-    "copilot_worker": ("gpt-6.2-sol", "medium"),
-    "copilot_planner": ("gpt-6.2-sol", "high"),
-    "copilot_terra_worker": ("gpt-6.1-terra", "high"),
-    "copilot_reviewer": ("gpt-6.2-sol", "high"),
-    "copilot_final_reviewer": ("gpt-6.2-sol", "high"),
-    "copilot_astra_final_reviewer": ("gpt-6.2-astra", "high"),
-}
-_WRITER_ROLES = {"copilot_worker", "copilot_terra_worker"}
 
 
 @dataclass(frozen=True)
@@ -67,7 +49,7 @@ def dispatch_spec(role: str, profile: Profile) -> DispatchSpec:
         raise DelegationDenied(f"Missing or invalid installed agent configuration for {role}") from exc
     if not isinstance(model, str) or not isinstance(effort, str):
         raise DelegationDenied(f"Missing or invalid installed agent configuration for {role}")
-    if (model, effort) != _ROLE_CONFIGURATION[role]:
+    if (model, effort) != _ROLE_CONFIGURATION[role] or raw.get("name") != role:
         raise DelegationDenied(f"Installed agent configuration violates Copilot policy for {role}")
     sandbox = "workspace-write" if role in _WRITER_ROLES else "read-only"
     if raw.get("sandbox_mode") != sandbox:
@@ -82,6 +64,15 @@ def dispatch_spec(role: str, profile: Profile) -> DispatchSpec:
     except (OSError, InstallError):
         raise DelegationDenied(f"Cannot verify installed agent artifact for {role}") from None
     return DispatchSpec(role=role, model=model, effort=effort)
+
+
+def require_catalog(*specs: DispatchSpec) -> None:
+    available = model_policy.catalog()
+    if available is None:
+        raise DelegationDenied("Cannot verify the PATH CLI model catalog. Check codex debug models and Desktop access")
+    for spec in specs:
+        if (spec.model, spec.effort) not in available:
+            raise DelegationDenied(f"PATH CLI lacks {spec.model} {spec.effort} for {spec.role}. Check Desktop and PATH separately")
 
 
 def _dispatched(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -169,8 +160,16 @@ def desktop_role_allowed(data: dict[str, Any], band: QuotaBand, role: str, phase
         if phase == "planning":
             return role == "copilot_planner" and count < (1 if rework else 2)
         if phase == "implementation":
-            return (role == "copilot_terra_worker" and rework != "parent"
-                    and (count == 1 or (rework == "terra" and count == 3)))
+            if role != "copilot_terra_worker" or rework == "parent":
+                return False
+            if count == 1:
+                return True
+            if rework != "terra":
+                return False
+            # The optional pre-review fix shifts the first verdict by one call.
+            if data["policy"].get("engineering_rework") and count == 2:
+                return data["engineering"] == "failed" and not data.get("engineering_rework_used")
+            return count == 3 + int(bool(data.get("engineering_rework_used")))
         cap = data["policy"]["worst_calls"] if rework else 3
         return (phase == "final_review" and role == final_role(level, profile, astra_unavailable)
                 and count + after_calls < cap)
@@ -192,7 +191,9 @@ def desktop_role_allowed(data: dict[str, Any], band: QuotaBand, role: str, phase
 
 def _record_best_effort(event: dict[str, Any]) -> None:
     try:
-        record(event)
+        # The current eligibility decision belongs to the ledger and CLI.
+        # Keep the existing metrics schema and its historical band.
+        record({k: v for k, v in event.items() if k != "route_quota_band"})
     except (OSError, ValueError):
         pass
 
@@ -225,8 +226,11 @@ def dispatch(
         raise DelegationDenied("New L3 dispatch requires an explicitly budgeted heavy workflow")
     validate_role(level, role, phase, selected_profile, astra_unavailable=astra_unavailable,
                   band="unknown", workflow=workflow)
+    required = [spec]
     if workflow and state["independent_review"] and phase in {"planning", "implementation"}:
-        dispatch_spec(final_role(level, selected_profile, astra_unavailable), selected_profile)
+        required.append(dispatch_spec(final_role(level, selected_profile, astra_unavailable), selected_profile))
+        if phase == "planning" and state["policy"].get("review_rework") == "terra":
+            required.append(dispatch_spec("copilot_terra_worker", selected_profile))
     prior = next((c for c in state["calls"] if c["request_id"] == request_id), None)
     if prior:
         snapshot = replace(unknown_snapshot("Request replay"), band=prior["current_band"], source=prior["quota_source"])
@@ -235,8 +239,9 @@ def dispatch(
         ceiling = state["policy"]["call_limit"] - (0 if final else state["policy"]["reserve_calls"])
         if state["consumed"] >= ceiling:
             raise DelegationDenied("Total call limit or closing reserve reached")
-        if phase == "final_review" and state.get("workflow") and execution.restrictive_window_held(state):
+        if state.get("workflow") and execution.restrictive_window_held(state):
             raise DelegationDenied("The last restrictive window has not reset; keep the candidate and retry after its next reset")
+        require_catalog(*required)
         snapshot = get_quota(refresh=True)
     try:
         call = execution.reserve(
@@ -262,11 +267,14 @@ def authorize_write(run_id: str, *, astra_unavailable: bool = False) -> dict[str
     state = execution.status(run_id)
     if not state.get("workflow"):
         raise DelegationDenied("Write authorization requires a Desktop workflow")
+    light_self_review = state["workflow"] == "light" and not state["independent_review"]
+    if execution.restrictive_window_held(state) and (not light_self_review or state["route_band"] == "critical"):
+        raise DelegationDenied("The last restrictive window has not reset; retry after its next reset")
     if state["independent_review"]:
         require_dispatch_config()
         profile = Profile(state["profile"])
-        dispatch_spec(final_role(TaskLevel(state["task_level"]), profile, astra_unavailable), profile)
-    snapshot = get_quota(refresh=True) if state["policy"].get("review_rework") else get_quota()
+        require_catalog(dispatch_spec(final_role(TaskLevel(state["task_level"]), profile, astra_unavailable), profile))
+    snapshot = get_quota(refresh=True) if state["policy"].get("review_rework") or state.get("route_holds") else get_quota()
     return execution.authorize_write(run_id, snapshot, astra_unavailable=astra_unavailable)
 
 
