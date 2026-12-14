@@ -19,6 +19,11 @@
   No model call, GUI interaction or global startup hook was used. Native
   discovery does not verify a future model's interpretation of a handoff.
 
+- Windows CI on [d398133](https://github.com/EricArcha/Codex-Copilot/actions/runs/49200988520)
+  showed that the test wrote platform newlines but expected LF. The follow-up
+  writes explicit UTF-8 bytes and checks both LF and CRLF preservation on every
+  platform. Product files are unchanged by this follow-up.
+
 ## Model policy, engineering repair and window recovery — 2026-12-14
 
 - The maintainer chose parent implementation and verification for this L3
