@@ -17,7 +17,8 @@ from typing import Any, Iterator
 from .model_policy import DATA_MODEL, ROLE_CONFIGURATION, WRITER_ROLES
 from .paths import state_dir
 from .quota import QuotaSnapshot, cached_quota
-from .routing import QuotaBand, band_for_windows
+from .routing import Profile, QuotaBand, TaskLevel, band_for_windows
+from .role_policy import RoleDenied, _allow_role, desktop_role_allowed, final_role, validate_role
 
 APPLICATION_ID = 0x43435045
 SCHEMA = 1
@@ -328,8 +329,6 @@ def reclassify(run_id: str, level: str | None = None, workflow: str | None = Non
 def _review_capacity(data: dict[str, Any], astra_unavailable: bool, *, after_calls: int = 0) -> None:
     if not data["independent_review"]:
         return
-    from .delegation import desktop_role_allowed, final_role
-    from .routing import Profile, TaskLevel
     _check_allowance(data, final=True)
     band = QuotaBand(_route_band(data))
     role = final_role(TaskLevel(data["task_level"]), Profile(data["profile"]), astra_unavailable)
@@ -726,8 +725,6 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
     if kind not in {"subagent", "model"} or category not in CATEGORIES or phase not in PHASES:
         raise ExecutionDenied("Invalid call kind, category or phase")
     # Role/config validation happens at the entry point, before any quota override.
-    from .delegation import _allow_role, desktop_role_allowed, validate_role
-    from .routing import Profile, TaskLevel
     if kind == "subagent":
         if ROLE_CONFIGURATION.get(role) != (model, effort) or category != ("review" if phase == "final_review" else "subagent"):
             raise ExecutionDenied("Subagent configuration or category violates role policy")
@@ -763,8 +760,11 @@ def reserve(*, run_id: str, request_id: str, kind: str, category: str, phase: st
         _observe(data, snapshot)
         _save(db, data)
         if kind == "subagent":
-            validate_role(TaskLevel(level), role, phase, Profile(profile), astra_unavailable=astra_unavailable,
-                          band=snapshot.band if recovering_review else _route_band(data), workflow=workflow)
+            try:
+                validate_role(TaskLevel(level), role, phase, Profile(profile), astra_unavailable=astra_unavailable,
+                              band=snapshot.band if recovering_review else _route_band(data), workflow=workflow)
+            except RoleDenied as exc:
+                raise ExecutionDenied(str(exc)) from None
         policy = data["policy"]
         if not policy["call_limit"]:
             raise ExecutionDenied("No model budget: only offline preflight is permitted")
