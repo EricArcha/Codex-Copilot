@@ -3,7 +3,7 @@
 **先规划，再实现，最后独立审查，不白烧额度。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-2.0.0-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-2.1.0-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -34,13 +34,13 @@
 
 ## 安装
 
-一行命令。需要 Git、Python 3.11+，以及已用 ChatGPT 账号登录的 Codex CLI。
+一行命令。需要 Node.js 18+（用来跑 `npx`）、Python 3.11+，以及已用 ChatGPT 账号登录的 Codex CLI。
 
 ```bash
-git clone https://github.com/EricArcha/Codex-Copilot.git && python3 Codex-Copilot/bin/codex-copilot.py install
+npx codex-copilot@latest install
 ```
 
-Windows 上把 `python3` 换成 `py -3` 即可。
+它会先列出安装计划，等你确认才动手。文件会从 npm 缓存复制出来，之后不再依赖缓存。没有 Node.js 时改用源码安装：`git clone https://github.com/EricArcha/Codex-Copilot.git && python3 Codex-Copilot/bin/codex-copilot.py install`（Windows 上把 `python3` 换成 `py -3`）。
 
 装完检查一下，然后新开一个对话，Desktop 才会重新加载 Skill：
 
@@ -77,7 +77,7 @@ codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补�
 | `codex-copilot doctor` | 检查安装。Skill 找不到时先跑这个。 |
 | `codex-copilot status --json` | 看额度窗口、当前档位，以及谁来审查。 |
 | `codex-copilot set review-model auto\|sol\|astra` | 选审查模型。`auto`：Pro 套餐用 Astra，其他用 Sol。Business Premium 请自己设成 `astra`。 |
-| `codex-copilot install` | 从这个代码副本安装或升级。 |
+| `codex-copilot install` | 安装或升级。用 `npx codex-copilot@latest install` 运行，或在源码目录里运行。 |
 | `codex-copilot uninstall` | 移除受管文件，并还原你没改过的设置。 |
 
 ## 怎么工作
@@ -98,7 +98,7 @@ codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补�
 
 先结束或放弃正在跑的 1.x 受管任务——它们在 2.0 下无法继续。设置在第一次使用时自动迁移，退役的角色会被移除（你改过的文件保留），旧的 `~/.codex-copilot` 数据留在磁盘上。细节见[安装与排查](skill/codex-copilot/references/install.md)。
 
-从更新后的源码目录运行 `python3 bin/codex-copilot.py install`。本版首次成功记录额度时会把本地额度库从 v0 事务迁移到 v2，逐项保留已知限制。旧版 2.0.0 无法读取 v2，请同步更新使用同一状态目录的副本。迁移失败时保留旧库，暂停派单并检查诊断，不要删除数据库。
+再运行一次 `npx codex-copilot@latest install`，或在更新后的源码目录运行 `python3 bin/codex-copilot.py install`。本版首次成功记录额度时会把本地额度库从 v0 事务迁移到 v2，逐项保留已知限制。旧版 2.0.0 无法读取 v2，请同步更新使用同一状态目录的副本。迁移失败时保留旧库，暂停派单并检查诊断，不要删除数据库。
 
 仅需卸载时运行以下命令。
 
@@ -110,7 +110,8 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
-| 2026-12-15 | **2.0.0** | 架构升级：任务文件取代运行账本。命令 18 → 5，角色 8 → 5，Skill 文字 1.2 万词 → 约 1,900 词，审查模型跟着你的套餐走。 |
+| 2026-12-15 | **2.1.0** | 一行 `npx codex-copilot@latest install` 安装；额度库 v2 分开保存重叠的限制。 |
+| 2026-12-15 | 2.0.0 | 架构升级：任务文件取代运行账本。命令 18 → 5，角色 8 → 5，Skill 文字 1.2 万词 → 约 1,900 词，审查模型跟着你的套餐走。 |
 | 2026-11-28 | 1.4.0 | Terra 接手日常实现；新安装默认自动调用。 |
 | 2026-10-29 | 1.2.0 | 有界的 Terra 实现，与主代理共用一把写入锁。 |
 | 2026-10-02 | 1.0.0 | 兼容承诺、引导式安装、原生 Windows 支持。 |

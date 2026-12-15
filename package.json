@@ -1,0 +1,27 @@
+{
+  "name": "codex-copilot",
+  "version": "2.1.0",
+  "description": "Quota-aware Codex development orchestration: plan, cheap child agents, one independent review",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EricArcha/Codex-Copilot.git"
+  },
+  "homepage": "https://github.com/EricArcha/Codex-Copilot#readme",
+  "bin": {
+    "codex-copilot": "npm/codex-copilot.js"
+  },
+  "files": [
+    "npm/codex-copilot.js",
+    "src/codex_copilot/*.py",
+    "skill",
+    "agents",
+    "bin",
+    "VERSION",
+    "!**/__pycache__",
+    "!*.py[co]"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -24,6 +24,14 @@ The verified commit on `main` is the installation source; identify it by SHA. Pu
 source without force when the applicable checks pass, then confirm the pushed commit and its
 CI result. Keep global Git settings and existing tags intact.
 
+npm releases: bump `VERSION`, `pyproject.toml`, `package.json` and `CHANGELOG.md` together,
+then push the tag `v<VERSION>` from a verified `main` commit. `.github/workflows/publish.yml`
+publishes through npm trusted publishing, so no npm token is stored. The package must exist
+on npmjs.com before a trusted publisher can be configured: the first publish is a manual
+`npm publish` by the owner, from a clean checkout of that commit after
+`python3 scripts/check_source.py --committed`, because `npm publish` packs whatever is on disk.
+Publish before the README's `npx` line reaches `main`.
+
 ## Change boundary
 
 Record the responsibility owner, affected interfaces or trust boundaries, and exclusions in

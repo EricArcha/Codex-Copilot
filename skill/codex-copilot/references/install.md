@@ -1,18 +1,20 @@
 # Install, upgrade, diagnose, uninstall
 
-Requires Python 3.11+ on Windows, macOS or Linux. Child-agent orchestration needs Codex Desktop. Install only when the user asks.
+Requires Python 3.11+ on Windows, macOS or Linux; the default npm route also needs Node.js 18+. Child-agent orchestration needs Codex Desktop. Install only when the user asks.
 
 ## Install or upgrade
 
-Clone `https://github.com/EricArcha/Codex-Copilot.git` and select a verified commit on `main`. Preserve local work in an existing checkout. Preview first, then install, then verify:
+Default: run the npm package. Preview first, then install, then verify:
 
 ```bash
-./bin/codex-copilot install --dry-run
-./bin/codex-copilot install
+npx codex-copilot@latest install --dry-run
+npx codex-copilot@latest install
 ~/.local/bin/codex-copilot doctor --json
 ```
 
-On Windows PowerShell use `.\bin\codex-copilot.cmd` and `& "$HOME\.local\bin\codex-copilot.cmd"`. Install places the three Skills (`codex-copilot`, `codex-copilot-plan`, `codex-copilot-handoff`) and five agent roles. Copy mode needs no administrator rights. `install --yes` confirms a reviewed plan. Repeating the install from the same commit reports no changes. Open a fresh chat afterward so Desktop reloads the Skills.
+npx always copies the product out of its cache; it refuses `--mode symlink`. Without Node.js, or to install a specific commit, clone `https://github.com/EricArcha/Codex-Copilot.git`, select a verified commit on `main`, and run `./bin/codex-copilot install` from it. Preserve local work in an existing checkout. A checkout install records its Git revision in `doctor`; an npm install reports `source_state` `unknown`.
+
+On Windows PowerShell the installed launcher is `& "$HOME\.local\bin\codex-copilot.cmd"`; from a checkout run `.\bin\codex-copilot.cmd`. Install places the three Skills (`codex-copilot`, `codex-copilot-plan`, `codex-copilot-handoff`) and five agent roles. Copy mode needs no administrator rights. `install --yes` confirms a reviewed plan. Repeating the install from the same commit reports no changes. Open a fresh chat afterward so Desktop reloads the Skills.
 
 Upgrading from 1.x: finish or abandon old managed 1.x runs first. They cannot continue under 2.0. `execution.sqlite3` stays on disk, untouched. Retired roles are removed unless you edited them; edited files are kept with a notice. Unknown Skill content or duplicate registrations block installation: examine and back up, never delete blindly.
 
@@ -37,7 +39,7 @@ codex-copilot uninstall --dry-run
 codex-copilot uninstall
 ```
 
-Uninstall restores a setting only if it still holds the installed value. Files you modified are kept with a recovery manifest in `~/.codex-copilot` (or `CODEX_COPILOT_STATE_DIR`); keep that directory until recovery finishes. If the launcher is missing, run the same subcommand from a fresh checkout. Deleting the Skill by hand does not restore managed settings.
+Uninstall restores a setting only if it still holds the installed value. Files you modified are kept with a recovery manifest in `~/.codex-copilot` (or `CODEX_COPILOT_STATE_DIR`); keep that directory until recovery finishes. If the launcher is missing, run `npx codex-copilot@latest uninstall` or the same subcommand from a fresh checkout. Deleting the Skill by hand does not restore managed settings.
 
 ## Troubleshooting
 

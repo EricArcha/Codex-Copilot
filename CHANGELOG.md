@@ -3,7 +3,17 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Older entries also record product versions.
 
-## Unreleased
+## [2.1.0] - 2026-12-15
+
+### Added
+
+- Install with `npx codex-copilot@latest install`, now the default in both
+  READMEs. A Node launcher finds Python 3.11+ and runs the full installer,
+  which copies the product out of the npm cache; npx refuses symlink mode.
+  `package.json` must match `VERSION`, and a `v<VERSION>` tag publishes to
+  npm through trusted publishing. Git checkout installs still work.
+
+### Changed
 
 - Preserve overlapping quota limits separately in quota database v2. Update
   all copies sharing the database. Previous 2.0.0 readers reject v2.

@@ -69,6 +69,12 @@ class SourceChecks(unittest.TestCase):
             (root / "CHANGELOG.md").write_text("no entry")
             with self.assertRaisesRegex(ValueError, "CHANGELOG"):
                 source.validate(root)
+            (root / "CHANGELOG.md").write_text("## [1.0.0] - 2026-10-02\n")
+            (root / "package.json").write_text('{"version": "1.0.1"}\n')
+            with self.assertRaisesRegex(ValueError, "package.json"):
+                source.validate(root)
+            (root / "package.json").write_text('{"version": "1.0.0"}\n')
+            self.assertEqual(source.validate(root), "1.0.0")
 
     def test_committed_source_check_runs_only_when_requested(self):
         for args in ([], ["--committed"]):
@@ -154,6 +160,7 @@ class BudgetTests(unittest.TestCase):
             (root / "VERSION").write_text("1.0.0\n")
             (root / "pyproject.toml").write_text('[project]\nversion = "1.0.0"\n')
             (root / "CHANGELOG.md").write_text("## [1.0.0] - 2026-12-14\n")
+            (root / "package.json").write_text('{"version": "1.0.0"}\n')
             (root / "scripts").mkdir()
             script = (ROOT / "scripts" / "check_source.py").read_text(encoding="utf-8")
             lowered = script.replace("SKILL_WORD_BUDGET = 3500", "SKILL_WORD_BUDGET = 1")

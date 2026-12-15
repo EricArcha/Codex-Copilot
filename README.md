@@ -3,7 +3,7 @@
 **Plan · build · review, without burning your allowance.** A small Skill for Codex Desktop that hands the tedious parts to cheap child agents and keeps the thinking with you.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![version](https://img.shields.io/badge/version-2.0.0-blue?style=flat-square)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-2.1.0-blue?style=flat-square)](CHANGELOG.md)
 [![python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![dependencies](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -34,13 +34,13 @@ A cat learns to spam the feeder button. Codex-Copilot checks the quota, gives Te
 
 ## Install
 
-One line. Needs Git, Python 3.11+, and a Codex CLI signed in with your ChatGPT account.
+One line. Needs Node.js 18+ (for `npx`), Python 3.11+, and a Codex CLI signed in with your ChatGPT account.
 
 ```bash
-git clone https://github.com/EricArcha/Codex-Copilot.git && python3 Codex-Copilot/bin/codex-copilot.py install
+npx codex-copilot@latest install
 ```
 
-On Windows, type `py -3` where the line says `python3`.
+It shows the plan and asks before changing anything. The files are copied out of the npm cache, so nothing depends on it afterwards. Without Node.js, install from a checkout instead: `git clone https://github.com/EricArcha/Codex-Copilot.git && python3 Codex-Copilot/bin/codex-copilot.py install` (on Windows, `py -3` instead of `python3`).
 
 Then check it, and open a fresh chat in Desktop so the Skills reload:
 
@@ -77,7 +77,7 @@ Five, and that is on purpose.
 | `codex-copilot doctor` | Check the install. Start here if a Skill is missing. |
 | `codex-copilot status --json` | Show quota windows, the current band, and who reviews. |
 | `codex-copilot set review-model auto\|sol\|astra` | Choose the reviewer. `auto` uses Astra on Pro plans, Sol elsewhere. On Business Premium, set `astra` yourself. |
-| `codex-copilot install` | Install or upgrade from this checkout. |
+| `codex-copilot install` | Install or upgrade. Run it as `npx codex-copilot@latest install`, or from a checkout. |
 | `codex-copilot uninstall` | Remove managed files and restore settings you did not change. |
 
 ## How it works
@@ -98,7 +98,7 @@ Every step carries a command you can run yourself. L1 defaults to zero fix round
 
 Finish or abandon any running 1.x managed task first — it cannot continue under 2.0. Settings migrate on first use, retired roles are removed unless you edited them, and your old `~/.codex-copilot` data stays on disk. Details in [install and troubleshooting](skill/codex-copilot/references/install.md).
 
-Run `python3 bin/codex-copilot.py install` from an updated checkout. The first successful quota recording transactionally upgrades the local quota database from v0 to v2, preserving known restrictions separately. Older 2.0.0 readers cannot use v2. Update all copies sharing a state directory. If migration fails, keep the old database, pause dispatch and inspect diagnostics.
+Run `npx codex-copilot@latest install` again, or `python3 bin/codex-copilot.py install` from an updated checkout. The first successful quota recording transactionally upgrades the local quota database from v0 to v2, preserving known restrictions separately. Older 2.0.0 readers cannot use v2. Update all copies sharing a state directory. If migration fails, keep the old database, pause dispatch and inspect diagnostics.
 
 Only run the following command to uninstall.
 
@@ -110,7 +110,8 @@ codex-copilot uninstall
 
 | Date | Version | What changed |
 | --- | --- | --- |
-| 2026-12-15 | **2.0.0** | Architecture upgrade: task files replace the run ledger. Commands 18 → 5, roles 8 → 5, Skill text 12k → under 2k words, and the reviewer follows your plan. |
+| 2026-12-15 | **2.1.0** | One-line install with `npx codex-copilot@latest install`; quota database v2 keeps overlapping limits apart. |
+| 2026-12-15 | 2.0.0 | Architecture upgrade: task files replace the run ledger. Commands 18 → 5, roles 8 → 5, Skill text 12k → under 2k words, and the reviewer follows your plan. |
 | 2026-11-28 | 1.4.0 | Terra takes everyday implementation; new installs invoke Copilot automatically. |
 | 2026-10-29 | 1.2.0 | Bounded Terra implementation sharing one write lock with the parent. |
 | 2026-10-02 | 1.0.0 | Compatibility contract, guided install, native Windows support. |

@@ -1,8 +1,9 @@
-"""Check source version metadata, product budgets and optionally the committed product files."""
+"""Check source and npm version metadata, product budgets and optionally the committed product files."""
 from __future__ import annotations
 
 import argparse
 import ast
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -24,6 +25,8 @@ def validate(root: Path) -> str:
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
     if not re.search(r"^## \[" + re.escape(version) + r"\] - \d{4}-\d{2}-\d{2}$", changelog, re.MULTILINE):
         raise ValueError("CHANGELOG.md must have a dated entry for VERSION")
+    if json.loads((root / "package.json").read_text(encoding="utf-8")).get("version") != version:
+        raise ValueError("package.json version does not match VERSION")
     return version
 
 

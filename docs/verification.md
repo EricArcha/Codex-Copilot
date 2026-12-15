@@ -1,5 +1,28 @@
 # Verification evidence
 
+## npm default installation — 2026-12-15
+
+- Official source, fetched 2026-12-15 through the npm documentation repository
+  (`npm/documentation`, `content/packages-and-modules/securing-your-code/trusted-publishers.mdx`),
+  published at https://docs.npmjs.com/trusted-publishers : trusted publishing needs npm CLI
+  11.5.1+ and Node 22.14.0+, `id-token: write`, GitHub-hosted runners, and a trusted
+  publisher configured in the package settings on npmjs.com (so the package must already
+  exist). Provenance is generated automatically for a public package from a public repository.
+- `npm view codex-copilot` returned E404 on 2026-12-15: the name was unclaimed. Nothing was
+  published.
+- Local macOS, Node 24.23.0, npm 11.21.3, Python 3.14: `npm pack` includes every tracked file
+  in `src`, `skill`, `agents`, `bin` and `VERSION` with executable modes kept. With all five
+  path overrides in a temporary directory and a private npm cache, `npx --package <tarball>
+  codex-copilot install` showed the plan, refused non-interactive use without `--yes`, accepted
+  `y` at the prompt through a pseudo-terminal, and installed. After deleting the npm cache the
+  installed launcher ran and `doctor --skip-quota --json` reported `installation_state`
+  `complete`; only `chatgpt_login` (temporary `CODEX_HOME`) and `path` failed. A repeat install
+  reported no changes. `--mode symlink` and `--mode=symlink` exited 2 before Python ran. With the
+  installed launcher deleted, `npx ... uninstall` removed all managed files and restored settings.
+- `tests/test_npm_package.py` repeats the pack, tarball install, cache removal and symlink
+  refusal checks; it skips when Node or npm is absent. Windows `py -3` selection was not run
+  locally; the Windows CI jobs run the same tests.
+
 ## Reliability audit of 3a2e9aa — 2026-12-15
 
 These are pre-fix observations, not acceptance results.
