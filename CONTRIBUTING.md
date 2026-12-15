@@ -26,11 +26,14 @@ CI result. Keep global Git settings and existing tags intact.
 
 npm releases: bump `VERSION`, `pyproject.toml`, `package.json` and `CHANGELOG.md` together,
 then push the tag `v<VERSION>` from a verified `main` commit. `.github/workflows/publish.yml`
-publishes through npm trusted publishing, so no npm token is stored. The package must exist
-on npmjs.com before a trusted publisher can be configured: the first publish is a manual
-`npm publish` by the owner, from a clean checkout of that commit after
+publishes through npm trusted publishing, so no npm token is stored. 2.1.0 was published by
+hand and the trusted publisher is not configured yet. Before the first tag release, the owner
+runs `npm trust github codex-copilot --file publish.yml --repo EricArcha/Codex-Copilot
+--allow-publish`; a new trusted publisher expires unless it publishes within two days, so push
+the tag right after. Until then, publish by hand from a clean clone of the commit after
 `python3 scripts/check_source.py --committed`, because `npm publish` packs whatever is on disk.
-Publish before the README's `npx` line reaches `main`.
+Both `npm trust` and a manual `npm publish` need the owner's browser confirmation from a
+terminal.
 
 ## Change boundary
 

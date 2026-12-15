@@ -15,6 +15,8 @@ earlier versions of this file.
   whether a pinned model and effort are listed; missing capability stops the
   affected dispatch before it spends a call.
 - The external Skill validator uses PyYAML. It is not a product dependency.
+- The npm package `codex-copilot` (since 2.1.0) needs Node.js 18+ only to start the
+  installer through `npx`; the installed product runs on Python alone.
 
 ## Stable interfaces
 
@@ -49,7 +51,9 @@ earlier versions of this file.
 - The installer manages three Skill entries and five roles
   (`copilot_scout`, `copilot_terra_worker`, `copilot_reviewer`,
   `copilot_astra_reviewer`, `copilot_astra_final_reviewer`). Copy and symlink
-  modes and the Skill-only install remain available.
+  modes and the Skill-only install remain available. Installing through npx
+  always copies, because the npm cache is temporary; symlink mode needs a
+  checkout.
 - Required settings remain `agents.max_concurrent_threads_per_session = 3`,
   the Luna High subagent defaults and `features.fast_mode = false`.
   `features.multi_agent` is no longer managed: Codex deprecates it, so an

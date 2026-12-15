@@ -15,6 +15,8 @@ measurement, metrics or trace.
 - `skill/` — `codex-copilot` (workflow plus `references/`), `codex-copilot-plan` and
   `codex-copilot-handoff`.
 - `agents/` — five managed role files. `tests/`, `scripts/` and `docs/` support development.
+- `package.json` and `npm/codex-copilot.js` — the npm package; the Node launcher only finds
+  Python and starts the CLI. `.github/workflows/publish.yml` publishes `v<VERSION>` tags.
 
 ## Development rules
 
@@ -27,7 +29,8 @@ measurement, metrics or trace.
 4. Before relying on a Codex behavior (sandbox, plan mode, subagents, skills), confirm it
    in official documentation and record the URL and date below.
 
-Also keep: Python 3.11+ on Windows, macOS and Linux, standard library only. One writer by
+Also keep: Python 3.11+ on Windows, macOS and Linux, standard library only; the npm
+launcher stays a dependency-free Node script. One writer by
 default. Never overwrite unknown user files or replace an entire Codex configuration;
 managed installation is transactional and rolls back. Keep `README.md` and `README.zh-CN.md`
 milestones aligned in newest-first order.

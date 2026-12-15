@@ -8,8 +8,8 @@
   11.5.1+ and Node 22.14.0+, `id-token: write`, GitHub-hosted runners, and a trusted
   publisher configured in the package settings on npmjs.com (so the package must already
   exist). Provenance is generated automatically for a public package from a public repository.
-- `npm view codex-copilot` returned E404 on 2026-12-15: the name was unclaimed. Nothing was
-  published.
+- `npm view codex-copilot` returned E404 on 2026-12-15 before the first publish: the name was
+  unclaimed.
 - Local macOS, Node 24.23.0, npm 11.21.3, Python 3.14: `npm pack` includes every tracked file
   in `src`, `skill`, `agents`, `bin` and `VERSION` with executable modes kept. With all five
   path overrides in a temporary directory and a private npm cache, `npx --package <tarball>
@@ -21,7 +21,22 @@
   installed launcher deleted, `npx ... uninstall` removed all managed files and restored settings.
 - `tests/test_npm_package.py` repeats the pack, tarball install, cache removal and symlink
   refusal checks; it skips when Node or npm is absent. Windows `py -3` selection was not run
-  locally; the Windows CI jobs run the same tests.
+  locally.
+- Commit 5965b07 (2.1.0) passed all 13 CI jobs, and the Windows jobs ran the npm tests rather
+  than skipping them: https://github.com/EricArcha/Codex-Copilot/actions/runs/49508638886 .
+- First publish, 2026-12-15 10:52 UTC: the owner (npm user `archjosh`) published 2.1.0 by hand
+  from a clean clone of 5965b07 after `check_source.py --committed` and the full test suite
+  (39 files, no `.pyc`). Without a terminal `npm publish` exits with `EOTP`; under a
+  pseudo-terminal it opens the browser confirmation and then succeeds.
+- While processing the new package the registry briefly listed only a `0.0.0-stage` placeholder;
+  about two minutes later `latest` was 2.1.0 and the placeholder remained in `versions`. npm's
+  staged-publishing page (`npm/documentation`,
+  `content/packages-and-modules/securing-your-code/staged-publishing.mdx`, fetched 2026-12-15)
+  describes this placeholder for new packages. `npm stage list codex-copilot` showed nothing staged.
+- From the public registry with an empty npm cache and all five path overrides,
+  `npx codex-copilot@latest install --yes` installed 2.1.0; after deleting the cache, `doctor`
+  reported `installation_state` `complete`.
+- Not yet done: the trusted publisher for `publish.yml`, so no tag-based publish has run.
 
 ## Reliability audit of 3a2e9aa — 2026-12-15
 
