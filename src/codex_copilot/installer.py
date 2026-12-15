@@ -147,6 +147,9 @@ def source_identity(root: Path) -> dict[str, Any]:
                 if item.is_symlink() or not item.resolve().is_relative_to(root.resolve()):
                     return unknown
                 content = item.read_bytes()
+                # .gitattributes explicitly checks out this launcher with CRLF.
+                if item == root / "bin/codex-copilot.cmd":
+                    content = content.replace(b"\r\n", b"\n")
                 algorithm = "sha256" if len(head) == 64 else "sha1"
                 actual[item.relative_to(root).as_posix()] = hashlib.new(
                     algorithm, f"blob {len(content)}\0".encode() + content).hexdigest()
@@ -319,6 +322,8 @@ class _Transaction:
         self.originals: dict[Path, Path | None] = {}
         self.parents: list[Path] = []
         self.staged: list[Path] = []
+        self.expected_text: dict[Path, str] = {}
+        self.pending_text: set[Path] = set()
 
     def backup(self, target: Path) -> Path | None:
         if target in self.originals:
@@ -353,22 +358,31 @@ class _Transaction:
         os.replace(staged, target)
         return previous
 
-    def text(self, target: Path, content: str, mode: int | None = None) -> None:
+    def text(self, target: Path, content: str, mode: int | None = None, *, original=...) -> None:
+        self.pending_text.add(target)
         self.backup(target)
         self.parent(target)
+        if original is not ...:
+            current = target.read_text(encoding="utf-8") if target.exists() else None
+            if current != original:
+                raise InstallError("Codex configuration changed while backing up")
+        self.expected_text[target] = content
+        self.pending_text.remove(target)
         _atomic_write(target, content, mode)
 
     def remove(self, target: Path) -> None:
         self.backup(target)
         _remove(target)
 
-    def rollback(self, *, expected_text: dict[Path, str] | None = None) -> None:
+    def rollback(self) -> None:
         failures = []
         for target, previous in reversed(list(self.originals.items())):
             try:
-                if expected_text is not None:
+                if target in self.pending_text:
+                    continue
+                if target in self.expected_text:
                     current = target.read_text(encoding="utf-8") if target.is_file() and not target.is_symlink() else None
-                    if current != expected_text[target]:
+                    if current != self.expected_text[target]:
                         if previous and previous.is_file() and current == previous.read_text(encoding="utf-8"):
                             continue
                         failures.append(str(target))
@@ -377,7 +391,7 @@ class _Transaction:
                 if previous:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     _copy(previous, target)
-            except OSError:
+            except (OSError, UnicodeError):
                 failures.append(str(target))
         for staged in self.staged:
             try:
@@ -623,10 +637,13 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
                 transaction.replace(Path(item["previous_backup"]), Path(item["target"]))
             else:
                 transaction.remove(Path(item["target"]))
+        provenance = source_identity(repo_root())
+        if mode == "copy" and _distribution_fingerprint(repo_root()) != _distribution_fingerprint(share_dir()):
+            raise InstallError("The product tree changed while installing")
         latest_config = config_path.read_text(encoding="utf-8") if config_path.exists() else None
         if latest_config != original_config:
             raise InstallError("Codex configuration changed during installation; review a new dry run")
-        transaction.text(config_path, updated)
+        transaction.text(config_path, updated, original=original_config)
         retired_paths = {c["path"] for c in previous_changes if c["path"] not in REQUIRED_CONFIG}
         retired_changes = [*(current or {}).get("retired_config_changes", []),
                            *[c for c in previous_changes if c["path"] in retired_paths]]
@@ -644,9 +661,6 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
                 raise InstallError("User PATH changed after preview; review the installation again")
             path_written = True
             user_path.write(path_after)
-        provenance = source_identity(repo_root())
-        if mode == "copy" and _distribution_fingerprint(repo_root()) != _distribution_fingerprint(share_dir()):
-            raise InstallError("The product tree changed while installing")
         manifest = {**provenance, "schema": 2, "version": VERSION, "mode": mode, "installed_at": int(time.time()), "repo_root": str(repo_root()),
                     "implicit_invocation": implicit_invocation,
                     "artifacts": artifacts, "config_path": str(config_path), "config_backup": str(transaction.originals.get(config_path)),
@@ -679,10 +693,10 @@ def uninstall(*, dry_run: bool = False) -> dict[str, Any]:
         actions.append(f"restore original: {target}" if previous else f"remove: {target}")
         removable.append(item)
     config_path = Path(manifest["config_path"])
-    config_text = config_path.read_text(encoding="utf-8") if config_path.exists() else ""
-    restorable = [c for c in manifest.get("config_changes", []) if c["path"] in REQUIRED_CONFIG]
-    # Retired 1.x changes are restorable too, except the user's own service tier.
-    restorable.extend(c for c in manifest.get("retired_config_changes", []) if c["path"] != "service_tier")
+    original_config = config_path.read_text(encoding="utf-8") if config_path.exists() else None
+    config_text = original_config or ""
+    history = [*manifest.get("retired_config_changes", []), *manifest["config_changes"]]
+    restorable = [c for c in history if c["path"] != "service_tier"]
     restored, config_warnings = restore_updates(config_text, restorable)
     warnings.extend(config_warnings)
     actions.append(f"restore managed settings: {config_path}")
@@ -703,14 +717,19 @@ def uninstall(*, dry_run: bool = False) -> dict[str, Any]:
                 transaction.replace(Path(item["previous_backup"]), target)
             else:
                 transaction.remove(target)
-        transaction.text(config_path, restored)
+        latest_config = config_path.read_text(encoding="utf-8") if config_path.exists() else None
+        if latest_config != original_config:
+            raise InstallError("Codex configuration changed during uninstall")
+        if restored != config_text:
+            transaction.text(config_path, restored, original=original_config)
         if path_before != path_after:
             if user_path.read() != path_before:
                 raise InstallError("User PATH changed during uninstall; retry after reviewing it")
             path_written = True
             user_path.write(path_after)
         if preserved:
-            residue = {**manifest, "status": "uninstall-residue", "artifacts": preserved, "config_changes": [], "user_path": None}
+            residue = {**manifest, "status": "uninstall-residue", "artifacts": preserved,
+                       "config_changes": [], "retired_config_changes": [], "user_path": None}
             transaction.text(manifest_path(), json.dumps(residue, indent=2, sort_keys=True) + "\n", 0o600)
             warnings.append("Recovery manifest retained for modified files; resolve them and rerun uninstall from a source checkout.")
         else:

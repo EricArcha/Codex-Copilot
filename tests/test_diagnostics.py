@@ -66,6 +66,7 @@ class InstallationDiagnosticsTests(unittest.TestCase):
                     args, 0, stdout="codex-cli 0.177.4" if args == ["--version"] else "ChatGPT")), patch.object(
                 cli.model_policy, "catalog") as catalog:
             for pairs, listed in ((None, None), ({("gpt-6.2-astra", "high")}, False),
+                                  ({("gpt-6.3-astra", "medium")}, False),
                                   ({("gpt-6.3-astra", "high")}, True)):
                 catalog.return_value = pairs
                 result = cli.doctor(skip_quota=True)
@@ -171,6 +172,86 @@ class InstallationDiagnosticsTests(unittest.TestCase):
         with patch.object(installer._Transaction, "text", fail_manifest), self.assertRaises(installer.InstallError):
             installer.install()
         self.assertEqual((installer.manifest_path().read_bytes(), self.config.read_bytes()), before)
+
+    def test_source_check_precedes_config_write(self):
+        before = self.config.read_text()
+        def source_changed(root):
+            self.assertEqual(self.config.read_text(), before)
+            self.config.write_text(before + "concurrent = true\n")
+            raise OSError("source changed")
+        with patch.object(installer, "source_identity", source_changed), self.assertRaisesRegex(
+                installer.InstallError, "source changed"):
+            installer.install()
+        self.assertIn("concurrent = true", self.config.read_text())
+        self.assertFalse(installer.share_dir().exists())
+
+    def test_journal_failure_or_edit_during_config_backup_preserves_user_change(self):
+        original = installer._atomic_write
+        for operation in (installer.install, installer.uninstall):
+            if operation == installer.uninstall:
+                installer.install()
+            for fail in (True, False):
+                before = self.config.read_text()
+                edited = before + "# concurrent edit\n"
+                def journal(target, content, *args, **kwargs):
+                    if target.name == "recovery.json" and str(self.config) in json.loads(content):
+                        self.config.write_text(edited)
+                        if fail:
+                            raise OSError("journal unavailable")
+                    return original(target, content, *args, **kwargs)
+                with patch.object(installer, "_atomic_write", journal), self.assertRaisesRegex(
+                        installer.InstallError, "journal unavailable" if fail else "changed while backing up"):
+                    operation()
+                self.assertEqual(self.config.read_text(), edited)
+                self.assertEqual(installer.share_dir().exists(), operation == installer.uninstall)
+
+    def test_rollback_preserves_concurrent_config_edit(self):
+        original = installer._Transaction.text
+        def fail_after_write(tx, target, *args, **kwargs):
+            original(tx, target, *args, **kwargs)
+            if target == self.config:
+                target.write_text(target.read_text() + "\n[concurrent_edit]\nvalue = 2\n")
+                raise OSError("interrupted")
+        with patch.object(installer._Transaction, "text", fail_after_write), self.assertRaisesRegex(
+                installer.InstallError, "Rollback incomplete"):
+            installer.install()
+        self.assertIn("[concurrent_edit]", self.config.read_text())
+        self.assertTrue(list((installer.state_dir() / "backups").glob("*/recovery.json")))
+        self.assertFalse(installer.share_dir().exists())
+
+    def test_uninstall_preserves_edit_while_removing_artifacts(self):
+        installer.install()
+        original = installer._Transaction.remove
+        def concurrent(tx, target):
+            original(tx, target)
+            if target == installer.share_dir():
+                self.config.write_text(self.config.read_text() + "\n[concurrent_edit]\nvalue = 2\n")
+        with patch.object(installer._Transaction, "remove", concurrent), self.assertRaisesRegex(
+                installer.InstallError, "configuration changed"):
+            installer.uninstall()
+        self.assertIn("[concurrent_edit]", self.config.read_text())
+        self.assertTrue(installer.share_dir().exists())
+        self.assertTrue(installer.manifest_path().exists())
+
+    def test_clean_clone_cmd_line_endings_and_product_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "checkout"
+            subprocess.run(["git", "clone", "--local", "--quiet", "--no-hardlinks",
+                            str(installer.repo_root()), str(root)], check=True)
+            head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+            cmd = root / "bin/codex-copilot.cmd"
+            self.assertIn(b"\r\n", cmd.read_bytes())
+            with patch.object(installer, "repo_root", return_value=root):
+                installer.install()
+                result = self.doctor()
+                self.assertTrue(result["source_verified"])
+                self.assertEqual(result["source_revision"], head)
+            original = cmd.read_bytes()
+            cmd.write_bytes(original + b"changed")
+            self.assertEqual(installer.source_identity(root)["source_state"], "modified")
+            cmd.write_bytes(original)
+            (root / "src/extra.txt").write_text("extra")
+            self.assertEqual(installer.source_identity(root)["source_state"], "modified")
 
     def test_required_setting_is_reported_as_blocking_config(self):
         installer.install()

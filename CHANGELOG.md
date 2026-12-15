@@ -3,6 +3,18 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Older entries also record product versions.
 
+## Unreleased
+
+- Preserve overlapping quota limits separately in quota database v2. Update
+  all copies sharing the database. Previous 2.0.0 readers reject v2.
+- Apply five-hour thresholds when duration is missing. Return quota JSON even
+  when legacy preference migration cannot write, preserving unknown settings.
+- Restore only still-owned settings on direct and post-upgrade uninstall,
+  protect concurrent configuration edits on rollback, and recognize the
+  Windows launcher's declared checkout line endings.
+- Stop on failed candidate snapshots, verify role capability before dispatch,
+  and continue fixes in the original writer and reviewer sessions.
+
 ## [2.0.0] - 2026-12-15
 
 ### Added

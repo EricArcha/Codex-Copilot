@@ -40,6 +40,17 @@ class ConfigEditTests(unittest.TestCase):
         self.assertEqual(tomllib.loads(restored)["model"], "mine")
         self.assertEqual(warnings, [])
 
+    def test_restore_only_owns_latest_typed_value_and_contiguous_history(self):
+        def change(before, after):
+            return {"path": "model", "installed_value": after, "previous_present": True, "previous_value": before}
+        history = [change("user", "A"), change("other", "B"), change("B", "C")]
+        for current, expected in (("A", "A"), ("B", "B"), ("C", "other")):
+            result, warnings = restore_updates(f'model = "{current}"\n', history)
+            self.assertEqual(tomllib.loads(result)["model"], expected)
+            self.assertEqual(bool(warnings), current != "C")
+        self.assertEqual(restore_updates("", history)[0], "")
+        self.assertEqual(restore_updates("model = 1\n", [change(False, True)])[0], "model = 1\n")
+
     def test_updates_root_dotted_key_without_duplicate_table(self):
         original = 'agents.enabled = false\n'
         updated, _ = apply_updates(

@@ -49,9 +49,9 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual(snapshot.effective_remaining_percent, 25)
         self.assertEqual(snapshot.band, "yellow")
 
-    def test_healthy_primary_and_weekly_windows_allow_standard_capacity(self):
+    def test_healthy_unknown_duration_windows_allow_standard_capacity(self):
         snapshot = snapshot_from_result(
-            {"rateLimits": {"primary": {"usedPercent": 14}, "secondary": {"usedPercent": 54}}}
+            {"rateLimits": {"primary": {"usedPercent": 14}, "secondary": {"usedPercent": 49}}}
         )
         self.assertEqual(snapshot.band, "green")
 
@@ -417,6 +417,156 @@ class AccessRecordTests(unittest.TestCase):
                 with redirect_stdout(output):
                     main(["status", "--refresh"])
                 self.assertIn(f"Quota band: {band} ({word})", output.getvalue())
+
+    def test_missing_duration_only_defaults_for_banding(self):
+        for permission in (True, "legacy"):
+            for remaining, band in ((25, "red"), (40, "yellow"), (9, "critical")):
+                raw = account()
+                if permission == "legacy":
+                    del raw["ordinaryUsageAllowed"]
+                raw["rateLimits"]["secondary"] = {"usedPercent": 100 - remaining, "resetsAt": int(time.time())+20}
+                snap = snapshot_from_result(raw)
+                self.assertEqual(snap.band, band)
+                self.assertFalse(snap.verified_shape())
+        self.assertTrue(self.read(account(False)).blocked)
+        self.assertTrue(self.read(raw).blocked)
+
+    def test_overlap_partial_release_restart_and_stale_observation(self):
+        def observe(**changes):
+            raw = account()
+            raw["rateLimits"].update(changes)
+            return self.read(raw)
+        for first, last in ((dict(spendControlReached=False), dict(rateLimitReachedType=None)),
+                            (dict(rateLimitReachedType=None), dict(spendControlReached=False))):
+            denied = observe(spendControlReached=True, rateLimitReachedType="member")
+            self.assertEqual(len(denied.limits), 2)
+            self.assertEqual(observe(**first).band, "critical")
+            self.assertTrue(q.cached_quota().blocked)
+            self.assertFalse(self.read(account(identity="two")).blocked)
+            self.assertTrue(observe().blocked)
+            stale = account()
+            stale["rateLimits"].update(last, individualLimit={"limit": "5", "remainingPercent": 0})
+            q._record_access(snapshot_from_result(stale), 1)
+            self.assertTrue(observe(individualLimit={"limit": "5", "remainingPercent": 50}).blocked)
+            self.assertFalse(observe(**last).blocked)
+        self.assertTrue(self.read(account(False)).blocked)
+        self.assertTrue(observe(spendControlReached=True).blocked)
+        self.assertEqual(observe().restriction, "spend_control")
+        self.assertFalse(observe(spendControlReached=False).blocked)
+
+    def test_repeat_denial_retains_both_windows_even_out_of_order(self):
+        for reverse in (False, True):
+            single = account()
+            single["rateLimits"].pop("secondary")
+            single["rateLimits"]["spendControlReached"] = True
+            both = account()
+            both["rateLimits"]["spendControlReached"] = True
+            self.assertTrue(self.read(single).blocked)
+            self.assertTrue(self.read(both).blocked)
+            if reverse:
+                q._record_access(snapshot_from_result(single), 1)
+            single["rateLimits"]["spendControlReached"] = False
+            self.assertEqual(self.read(single).restriction, "spend_control")
+            both["rateLimits"]["spendControlReached"] = False
+            self.assertFalse(self.read(both).blocked)
+
+    def test_malformed_sibling_does_not_obscure_denial(self):
+        for reverse in (False, True):
+            with self.subTest(bucket_is_valid=reverse):
+                self.check_malformed_sibling(reverse)
+
+    def check_malformed_sibling(self, reverse):
+        raw = account()
+        raw["rateLimits"]["spendControlReached"] = True
+        if reverse:
+            raw["rateLimitsByLimitId"] = {"codex": raw.pop("rateLimits")}
+            raw["rateLimits"] = []
+        else:
+            raw["rateLimitsByLimitId"] = []
+        denial = self.read(raw)
+        self.assertEqual(denial.band, "critical")
+        self.assertFalse(denial.verified_shape())
+        self.assertNotIn("denial_windows", denial.to_dict())
+        with closing(sqlite3.connect(q._access_path())) as db:
+            self.assertEqual(db.execute("SELECT windows FROM restrictions WHERE hold='spend_control'").fetchall(),
+                             [(2,)])
+        self.assertEqual(self.read(account()).restriction, "spend_control")
+        clear = account()
+        clear["rateLimits"]["spendControlReached"] = False
+        partial = copy.deepcopy(clear)
+        del partial["rateLimits"]["secondary"]
+        rejected = self.read(partial)
+        self.assertEqual((rejected.band, rejected.blocked), ("critical", True))
+        self.assertFalse(self.read(clear).blocked)
+
+    def test_malformed_mirror_preserves_weekly_denial_but_cannot_authorize_release(self):
+        raw = account()
+        weekly = raw["rateLimits"].pop("secondary")
+        raw["rateLimits"] = {"primary": weekly, "rateLimitReachedType": "weekly"}
+        raw["rateLimitsByLimitId"] = {"codex": []}
+        self.assertTrue(self.read(raw).blocked)
+        raw["rateLimits"]["rateLimitReachedType"] = None
+        self.assertTrue(self.read(raw).blocked)
+        five_hour = account()
+        del five_hour["rateLimits"]["secondary"]
+        five_hour["rateLimits"]["rateLimitReachedType"] = None
+        self.assertEqual(self.read(five_hour).restriction, "limit_reached")
+        del raw["rateLimitsByLimitId"]
+        self.assertFalse(self.read(raw).blocked)
+
+    def test_conflicting_views_and_untrusted_windows_do_not_unlock(self):
+        raw = account()
+        raw["rateLimits"]["spendControlReached"] = True
+        raw["rateLimitsByLimitId"] = {"codex": dict(raw["rateLimits"], spendControlReached=False)}
+        self.assertTrue(self.read(raw).blocked)
+        good = account()
+        good["rateLimits"]["spendControlReached"] = False
+        for malformed in ({"windowDurationMins": None}, {"resetsAt": 1}):
+            partial = copy.deepcopy(good)
+            partial["rateLimits"]["secondary"].update(malformed)
+            self.assertTrue(self.read(partial).blocked)
+        self.assertFalse(self.read(good).blocked)
+
+    def legacy_database(self, empty=False):
+        with closing(sqlite3.connect(q._access_path())) as db, db:
+            db.execute(f"PRAGMA application_id={q.ACCESS_ID}")
+            db.execute("CREATE TABLE access (id INTEGER PRIMARY KEY, observed INTEGER, hold TEXT, digest TEXT NOT NULL)")
+            db.execute("CREATE TABLE restrictions (scope TEXT PRIMARY KEY, hold TEXT NOT NULL, windows INTEGER)")
+            if not empty:
+                db.execute("INSERT INTO access VALUES (1,1,'spend_control','legacy')")
+                db.execute("INSERT INTO restrictions VALUES (?,'spend_control',2)", (snapshot_from_result(account()).scope,))
+
+    def test_migrate_and_reopen_v0_without_losing_existing_hold(self):
+        self.legacy_database()
+        self.assertEqual(self.read(account()).restriction, "spend_control")
+        self.assertTrue(self.read(account()).blocked)
+        with closing(sqlite3.connect(q._access_path())) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(db.execute("SELECT hold,windows FROM restrictions").fetchall(), [("spend_control",2)])
+        good = account()
+        good["rateLimits"]["spendControlReached"] = False
+        self.assertFalse(self.read(good).blocked)
+
+    def test_empty_v0_migrates(self):
+        self.legacy_database(empty=True)
+        self.assertFalse(self.read(account()).blocked)
+        self.assertEqual(q.get_quota().source, "cache")
+
+    def test_migration_failure_rolls_back_ddl_and_keeps_original(self):
+        self.legacy_database()
+        before = q._access_path().read_bytes()
+        with patch.object(q, "_fingerprint", side_effect=OSError("interrupted")):
+            self.assertTrue(self.read(account()).blocked)
+        self.assertEqual(q._access_path().read_bytes(), before)
+        self.assertEqual(self.read(account()).restriction, "spend_control")
+
+    def test_unrecognized_v0_not_migrated(self):
+        self.legacy_database()
+        with closing(sqlite3.connect(q._access_path())) as db, db:
+            db.execute("ALTER TABLE restrictions ADD COLUMN unrelated TEXT")
+        before = q._access_path().read_bytes()
+        self.assertTrue(self.read(account()).blocked)
+        self.assertEqual(q._access_path().read_bytes(), before)
 
     def test_v1_access_file_is_restricted_and_not_rewritten(self):
         path = q._access_path()

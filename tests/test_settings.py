@@ -4,10 +4,14 @@ import json
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
 from codex_copilot import settings
+from codex_copilot.cli import main
+from codex_copilot.quota import snapshot_from_result
 from tests.test_native import environment
 
 
@@ -63,10 +67,71 @@ class SettingsTests(unittest.TestCase):
 
     def test_unknown_stored_value_uses_the_legacy_mapping(self):
         self.write("profile.json", {"profile": "balanced"})
-        self.write("settings.json", {"review_model": "bogus"})
+        path = self.write("settings.json", {"review_model": "bogus"})
         self.assertEqual(settings.active_review_model(), "auto")
-        self.assertEqual(json.loads((self.state / "settings.json").read_text(encoding="utf-8")),
-                         {"review_model": "auto"})
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"review_model": "bogus"})
+
+    def test_migration_failure_preserves_critical_status_json(self):
+        self.write("profile.json", {"profile": "premium"})
+        snapshot = snapshot_from_result({"rateLimits": {"primary": {"usedPercent": 1},
+                                                          "rateLimitReachedType": "weekly"}})
+        output, errors = StringIO(), StringIO()
+        with patch("codex_copilot.cli.get_quota", return_value=snapshot), patch(
+            "codex_copilot.settings.os.link", side_effect=OSError("private detail")
+        ), redirect_stdout(output), redirect_stderr(errors):
+            self.assertEqual(main(["status", "--json"]), 0)
+        self.assertEqual(json.loads(output.getvalue())["band"], "critical")
+        self.assertEqual(json.loads(output.getvalue())["review_model"], "astra")
+        self.assertIn("could not migrate", errors.getvalue())
+        self.assertNotIn("private detail", errors.getvalue())
+        self.assertFalse((self.state / "settings.json").exists())
+
+    def test_explicit_setting_preserves_other_fields(self):
+        path = self.write("settings.json", {"review_model": "bogus", "other": {"value": 2}})
+        settings.set_review_model("sol")
+        self.assertEqual(json.loads(path.read_text()), {"review_model": "sol", "other": {"value": 2}})
+
+    def test_existing_unsafe_files_are_preserved(self):
+        self.write("profile.json", {"profile": "premium"})
+        path = self.state / "settings.json"
+        for raw in ("broken json", "[]"):
+            with self.subTest(raw=raw):
+                path.write_text(raw)
+                self.assertEqual(settings.active_review_model(), "astra")
+                with self.assertRaises(ValueError):
+                    settings.set_review_model("sol")
+                self.assertEqual(path.read_text(), raw)
+        path.unlink()
+        path.mkdir()
+        self.assertEqual(settings.active_review_model(), "astra")
+        with self.assertRaises(ValueError):
+            settings.set_review_model("sol")
+        path.rmdir()
+        path.symlink_to(self.state / "missing")
+        self.assertEqual(settings.active_review_model(), "astra")
+        with self.assertRaises(ValueError):
+            settings.set_review_model("sol")
+        self.assertTrue(path.is_symlink())
+
+    def test_fixed_temporary_name_is_untouched(self):
+        self.write("profile.json", {"profile": "premium"})
+        fixed = self.state / "settings.tmp"
+        fixed.write_text("other data")
+        self.assertEqual(settings.active_review_model(), "astra")
+        settings.set_review_model("sol")
+        self.assertEqual(fixed.read_text(), "other data")
+
+    def test_concurrent_new_settings_win_migration(self):
+        self.write("profile.json", {"profile": "premium"})
+        real_link = os.link
+
+        def concurrent_create(source, target):
+            Path(target).write_text('{"review_model": "sol"}')
+            real_link(source, target)
+
+        with patch("codex_copilot.settings.os.link", side_effect=concurrent_create):
+            self.assertEqual(settings.active_review_model(), "sol")
+        self.assertEqual(json.loads((self.state / "settings.json").read_text()), {"review_model": "sol"})
 
     def test_set_review_model_validates_and_round_trips(self):
         with self.assertRaises(ValueError):

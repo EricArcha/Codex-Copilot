@@ -22,11 +22,11 @@ A task is heavy if any of these holds. Otherwise it is light (L1: local and obje
 - It migrates data or does something irreversible.
 - It has 2 or more viable approaches to choose between.
 
-L3 is always heavy. Never downgrade a task because quota is low.
+Treat high-impact changes such as permission boundaries, managed installation, or irreversible migrations as L3 (always heavy). Other heavy tasks are L2. L1 needs independent review for behavior changes, regressions, shared paths or when required by the user or project. Never downgrade because quota is low.
 
 ## 2. Read quota
 
-At kickoff and before every child dispatch, run `codex-copilot status --json` (cached for 60 seconds). Use `band_label`:
+At kickoff and before every child dispatch, run `codex-copilot status --json` (cached for 60 seconds). A hard limit or `ordinary_usage_blocked` always takes precedence. Missing JSON is a failed check, not a quota band. Use `band_label`:
 
 - `enough`: proceed.
 - `tight`: a task already started (heavy: the user confirmed its spec; light: its plan.md exists) may finish within the caps in plan.md, fixes and review included. Start no new heavy task.
@@ -52,11 +52,13 @@ Use roles by exact name. Read-only children return summaries and never write.
 
 - Explore: `copilot_scout` (Luna High).
 - Write: `copilot_terra_worker` (Terra High). One writer at a time, steps in order.
-- Review: one independent reviewer. Take its role from `review_roles` in `status --json`: `review` for L1 and L2, `final_review` for L3. Do not infer it from the plan type.
+- Review: for the first review take the role from `review_roles` in `status --json`: `review` for L1 and L2, `final_review` for L3. Do not infer it from the plan type.
+
+Before counting or dispatching, verify the selected role is loaded and the executing client lists its exact model and effort. Use that client's role list and catalog (`codex debug models` for the matching CLI). Reuse evidence while client and role stay unchanged. PATH-only doctor results cannot establish Desktop support. If unverified, pause the affected call and explain the gap. Missing unrelated models do not block it. Never silently substitute.
 
 Give each child only its own steps and acceptance commands. The reviewer also gets the frozen spec and the decision log. Scouts and writers never get the spec.
 
-After every read-only child, run `git status --porcelain`. If it changed, stop and report.
+Compare `git status --porcelain` before and after every read-only child. Stop and report changes. This cannot detect edits within an already modified file or prove sandbox enforcement. For reviews also compare the candidate trees.
 
 ## 5. Budget
 
@@ -65,11 +67,13 @@ After every read-only child, run `git status --porcelain`. If it changed, stop a
 | L1 | 2 calls (writer, reviewer) only when independent review is required | 0 |
 | Heavy | 2 calls (Terra, reviewer) | 1 |
 
-One fix round is one writer call plus one reviewer re-check. Before each dispatch, update the counters in plan.md and record the quota band. Log every dispatch and every quota stop in the plan.md table. At the cap, stop and ask the user.
+One fix round continues the original writer session once and the original reviewer session once. Keep the original role, model and effort even if preferences or plan type change. Recheck quota and capability. If the original session cannot be verified or resumed, pause with the remaining budget intact. A new agent using the same model is not a continuation.
+
+After these checks and before each dispatch, update counters and log the quota band and role pins in plan.md. Add the session reference when returned. Log stops without consuming calls. At the cap, stop before any extra call and ask the user.
 
 ## 6. Accept
 
-Run each step's acceptance command. Freeze the candidate with the snapshot command in task-files.md (it leaves your index alone and excludes the task files) and give the reviewer the tree hash. The reviewer runs the same command and compares hashes. Write the verdict in plan.md. Turn P0 and P1 findings into fix steps; record P2 only.
+Run each step's acceptance command. Freeze the candidate with `tools/snapshot.py` per task-files.md. Give the reviewer the hash and command to recompute at review start and end. On failure or drift, record the gap and withhold the verdict. Write the verdict in plan.md. Turn P0 and P1 findings into fix steps. Record P2 only.
 
 ## 7. Archive
 

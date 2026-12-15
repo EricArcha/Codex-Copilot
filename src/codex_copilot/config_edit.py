@@ -182,17 +182,16 @@ def restore_updates(text: str, recorded: list[dict[str, Any]]) -> tuple[str, lis
         by_path.setdefault(item["path"], []).append(item)
     for path, items in by_path.items():
         now = get_path(current, path)
-        record = next((i for i in items if now is not MISSING and now == i["installed_value"]), None)
-        if record is None:
+        record = items[-1]
+        if type(now) is not type(record["installed_value"]) or now != record["installed_value"]:
             warnings.append(f"Preserved user-modified config key: {path}")
             continue
-        # Several installs may have changed one key; follow them back to the user's original.
-        seen = [record]
-        while record["previous_present"]:
-            earlier = next((i for i in items if i not in seen and i["installed_value"] == record["previous_value"]), None)
-            if earlier is None:
+        # Only an unbroken chronological chain can still belong to the installer.
+        for earlier in reversed(items[:-1]):
+            value = record["previous_value"]
+            if (not record["previous_present"] or type(value) is not type(earlier["installed_value"])
+                    or value != earlier["installed_value"]):
                 break
-            seen.append(earlier)
             record = earlier
         updates[path] = record["previous_value"] if record["previous_present"] else MISSING
     lines = text

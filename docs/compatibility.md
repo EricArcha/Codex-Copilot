@@ -31,6 +31,10 @@ earlier versions of this file.
   live observation stays `source=app-server` even when the cache cannot be
   written. Cached observations are labelled and bound to 60 seconds.
 - Diagnostic prose is not a parsing interface.
+- Source verification compares product blobs with the checkout, accounting for
+  the declared CRLF conversion of the Windows launcher. The copied distribution
+  must still byte-match its source. A complete installation does not establish
+  support for a particular role in Desktop. Check that client before dispatch.
 
 ## Installer, schema and rollback
 
@@ -64,6 +68,25 @@ earlier versions of this file.
 written again. `auto` selects the Astra reviewer roles on Pro plans (including
 Pro variants such as Pro Lite) and Sol elsewhere. `status --json` reports the
 roles the workflow must use.
+
+Automatic migration only creates a missing settings file. Unrecognized files
+are preserved. A migration warning goes to stderr and the in-memory preference
+still applies. Explicit changes preserve other fields of a valid JSON object.
+
+## Quota database upgrade
+
+The first successful observation migrates a recognized v0 quota-access.sqlite3
+in one transaction to user_version 2. The restrictions key is (scope, hold).
+Each known denial survives until a comparable observation for that account
+explicitly clears that particular reason. Missing duration can inform a band
+but cannot prove that a restriction has cleared. The migration cannot recover
+evidence already lost by an earlier writer.
+
+The experimental v1 format and unknown formats remain untouched. Migration
+failure rolls back and blocks use of stale positive observations. Keep the
+database for diagnosis. Older 2.0.0 clients reject v2, so update all clients
+sharing a state directory. This version number is independent of the installer
+manifest and the retired execution ledger.
 
 ## Quota thresholds
 

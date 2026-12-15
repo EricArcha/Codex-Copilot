@@ -216,3 +216,20 @@ class SkillEntryTests(unittest.TestCase):
         for entry in ("codex-copilot", "codex-copilot-plan", "codex-copilot-handoff"):
             content = (base.parent / entry / "SKILL.md").read_text()
             self.assertIn("references/task-files.md", content)
+
+    def test_installed_review_and_handoff_contract(self):
+        installer.install()
+        base = self.helper.parents[1]
+        self.assertTrue((base / "tools/snapshot.py").is_file())
+        main = (base / "SKILL.md").read_text(encoding="utf-8")
+        templates = (base / "references/task-files.md").read_text(encoding="utf-8")
+        handoff = (base.parent / "codex-copilot-handoff/SKILL.md").read_text(encoding="utf-8")
+        for text in ("Before counting or dispatching", "executing client", "exact model and effort",
+                     "original writer session", "original reviewer session", "preferences or plan type change",
+                     "remaining budget intact", "tools/snapshot.py", "review start and end"):
+            self.assertIn(text, main)
+        self.assertIn("session reference", templates)
+        self.assertIn("snapshot.py", templates)
+        self.assertNotIn("git write-tree", templates)
+        self.assertIn("session references", handoff)
+        self.assertIn("PAUSED", handoff)

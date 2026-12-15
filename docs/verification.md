@@ -1,5 +1,38 @@
 # Verification evidence
 
+## Reliability audit of 3a2e9aa — 2026-12-15
+
+These are pre-fix observations, not acceptance results.
+
+- F1 and F4 (synthetic RPCs). Clearing spend alone lost a simultaneous member
+  limit. An ordinary denial followed by spend also lost spend on a later read.
+  With 25% left in a secondary window of missing duration, legacy reported
+  yellow and explicit permission returned unknown instead of red.
+- F3 and S5 (isolated files). Failed legacy preference migration hid a critical
+  JSON result. An existing settings object with unrelated content was replaced.
+- S1 and S2 (isolated CLI). Directly uninstalling a cc3a8ae install left
+  multi_agent enabled. Selecting a previous managed model after upgrade caused
+  uninstall to overwrite that later user choice.
+- S3 (fault injection). A source check failed after configuration was written.
+  Rollback erased a concurrent edit. S4 (clean clone). The prescribed CRLF
+  checkout of bin/codex-copilot.cmd was misclassified as modified.
+- F2 (temporary Git repository). An unborn nested repository broke git add.
+  The shell recipe still returned success with the baseline tree. Porcelain
+  alone also cannot distinguish edits to an already modified path.
+- S6 and F5 (workflow inspection and synthetic catalog). Status selected an
+  unavailable role without a required client check. Reapplying the latest
+  preference at recheck could replace the original reviewer. F6 (CLI and
+  documentation comparison). Both guides promised JSON fields in text mode,
+  unconditional stops on tight and independent review without the red exception.
+- Checked [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+  on 2026-12-15. Agent files can pin model and effort but cannot impose a
+  separate sandbox. Reusing the same session depends on the active client's
+  capabilities. Cross-chat session availability is not assumed.
+- Independent review of tree 767b79e reproduced three further cases. A repeat
+  denial with two windows kept only the first single-window evidence. A broken
+  bucket map hid a valid spend denial. Failure to journal a config backup
+  rolled back a user's concurrent change before the installer had written.
+
 ## 2.0.0 — 2026-12-15
 
 - Official sources fetched 2026-12-15:

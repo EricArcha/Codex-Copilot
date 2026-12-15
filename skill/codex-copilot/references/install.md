@@ -20,6 +20,10 @@ Review model: `codex-copilot set review-model auto|sol|astra`. `auto` uses Astra
 
 ## Diagnose
 
+Update all clients sharing the state directory together. Successful quota recording migrates recognized v0 quota databases to v2. Old 2.0.0 readers reject v2. Preserve a blocked database for diagnosis. A preference migration warning on stderr can accompany valid quota JSON.
+
+Before counting a dispatch verify the selected role, model and effort in the executing client. Check the loaded role definition as well as the catalog. A PATH CLI warning for an unrelated role does not invalidate the installation. If Desktop support is missing or uncertain, pause the affected dispatch without substituting another agent.
+
 `codex-copilot doctor --skip-quota --json` reports `installation_state` (`complete`, `incomplete` or `skill-only`), failed `checks` and `config_checks`. Report the exact failing key; do not dispatch missing or invalid roles. `codex debug models` shows which models the executing CLI lists. Desktop's bundled CLI can differ from the one on PATH. `codex-copilot status --refresh --json` should show real quota windows with `source` app-server. If the quota read fails, the band is `unknown`.
 
 ## PATH

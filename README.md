@@ -29,7 +29,7 @@
 
 - **A plan before the code.** Small fixes happen right away. Big ones start with a spec you approve, then a step-by-step plan where every step has a runnable check.
 - **Cheap hands, one accountable writer.** Luna explores, Terra writes, and one independent reviewer checks a frozen snapshot. Your main chat stays on design and decisions.
-- **Honest about allowance.** Before every dispatch it reads your quota. When it gets tight it stops and tells you, instead of leaving a half-finished change behind.
+- **Honest about allowance.** Before every dispatch it reads your quota. On tight quota, started tasks can continue within budget. New heavy tasks wait. Hard limits stop work with a checkpoint.
 - **Progress lives in your repo.** Specs and plans sit in `.codex-copilot/tasks/`, so a new chat can pick up where you left off.
 
 ## Install
@@ -45,10 +45,10 @@ On Windows, type `py -3` where the line says `python3`.
 Then check it, and open a fresh chat in Desktop so the Skills reload:
 
 ```bash
-codex-copilot doctor
+codex-copilot doctor --json
 ```
 
-Look for `"ok": true` and `"installation_state": "complete"`. The installer prints the launcher's full path if your shell cannot find `codex-copilot` yet. It does not change your `PATH` unless you pass `--add-to-path`, and it never edits settings it does not own.
+Look for `"ok": true` and `"installation_state": "complete"`. The installer prints the launcher's full path if your shell cannot find `codex-copilot` yet. It does not change your `PATH` unless you pass `--add-to-path` on Windows, and it never edits settings it does not own.
 
 ## Try it
 
@@ -75,7 +75,7 @@ Five, and that is on purpose.
 | Command | What it does |
 | --- | --- |
 | `codex-copilot doctor` | Check the install. Start here if a Skill is missing. |
-| `codex-copilot status` | Show quota windows, the current band, and who reviews. |
+| `codex-copilot status --json` | Show quota windows, the current band, and who reviews. |
 | `codex-copilot set review-model auto\|sol\|astra` | Choose the reviewer. `auto` uses Astra on Pro plans, Sol elsewhere. On Business Premium, set `astra` yourself. |
 | `codex-copilot install` | Install or upgrade from this checkout. |
 | `codex-copilot uninstall` | Remove managed files and restore settings you did not change. |
@@ -86,17 +86,21 @@ Five, and that is on purpose.
 classify  →  plan (spec first if heavy)  →  Terra writes  →  one independent review  →  stop at the caps
 ```
 
-Every step carries a command you can run yourself. Findings turn into one bounded fix round, not an endless loop; when a check fails twice in a row, Copilot stops and asks instead of guessing.
+Every step carries a command you can run yourself. L1 defaults to zero fix rounds. Heavy tasks allow one by default, with the original writer and reviewer. Two consecutive acceptance failures on a step pause the task.
 
 ## Small on purpose
 
-- The Skill is about 1,900 words; the CLI is about 2,500 lines of stdlib Python. Both budgets are enforced in CI, and raising one needs a written reason.
-- One writer at a time. Reviews are independent, never self-graded.
+- The main Skill and references have a 3,500-word limit. CLI source is capped at 3,000 lines of stdlib Python. Both budgets are enforced in CI, and raising one needs a written reason.
+- One writer at a time. Red permits no children. Only a local light fix eligible for self-review with runnable tests and unchanged contracts and shared paths can proceed in the parent.
 - No run ledger, no daemon, no API key. Your ChatGPT login and your repo are the state.
 
-## Upgrading from 1.x
+## Upgrade and uninstall
 
 Finish or abandon any running 1.x managed task first — it cannot continue under 2.0. Settings migrate on first use, retired roles are removed unless you edited them, and your old `~/.codex-copilot` data stays on disk. Details in [install and troubleshooting](skill/codex-copilot/references/install.md).
+
+Run `python3 bin/codex-copilot.py install` from an updated checkout. The first successful quota recording transactionally upgrades the local quota database from v0 to v2, preserving known restrictions separately. Older 2.0.0 readers cannot use v2. Update all copies sharing a state directory. If migration fails, keep the old database, pause dispatch and inspect diagnostics.
+
+Only run the following command to uninstall.
 
 ```bash
 codex-copilot uninstall

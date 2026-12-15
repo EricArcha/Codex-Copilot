@@ -305,6 +305,47 @@ class InstallerTests(unittest.TestCase):
         manifest["version"] = "1.9.0"
         installer.manifest_path().write_text(json.dumps(manifest), encoding="utf-8")
 
+    def test_direct_uninstall_uses_legacy_active_keys_and_leaves_user_tier(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
+            install()
+            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
+            extra = 'model = "B"\nmodel_reasoning_effort = "high"\nservice_tier = "default"\n'
+            config.write_text(extra + config.read_text().replace("fast_mode = false",
+                              "fast_mode = false\nmulti_agent = true"))
+            self.legacy_manifest([dict(path=key, installed_value=now, previous_present=before is not None,
+                                       previous_value=before) for key, now, before in [
+                ("features.multi_agent", True, False), ("model", "B", "mine"),
+                ("model_reasoning_effort", "high", None), ("service_tier", "default", "fast")]])
+            uninstall()
+            values = tomllib.loads(config.read_text())
+            self.assertEqual(values["model"], "mine")
+            self.assertFalse(values["features"]["multi_agent"])
+            self.assertNotIn("model_reasoning_effort", values)
+            self.assertEqual(values["service_tier"], "default")
+            self.assertFalse(installer.manifest_path().exists())
+
+    def test_upgrade_user_reselects_previous_model_and_residue_does_not_restore_twice(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
+            install()
+            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
+            config.write_text('model = "B"\n' + config.read_text())
+            self.legacy_manifest([dict(path="model", installed_value="B", previous_present=True, previous_value="mine")])
+            manifest = load_manifest()
+            manifest["retired_config_changes"] = [dict(path="model", installed_value="A",
+                                                       previous_present=True, previous_value="mine")]
+            installer.manifest_path().write_text(json.dumps(manifest))
+            install()
+            config.write_text(config.read_text().replace('"B"', '"A"'))
+            edited = config.parent / "agents" / AGENT_FILES[0]
+            edited.write_text("# user edit")
+            uninstall()
+            self.assertEqual(tomllib.loads(config.read_text())["model"], "A")
+            self.assertEqual(load_manifest()["retired_config_changes"], [])
+            edited.unlink()
+            config.write_text(config.read_text().replace('"A"', '"B"'))
+            uninstall()
+            self.assertEqual(tomllib.loads(config.read_text())["model"], "B")
+
     def test_uninstall_removes_a_retired_1x_key_the_user_did_not_have(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
             install()

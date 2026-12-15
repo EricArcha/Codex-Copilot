@@ -1,0 +1,67 @@
+"""Exercise the actual Skill entry point against isolated Git repositories."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+TOOL = Path(__file__).resolve().parents[1] / "skill/codex-copilot/tools/snapshot.py"
+
+
+class SnapshotTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())) / "中文 project"
+        self.root.mkdir()
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        self.git("init", "-q")
+        self.task = self.root / ".codex-copilot" / "plan.md"
+        self.task.parent.mkdir()
+        self.task.write_text("initial")
+        (self.root / "removed").write_text("old")
+        self.changed = self.root / "tracked"
+        self.changed.write_text("old")
+        self.git("add", "-A")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "-c", "commit.gpgSign=false", "commit", "-qm", "baseline")
+        self.index = self.root / ".git/index"
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.root, env=self.env)
+
+    def run_tool(self, cwd=None):
+        return subprocess.run([sys.executable, "-I", str(TOOL)], env=self.env,
+                              cwd=cwd or self.root, text=True, capture_output=True)
+
+    def tree(self):
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 1)
+        return result.stdout.strip()
+
+    def test_complete_tree_excludes_task_files_and_preserves_staging(self):
+        self.changed.write_text("staged")
+        self.git("add", "tracked")
+        self.changed.write_text("edited")
+        (self.root / "removed").unlink()
+        (self.root / "new").write_text("new")
+        index = self.index.read_bytes()
+        tree = self.tree()
+        self.assertEqual(self.git("ls-tree", "-r", "--name-only", tree).splitlines(), [b"new", b"tracked"])
+        self.assertEqual(self.git("show", tree + ":tracked"), b"edited")
+        self.task.write_text("review in progress")
+        (self.task.parent / "other").write_text("ignored task")
+        self.assertEqual(self.tree(), tree)
+        (self.root / "late").write_text("drift")
+        self.assertNotEqual(self.tree(), tree)
+        self.assertEqual(self.index.read_bytes(), index)
+
+    def test_failed_add_or_wrong_directory_never_prints_a_tree(self):
+        self.git("init", "-q", "no-head")
+        index = self.index.read_bytes()
+        for cwd in (self.root, self.task.parent, self.root / "no-head"):
+            result = self.run_tool(cwd)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("Snapshot failed", result.stderr)
+            self.assertEqual(self.index.read_bytes(), index)
