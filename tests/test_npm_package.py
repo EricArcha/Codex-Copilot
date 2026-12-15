@@ -7,6 +7,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import venv
 from pathlib import Path
 
 from codex_copilot import VERSION
@@ -81,15 +82,47 @@ class NodeLauncher(unittest.TestCase):
         with tarfile.open(tarball) as archive:
             archive.extractall(cache, filter="data")
         Path(self.env["CODEX_HOME"]).mkdir(parents=True)
+        install_env = self.env
+        if os.name == "nt":
+            # Force the last Windows candidate while retaining native where.exe.
+            scripts = Path(self.temp.name) / "python fallback" / "Scripts"
+            venv.EnvBuilder(with_pip=False).create(scripts.parent)
+            shutil.copyfile(scripts / "python.exe", scripts / "python3.exe")
+            system32 = Path(os.environ["SystemRoot"]) / "System32"
+            for name in ("py.exe", "python.exe"):
+                shutil.copyfile(system32 / "where.exe", scripts / name)
+            install_env = {**self.env, "PATH": os.pathsep.join(map(str, (scripts, system32)))}
         result = run([NODE, str(cache / "package" / "npm" / "codex-copilot.js"), "install", "--yes"],
-                     self.env, self.temp.name)
+                     install_env, self.temp.name)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("copy distribution:", result.stdout)
         shutil.rmtree(cache)
-        launcher = Path(self.env["CODEX_COPILOT_BIN_DIR"]) / ("codex-copilot.py" if os.name == "nt" else "codex-copilot")
-        installed = run([sys.executable, str(launcher), "--version"], self.env, self.temp.name)
+        launcher = Path(self.env["CODEX_COPILOT_BIN_DIR"]) / ("codex-copilot.cmd" if os.name == "nt" else "codex-copilot")
+        installed = run([str(launcher), "--version"], self.env, self.temp.name)
         self.assertEqual(installed.returncode, 0, installed.stderr)
         self.assertIn(VERSION, installed.stdout)
+        invalid = run([str(launcher), "--invalid-option"], self.env, self.temp.name)
+        self.assertEqual(invalid.returncode, 2)
+        if os.name == "nt":
+            fallback = run([str(launcher), "--version"], install_env, self.temp.name)
+            self.assertEqual(fallback.returncode, 0, fallback.stderr)
+            self.assertIn(VERSION, fallback.stdout)
+            invalid = run([str(launcher), "--invalid-option"], install_env, self.temp.name)
+            self.assertEqual(invalid.returncode, 2, invalid.stderr)
+        if os.name != "nt":
+            direct = run([sys.executable, str(launcher), "--version"], self.env, self.temp.name)
+            self.assertEqual(direct.returncode, 0, direct.stderr)
+            path = Path(self.temp.name) / "python path"
+            path.mkdir()
+            (path / "python").symlink_to(sys.executable)
+            for old_python3 in (False, True):
+                if old_python3:
+                    stub = path / "python3"
+                    stub.write_text("#!/bin/sh\nexit 1\n")
+                    stub.chmod(0o755)
+                fallback = run([str(launcher), "--version"], {**self.env, "PATH": str(path)}, self.temp.name)
+                self.assertEqual(fallback.returncode, 0, fallback.stderr)
+                self.assertIn(VERSION, fallback.stdout)
         manifest = json.loads((Path(self.env["CODEX_COPILOT_STATE_DIR"]) / "install.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["mode"], "copy")
         self.assertEqual(manifest["version"], VERSION)

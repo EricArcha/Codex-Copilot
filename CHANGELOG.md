@@ -3,6 +3,14 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Older entries also record product versions.
 
+## [2.1.1] - 2026-12-15
+
+### Fixed
+
+- Find a suitable Python when invoking the installed CLI directly, including
+  fallback candidates on POSIX and Windows.
+- Include npm launcher and package metadata in committed product checks.
+
 ## [2.1.0] - 2026-12-15
 
 ### Added

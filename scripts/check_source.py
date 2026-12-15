@@ -93,12 +93,12 @@ def check_product_tree(root: Path) -> None:
     try:
         result = subprocess.run(
             ["git", "status", "--porcelain=v1", "--untracked-files=all", "--",
-             "src", "skill", "agents", "bin", "VERSION"],
+             "src", "skill", "agents", "bin", "npm", "package.json", "VERSION"],
             cwd=root, capture_output=True, text=True, check=True, timeout=10,
         )
         ignored = subprocess.run(
             ["git", "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--",
-             "src", "skill", "agents", "bin", "VERSION"],
+             "src", "skill", "agents", "bin", "npm", "package.json", "VERSION"],
             cwd=root, capture_output=True, text=True, check=True, timeout=10,
         )
     except (OSError, subprocess.SubprocessError):

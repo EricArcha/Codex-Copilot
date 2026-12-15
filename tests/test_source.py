@@ -53,6 +53,39 @@ class SourceChecks(unittest.TestCase):
                 self.assertNotIn(name, str(caught.exception))
                 path.unlink()
 
+    def test_real_git_npm_and_package_states(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            def git(*args):
+                return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+            git("init", "--quiet")
+            git("config", "user.name", "Test")
+            git("config", "user.email", "test@example.invalid")
+            (root / "npm").mkdir()
+            (root / "npm" / "codex-copilot.js").write_text("original")
+            (root / "package.json").write_text("original")
+            (root / ".gitignore").write_text("npm/ignored.txt\n")
+            git("add", ".")
+            git("commit", "--quiet", "-m", "fixture")
+            source.check_product_tree(root)
+            for name in ("npm/codex-copilot.js", "package.json"):
+                path = root / name
+                path.write_text("changed")
+                with self.subTest(name=name, state="modified"), self.assertRaises(ValueError):
+                    source.check_product_tree(root)
+                git("add", name)
+                with self.subTest(name=name, state="staged"), self.assertRaises(ValueError):
+                    source.check_product_tree(root)
+                path.write_text("original")
+                git("add", name)
+            for name in ("npm/new.txt", "npm/ignored.txt"):
+                path = root / name
+                path.write_text("new")
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    source.check_product_tree(root)
+                path.unlink()
+            source.check_product_tree(root)
+
     def test_current_metadata_matches(self):
         from codex_copilot import VERSION
         self.assertEqual(source.validate(ROOT), VERSION)

@@ -1,5 +1,12 @@
 # Verification evidence
 
+## 2026-12-15: npm installation and committed-tree observations
+
+- On macOS, npm 2.1.0 installed successfully with only `python` available, but
+  invoking the installed CLI directly exited 127 because it required `python3`.
+- In a temporary clone, `check_source.py --committed` accepted changes to
+  `npm/codex-copilot.js` and `package.json`.
+
 ## npm default installation — 2026-12-15
 
 - Official source, fetched 2026-12-15 through the npm documentation repository

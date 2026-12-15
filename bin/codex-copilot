@@ -1,4 +1,13 @@
-#!/usr/bin/env python3
+#!/bin/sh
+'''true'
+for python in python3 python; do
+    if command -v "$python" >/dev/null 2>&1 && "$python" -c 'import sys; sys.exit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+        exec "$python" "$0" "$@"
+    fi
+done
+echo 'Codex-Copilot requires Python 3.11+ available as python3 or python.' >&2
+exit 127
+' '''
 from pathlib import Path
 import json
 import sys
