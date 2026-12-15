@@ -34,6 +34,8 @@
 
 ## 安装
 
+**平台支持**　2.1.1 支持 macOS、Windows 和 Linux。后续版本仅面向 macOS 开发，暂停 Windows 和 Linux 的适配工作。详见[兼容性说明](docs/compatibility.md)。
+
 一行命令。需要 Node.js 18+（用来跑 `npx`）、Python 3.11+，以及已用 ChatGPT 账号登录的 Codex CLI。
 
 ```bash

@@ -6,10 +6,13 @@ earlier versions of this file.
 
 ## Supported environment
 
-- Python 3.11+ with standard-library runtime dependencies on Windows, macOS
-  and Linux, inside Codex Desktop. CI runs Python 3.11–3.14 on all three
-  platforms. A newer Python needs validation; no automatic future
-  compatibility is claimed.
+- Through 2.1.1, Codex-Copilot supports macOS, Windows and Linux. The
+  2.1.1 test matrix covers Python 3.11–3.14 on all three platforms.
+- After 2.1.1, macOS is the sole target for new development and release
+  validation. Windows and Linux adaptation is paused. Existing launchers
+  remain available, but future versions may diverge on those platforms.
+- Use Codex Desktop with Python 3.11+ and the standard library. Newer
+  Python versions require validation.
 - A Codex CLI on PATH and a ChatGPT login. The GPT-6.3 Astra roles need Codex
   CLI 0.177.1 or newer. The executing client's `codex debug models` decides
   whether a pinned model and effort are listed; missing capability stops the

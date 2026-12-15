@@ -34,6 +34,10 @@ A cat learns to spam the feeder button. Codex-Copilot checks the quota, gives Te
 
 ## Install
 
+**Platform support.** Version 2.1.1 supports macOS, Windows and Linux.
+After 2.1.1, development will focus exclusively on macOS. Windows and Linux
+adaptation is paused. See the [compatibility policy](docs/compatibility.md).
+
 One line. Needs Node.js 18+ (for `npx`), Python 3.11+, and a Codex CLI signed in with your ChatGPT account.
 
 ```bash

@@ -5,6 +5,10 @@ changing public behavior.
 
 Keep one writer. Match tests and review to the change, and fix findings before integrating.
 
+For versions after 2.1.1, develop and validate changes on macOS only. To keep
+delivery time down, defer Windows and Linux adaptation work. Keep the existing
+platform launchers and regression tests in place.
+
 ## Source checks
 
 Run `python3 scripts/check_source.py` before committing. It verifies the `VERSION`,

@@ -29,8 +29,14 @@ measurement, metrics or trace.
 4. Before relying on a Codex behavior (sandbox, plan mode, subagents, skills), confirm it
    in official documentation and record the URL and date below.
 
-Also keep: Python 3.11+ on Windows, macOS and Linux, standard library only; the npm
-launcher stays a dependency-free Node script. One writer by
+## Platform scope after 2.1.1
+
+Target macOS only for new development and acceptance testing. Pause Windows
+and Linux adaptation work. Retain the existing launchers and tests. Version
+2.1.1 remains the cross-platform baseline.
+
+Keep Python 3.11+ and the standard library on macOS. The npm launcher stays
+a dependency-free Node script. One writer by
 default. Never overwrite unknown user files or replace an entire Codex configuration;
 managed installation is transactional and rolls back. Keep `README.md` and `README.zh-CN.md`
 milestones aligned in newest-first order.
@@ -52,8 +58,8 @@ python3 scripts/check_source.py
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
-CI runs the same check with `--committed` and the full test matrix. Validate edited Skills
-with skill-creator's `quick_validate.py` (PyYAML required). On Windows PowerShell set
-`$env:PYTHONPATH = 'src'` and use `python -m unittest`. Installation experiments use all five
+CI runs the same check with `--committed`. The existing matrix still includes
+Windows and Linux for regression visibility. Validate edited Skills
+with skill-creator's `quick_validate.py` (PyYAML required). Installation experiments use all five
 path overrides in temporary directories; never change a persistent user PATH. Fix
 regressions in a new commit.
