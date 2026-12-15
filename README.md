@@ -11,19 +11,19 @@
 [![flow](https://img.shields.io/badge/flow-plan%20%E2%86%92%20build%20%E2%86%92%20review-2563eb?style=flat-square)](#how-it-works)
 [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-2563eb?style=flat-square)](README.zh-CN.md)
 
-## A 24-second look
+## We fixed the bug. The cat got smarter.
+
+A cat learns to spam the feeder button. Codex-Copilot checks the quota, gives Terra the fix, and asks an independent reviewer what happens at exactly one second.
 
 <p align="center">
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4">
-    <img src="videos/codex-copilot-demo/exports/codex-copilot-intro.gif" width="800" alt="Codex-Copilot: planning, cheap child agents, one independent review">
+  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/fish-demo/codex-copilot.mp4">
+    <img src="videos/fish-demo/preview.gif" width="768" alt="Watch the animated demo. A cat floods the feeder with clicks, Terra adds a cooldown, and a reviewer checks the one-second boundary.">
   </a>
 </p>
 <p align="center">
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4"><strong>Watch with sound (MP4)</strong></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-master.mp4">1080p · 60fps</a>
+  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/fish-demo/codex-copilot.mp4"><strong>▶ Watch the 30-second demo with sound</strong></a><br>
+  <sub>Animated demo · Chinese on-screen text · MP4 · 18 MB &nbsp;·&nbsp; <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4">Original 24-second intro</a></sub>
 </p>
-<p align="center"><sub>Assign work, watch it plan, check the result. The GIF is silent.</sub></p>
 
 ## What it gives you
 

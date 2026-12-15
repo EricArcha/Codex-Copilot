@@ -11,19 +11,19 @@
 [![流程](https://img.shields.io/badge/flow-%E8%A7%84%E5%88%92%20%E2%86%92%20%E5%AE%9E%E7%8E%B0%20%E2%86%92%20%E5%AE%A1%E6%9F%A5-2563eb?style=flat-square)](#怎么工作)
 [![English](https://img.shields.io/badge/Language-English-2563eb?style=flat-square)](README.md)
 
-## 24 秒看懂
+## 我修好了 BUG，猫进化了！
+
+猫学会了疯狂连点喂鱼按钮。Codex-Copilot 先查额度，再让 Terra 加上冷却时间。独立审查者追问了一句：“刚好 1 秒呢？”
 
 <p align="center">
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4">
-    <img src="videos/codex-copilot-demo/exports/codex-copilot-intro.gif" width="800" alt="Codex-Copilot 工作流：规划、便宜的子代理、一次独立审查">
+  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/fish-demo/codex-copilot.mp4">
+    <img src="videos/fish-demo/preview.gif" width="768" alt="观看动画演示。猫疯狂连点喂鱼按钮，Terra 加上冷却时间，独立审查者检查刚好 1 秒时的行为。">
   </a>
 </p>
 <p align="center">
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4"><strong>播放有声版 · MP4</strong></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-master.mp4">1080p · 60fps</a>
+  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/fish-demo/codex-copilot.mp4"><strong>▶ 观看 30 秒有声演示</strong></a><br>
+  <sub>流程动画 · 中文画面 · MP4 · 18 MB &nbsp;·&nbsp; <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4">原版 24 秒介绍</a></sub>
 </p>
-<p align="center"><sub>派活、看它规划、验收结果。GIF 无声。</sub></p>
 
 ## 它能给你什么
 
