@@ -12,18 +12,14 @@ SOL = "gpt-6.2-sol"
 TERRA = "gpt-6.1-terra"
 LUNA = "gpt-6-luna"
 
-DATA_MODEL = (SOL, "medium")
 ROLE_CONFIGURATION = MappingProxyType({
     "copilot_scout": (LUNA, "high"),
-    "copilot_investigator": (SOL, "medium"),
-    "copilot_planner": (SOL, "high"),
-    "copilot_worker": (SOL, "medium"),
     "copilot_terra_worker": (TERRA, "high"),
     "copilot_reviewer": (SOL, "high"),
-    "copilot_final_reviewer": (SOL, "high"),
+    "copilot_astra_reviewer": (ASTRA, "medium"),
     "copilot_astra_final_reviewer": (ASTRA, "high"),
 })
-WRITER_ROLES = frozenset({"copilot_worker", "copilot_terra_worker"})
+WRITER_ROLES = frozenset({"copilot_terra_worker"})
 
 
 def catalog() -> set[tuple[str, str]] | None:

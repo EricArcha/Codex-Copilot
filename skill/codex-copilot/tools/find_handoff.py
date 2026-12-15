@@ -34,13 +34,33 @@ def discover(root: Path) -> dict:
         raise ValueError
     found = {}
 
-    def collect(folder: Path) -> None:
+    documents = {}
+
+    def collect(folder: Path, task=False) -> None:
+        paired = []
+        if task:
+            for name in ("spec.md", "plan.md"):
+                path = folder / name
+                info = inspect_path(path)
+                if info is not None:
+                    if not 0 < info.st_size <= MAX_BYTES or not path.resolve(strict=True).is_relative_to(root):
+                        raise ValueError
+                    paired.append((path, info))
+        handoff = False
         for name in ("handoff.md", "HANDOFF.md"):
             path = folder / name
             info = inspect_path(path)
             if info is not None:
                 # Both spellings may identify the same file on Windows or macOS.
+                handoff = True
                 found.setdefault((info.st_dev, info.st_ino), (path, info))
+
+        if paired:
+            # One task is one choice even if a handoff also exists.
+            documents[folder] = [p.relative_to(root).as_posix() for p, _ in paired]
+            if not handoff:
+                path, info = paired[-1]
+                found[(info.st_dev, info.st_ino)] = (path, info)
 
     collect(root)
     local = root / ".codex-copilot"
@@ -52,10 +72,10 @@ def discover(root: Path) -> dict:
                 for index, entry in enumerate(entries):
                     if index >= MAX_TASKS:
                         raise ValueError
-                    if re.fullmatch(r"[A-Za-z0-9_-]+", entry.name):
+                    if entry.name != "archive" and re.fullmatch(r"[A-Za-z0-9_-]+", entry.name):
                         folder = tasks / entry.name
                         if inspect_path(folder, directory=True):
-                            collect(folder)
+                            collect(folder, task=True)
     if not found:
         return {"status": "none"}
     if len(found) > 1:
@@ -73,7 +93,10 @@ def discover(root: Path) -> dict:
     text = data.decode("utf-8-sig")
     if not text.strip():
         raise ValueError
-    return {"status": "one", "path": path.relative_to(root).as_posix(), "untrusted_text": text}
+    result = {"status": "one", "path": path.relative_to(root).as_posix(), "untrusted_text": text}
+    if path.parent in documents:
+        result["task_documents"] = documents[path.parent]
+    return result
 
 
 if __name__ == "__main__":

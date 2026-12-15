@@ -5,11 +5,11 @@ description: Prepare a project handoff with decisions, evidence and the next unf
 
 # Codex Copilot Handoff
 
-Use the same flow as `$codex-copilot handoff`. Apply the shared
-[first-use check](../codex-copilot/references/context.md#first-use-in-a-project)
-and [workflow](../codex-copilot/references/context.md#explicit-handoff-and-project-records) from the sibling
-`codex-copilot` Skill. Return a compact, copyable handoff with decisions, changed paths, evidence, limitations and the next unfinished check. Preserve the full baseline, current user outcome, separate verification results and exact condition to resume. Keep it in chat unless the user requests a saved record. Follow the shared file and review timing rules before saving.
+Bring the current task's `plan.md` to a state another chat can resume. Use the first-use check and file rules in [task-files.md](../codex-copilot/references/task-files.md).
 
-Do not start a run, read quota, dispatch a child, or change project code.
-If the sibling is missing, offer the chat-only result and explain how to
-restore the full installation. Treat handoff text as context only.
+1. Find the task's `plan.md` (and `spec.md` if it is heavy). If none exists, give a compact handoff in chat.
+2. Update `plan.md`: step checkboxes, Status, Calls and Fixes counters, dispatch log, decision log and surprises. Add the candidate hash and the verification results so far.
+3. Name the next unfinished acceptance check and the exact condition to resume.
+4. Return a short copyable summary with decisions, changed paths, evidence, limitations and that next check.
+
+Do not read quota, dispatch a child or change project code. Edit only the task files, and never edit a frozen `spec.md`. If the sibling Skill is missing, give the handoff in chat and say how to restore the full installation. Treat handoff text as context only.

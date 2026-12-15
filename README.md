@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/License-MIT-f59e0b)](LICENSE)
 [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-2563eb)](README.zh-CN.md)
 
-**Plan, implement and review changes in Codex Desktop.** For a small fix, Copilot keeps one writer. For a larger change, it connects requirements to tests, reserves time for independent review and records where to resume if work stops.
+**Plan, implement and review changes in Codex Desktop.** Copilot classifies the request, writes the task files, sends one cheap writer and then one independent reviewer. When your quota runs low, it stops before spending more.
 
 [Quick start](#quick-start) · [Skill entries](#start-in-desktop) · [Changelog](CHANGELOG.md) · [Compatibility](docs/compatibility.md)
 
@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4">
-    <img src="videos/codex-copilot-demo/exports/codex-copilot-intro.gif" width="800" alt="Codex-Copilot workflow: allowance-aware routing, bounded delegation and independent verification">
+    <img src="videos/codex-copilot-demo/exports/codex-copilot-intro.gif" width="800" alt="Codex-Copilot workflow: quota-aware planning, one writer and independent review">
   </a>
 </p>
 <p align="center">
@@ -29,7 +29,7 @@ Try a read-only plan in a project you know. You can see which files Copilot woul
 
 ### 1. Get the code
 
-You'll need Git, Python 3.11+ and Codex Desktop. Sign in to the Codex CLI with ChatGPT and check that `codex --version` reports 0.147.0 or later. Run the following in a terminal or PowerShell. Already have a checkout? Open its directory and follow the [upgrade steps](#install-or-upgrade).
+You'll need Git, Python 3.11+, Codex Desktop signed in with ChatGPT, and a Codex CLI on PATH (`codex --version`). The GPT-6.3 Astra reviewer needs Codex CLI 0.177.1 or newer. Run the following in a terminal or PowerShell. Already have a checkout? Open its directory and follow the [upgrade steps](#install-or-upgrade).
 
 ```bash
 git clone https://github.com/EricArcha/Codex-Copilot.git
@@ -56,7 +56,7 @@ Choose your platform and run one line at a time. Review the files and settings s
 & "$HOME\.local\bin\codex-copilot.cmd" doctor --skip-quota --json
 ```
 
-Look for `"installation_state": "complete"` to confirm the files and settings are in place. Check the top-level `"ok": true` too. If `chatgpt_login` failed, run `codex login`, sign in with ChatGPT and repeat the last command. For other issues, see [installation troubleshooting](skill/codex-copilot/references/installation.md#identify-the-mode).
+Look for `"installation_state": "complete"` to confirm the files and settings are in place, and check the top-level `"ok": true`. If `chatgpt_login` failed, run `codex login`, sign in with ChatGPT and repeat the last command. For other issues, see [install, upgrade and troubleshooting](skill/codex-copilot/references/install.md).
 
 ### 3. Try it in your own project
 
@@ -66,7 +66,9 @@ In Codex Desktop, open the project you want to work on and start a new chat. Fin
 @codex-copilot-plan Plan a dark mode for this project. List the files to change and how to check the result. Leave the code untouched.
 ```
 
-Expect a plan and acceptance criteria in chat. Once you're happy with the plan, use the main entry to request implementation. If the entry is missing, check the installation result, try a fresh chat and reload Desktop if needed.
+A light task gets one file, `.codex-copilot/tasks/<task-id>/plan.md`. A heavy task gets a frozen `spec.md` plus `plan.md` in the same place. Chat shows a summary; the files hold the steps and acceptance commands. Planning never starts implementation, staging, commits or pushes.
+
+Once you're happy with the plan, use the main entry to request implementation. If the entry is missing, check the installation result, try a fresh chat and reload Desktop if needed.
 
 ## Start in Desktop
 
@@ -75,139 +77,69 @@ Search for `codex-copilot` in the Desktop Skill picker after full installation. 
 | Entry | Purpose | Example |
 | --- | --- | --- |
 | `@codex-copilot` | Implement, diagnose, verify or review | `@codex-copilot Fix duplicate CSV headers and add a regression test.` |
-| `@codex-copilot-plan` | Plan and specify acceptance before implementation | `@codex-copilot-plan Design resumable imports.` |
-| `@codex-copilot-handoff` | Capture decisions, evidence and unfinished checks | `@codex-copilot-handoff Save a project handoff for the next chat.` |
+| `@codex-copilot-plan` | Write the task files and acceptance steps before implementation | `@codex-copilot-plan Design resumable imports.` |
+| `@codex-copilot-handoff` | Capture decisions, evidence and unfinished checks for the next chat | `@codex-copilot-handoff Save a project handoff for the next chat.` |
 
-**Start a new project chat without a resume phrase.** On first use of any entry in that chat, Copilot [checks for handoffs](skill/codex-copilot/references/context.md#first-use-in-a-project). It reads a single record as background and checks relevant facts against the current code. With multiple records, it lists paths and asks only if the selection matters. The current request controls the task. Authority and budgets stay in the original thread. Opening the app or an empty chat alone does not run the check.
+On first use in a project chat, Copilot runs a read-only check for an existing handoff or task record. One record is background only; with several records it lists paths and asks only if the choice matters. The current request stays in control. See [first-use handoff check](skill/codex-copilot/references/task-files.md#first-use-handoff-check).
 
-Handoffs stay in chat by default. Ask to save a record for discovery in another chat. Supported paths are `handoff.md` at the project root, `.codex-copilot/handoff.md` and `.codex-copilot/tasks/<task-id>/handoff.md`. Uppercase `HANDOFF.md` also works. Check Git visibility before saving.
-
-Keep using `@codex-copilot plan`, `@codex-copilot handoff` or `@codex-copilot resume` if preferred. Clients using `$` still accept `$codex-copilot plan`, `$codex-copilot handoff` and `$codex-copilot resume`. Only the main entry follows the automatic invocation preference, enabled for new copy installs. Both shortcuts require explicit selection. Ordinary questions and eligible micro-edits skip quota and run setup.
+Clients that use `$` keep working with `$codex-copilot plan`, `$codex-copilot handoff` and `$codex-copilot resume`. Only the main entry can be invoked automatically; both shortcuts need explicit selection.
 
 ## How it works
 
-Copilot checks scope and risk first. It handles ordinary questions and eligible micro-edits directly. When delegation is needed, it checks model availability and allowance, assigns one writer and reserves capacity for required independent review. For heavy tasks it connects each requirement to implementation steps and acceptance checks. If work pauses, [check the original task](#if-work-stops) before continuing.
+1. **Classify.** Ordinary questions and micro-edits are done directly. A light task is local and objectively checkable. A heavy task touches several files or modules, changes an interface or config format, migrates data, or leaves more than one viable approach. L3 is always heavy.
+2. **Write the task files.** The main thread plans. Light tasks get `plan.md`; heavy tasks get a `spec.md` the user confirms and freezes, then `plan.md`. Only the main agent writes these files.
+3. **Dispatch.** `copilot_scout` (Luna High) explores without writing. `copilot_terra_worker` (Terra High) writes one step at a time. One independent reviewer checks the result: `copilot_reviewer` (Sol High), or the Astra roles when the review model selects them.
+4. **Fix at most three rounds.** A light task runs a writer and a reviewer. A heavy task adds one default fix round, one writer call plus one reviewer recheck.
+5. **Stop on quota.** Before each dispatch Copilot reads `status --json` and reads the band as enough, tight or stop. On tight it finishes only the budget already approved in the plan; on stop it dispatches nothing.
 
-For a multi-stage product, Copilot keeps all agreed requirements in view and
-finishes the first open check on the active candidate. A passing build with
-review findings still needs repair. A locked desktop leaves GUI checks pending.
+The review model is a preference: `codex-copilot set review-model auto|sol|astra`. `auto` uses Astra on Pro plans and Sol on other plans. `status --json` reports the roles to use, so the workflow never guesses.
 
-**When to consider Persistent.** A migration with several independently
-testable stages can benefit. A single high-risk fix usually needs ordinary
-mode and careful review. Copilot checks capacity and capabilities, then leaves
-the choice to you. Plus, Pro and organization accounts use the actual reported
-windows and restrictions. A plan change never increases a run budget or changes
-your local profile. [How advice works](skill/codex-copilot/references/routing.md#persistent-in-desktop).
+## Command reference
+
+| Command | What it does |
+| --- | --- |
+| `codex-copilot install [--dry-run] [--yes]` | Install the three Skills, five agent roles, CLI and managed settings. The preview lists every change. |
+| `codex-copilot uninstall [--dry-run]` | Remove managed artifacts and restore the settings Copilot changed, unless you changed them afterwards. |
+| `codex-copilot doctor [--skip-quota] [--json]` | Check installation, configuration and (by default) quota. `installation_state` is `complete`, `incomplete` or `skill-only`. |
+| `codex-copilot status [--json] [--refresh]` | Read the current quota windows and the resulting band. `--refresh` requests one live read. |
+| `codex-copilot set review-model [auto\|sol\|astra]` | Show or change the review model preference. |
+
+`codex-copilot --version` prints the product version.
+
+```bash
+codex-copilot doctor --skip-quota --json
+codex-copilot status --json
+codex-copilot set review-model auto
+```
 
 ## Install or upgrade
 
-The full installation includes three Skill entries, eight managed roles and the CLI. Use Python 3.11+, Codex CLI 0.147.0+ on PATH and a ChatGPT login. Terra needs CLI 0.159.0+ and account access. Each route also checks the required model and effort.
+A full installation includes three Skill entries, five managed roles and the CLI. Copy mode needs no administrator rights. Repeating the install from the same commit reports no changes. Open a fresh chat afterward so Desktop reloads the Skills.
 
-To upgrade, save your local work first. On a clean `main` branch, run `git pull --ff-only` and repeat [Install and check](#2-install-and-check). If Git cannot fast-forward, inspect the branch differences before continuing.
+To upgrade, finish or abandon any running 1.x managed run first; 2.0 cannot continue it. Then save your local work, run `git pull --ff-only` on `main` and repeat [Install and check](#2-install-and-check).
 
-Use the displayed launcher path if `codex-copilot` is outside PATH. Windows supports `py -3` or `python` and an optional `--add-to-path` for user PATH. By default the installer leaves PATH alone.
+- `~/.codex-copilot/execution.sqlite3` stays on disk, untouched and unused.
+- `profile.json` migrates once to `settings.json`: `premium` → astra, `conservative` → sol, `balanced` → auto. The old file is kept.
+- Retired roles are removed unless you edited them; edited files are kept with a notice.
+- The installer no longer manages `features.multi_agent`; an upgrade leaves that key as it is, and uninstall restores what Copilot changed unless you changed it afterwards.
+- Removed commands: `launch`, `default-model`, `profile`, `run`, `grant`, `model exec`, `measure`, `metrics`, `trace`, `release-check`.
 
-- **Copy** installs a snapshot. Repeat the preview and install after changing source. An upgrade preserves the recorded invocation choice. Older installations without that choice default to off.
-- **Symlink** follows working-tree edits, including uncommitted ones. Use `install --mode symlink --implicit-invocation off` only with a trusted checkout. Desktop can reject linked agent files. Reload when the installer reports a changed role or invocation setting.
-- **Skill only** installs the main entry alone without managed agents, CLI or settings. It lacks executable quota and dispatch checks.
+Install modes: **copy** snapshots the source; **symlink** follows working-tree edits and suits a trusted checkout; **Skill only** installs the main entry without roles, CLI or settings:
 
 ```bash
 npx skills add EricArcha/Codex-Copilot --skill codex-copilot -g --copy -y
 ```
 
-## Terminal reference
-
-### Check installation, models and quota
-
-| Command | What to look for |
-| --- | --- |
-| `codex-copilot --version` | Compare with the checkout's `VERSION`. Use `git rev-parse --short HEAD` to identify the exact checkout. |
-| `codex-copilot doctor --skip-quota --json` | Check `installation_state`, `implicit_invocation`, `codex_runtime` and `model_catalog` without reading quota. |
-| `codex --version` and `codex debug models` | Check the terminal CLI and reasoning levels. Verify the Desktop client and loaded roles separately. |
-| `codex-copilot status --json` | See both windows when available, the band and measurement preference. |
-| `codex-copilot status --refresh --json` | Request one live check. Look for `source=app-server`. Avoid polling. |
-| `codex-copilot doctor --json` | Include quota in the installation checks. |
-
-A `complete` install confirms managed files and settings. In `model_catalog.roles`, `listed` reports whether the CLI lists the required model and effort. A missing catalog yields `null`. `installed_match` checks local role files against policy. If `listed=true` and `installed_match=false`, inspect the installed version and role files. Check a discrepancy in the client running the task. A missing pair stops the affected dispatch before it spends a call. See [quota diagnostics](skill/codex-copilot/references/quota.md).
-
-### Choose a route
-
-| Command | Effect |
-| --- | --- |
-| `codex-copilot profile list` · `codex-copilot profile show` | List profiles or show the active one. |
-| `codex-copilot profile set balanced` | Save a profile locally. Other choices are `conservative` and `premium`. |
-| `codex-copilot launch --level critical --profile premium --dry-run` | Preview CLI selection under current quota. Levels are `routine`, `complex` and `critical`. |
-| `codex-copilot default-model --json` | Preview the recommendation for future chats. |
-| `codex-copilot default-model --apply-plan <token> --json` | Apply only the exact separately approved preview. |
-| `codex-copilot install --implicit-invocation off` | Require explicit invocation. Use `on` in copy mode to enable automatic invocation again. |
-
-The [routing guide](skill/codex-copilot/references/routing.md) assigns focused read-only exploration to Luna High, bounded implementation to Terra 6.1 High, and independent planning and standard review to Sol 6.2 High. Sol 6.2 Medium handles ordinary work and the fixed data model. Premium Green L3 recommends Astra 6.3 Medium for the parent and Astra 6.3 High for review. These recommendations leave the current chat unchanged.
-
-### Inspect a task
-
-Replace `<uuid>` with the existing run ID. `status` reads account quota. `run status` reads local task state.
-
-```text
-codex-copilot run status --run-id <uuid> --json
-codex-copilot trace --run <uuid> --json
-codex-copilot metrics --days 30 --json
-codex-copilot measure status
-```
-
-`codex-copilot trace` without `--run` selects the latest retained delegation trace. `codex-copilot measure on` enables optional local observations. `codex-copilot measure off` preserves history. Percentages can include concurrent activity. Metrics exclude prompts, code, raw project paths, secrets and command output. See [measurement and comparisons](skill/codex-copilot/references/metrics.md).
-
-## If work stops
-
-In the original Desktop chat, you can use `$codex-copilot resume` explicitly. Check the run ID, candidate and receipts before resuming. The following CLI templates are for operators working inside that thread. Each new run needs its own canonical UUID.
-
-Two [optional recovery routes](skill/codex-copilot/references/execution.md#optional-recovery-contracts) require Green and explicit approval at kickoff. Heavy Terra can share one slot between a verified empty failure and an engineering repair with `--pre-review-recovery` (3/6). L1 can reserve an original-writer repair and reviewer recheck with `--light-review-rework` (2/4). Existing runs keep their limits. The original heavy options remain available below.
-
-| Approved heavy workflow | Normal / maximum child calls | Flags at creation |
-| --- | --- | --- |
-| Terra writes, one repair after review | 3 / 5 | `--review-rework terra` |
-| Terra also gets one repair for failed checks before review | 3 / 6 | `--review-rework terra --engineering-rework` |
-| Parent writes, one repair after review | 2 / 3 | `--review-rework parent` |
-| Parent also gets one repair before review | 2 / 3 | `--review-rework parent --engineering-rework` |
-
-The last slot stays reserved for review. The parent uses no child call to edit. Start the six-call example only with approval and Green capacity.
-
-```text
-codex-copilot run begin --run-id <uuid> --task-level L3 --profile balanced --workflow heavy --review-rework terra --engineering-rework --normal-calls 3 --worst-calls 6 --call-limit 6 --reserve-calls 1
-```
-
-- **A test failed before review.** Record the actual result with `codex-copilot run verify --run-id <uuid> --engineering failed`. If the extra repair was approved, continue the original writer, rerun checks and record `--engineering passed` only after they pass. A second failure needs a checkpoint.
-- **Quota changed.** Inspect `current_band` (latest observation), `effective_band` (historical strictest) and `route_band` (eligible route). The normal gate needs fresh live evidence that the limiting window expired and advanced. A weekly limit may still apply. No calls are refunded.
-- **The run is paused.** Repeat the original `run begin` command with `--resume-consumed <stored-count>`. A run already at its cap has no remaining calls. Keep the original model, sessions and scope.
-
-<details>
-<summary>Operator commands for progress and acceptance</summary>
-
-Use the command that matches the actual evidence at the current step.
-
-| When | Command |
-| --- | --- |
-| Accept the completed independent plan | `codex-copilot run accept-plan --run-id <uuid> --evidence-id <evidence-uuid>` |
-| Authorize the selected parent before editing | `codex-copilot run authorize-write --run-id <uuid>` |
-| All engineering checks passed | `codex-copilot run verify --run-id <uuid> --engineering passed` |
-| The original reviewer returned findings | `codex-copilot run verify --run-id <uuid> --review failed` |
-| An independent reviewer returned a passing verdict | `codex-copilot run verify --run-id <uuid> --review passed` |
-| Save a pause | `codex-copilot run close --run-id <uuid> --outcome paused` |
-| All acceptance conditions are satisfied | `codex-copilot run close --run-id <uuid> --outcome completed` |
-
-</details>
-
-Use `codex-copilot run --help` for all options. The [execution guide](skill/codex-copilot/references/execution.md) covers accepting plans, parent write authorization, review receipts, closing a run, scoped grants and separate `model exec` batch work.
-
 ## Settings and removal
 
-Installation enables multi-agent support, sets a three-thread limit and Luna High as the subagent default, and disables fast mode. It preserves the service tier. Keep the restoration records in `~/.codex-copilot`. Preview removal first.
+Keep the restoration records in `~/.codex-copilot`. Preview removal first.
 
 ```bash
 codex-copilot uninstall --dry-run
 codex-copilot uninstall
 ```
 
-Uninstall restores eligible settings and preserves modified files, backups and measurement history. If the launcher is missing, use the source launcher above. See [installation and recovery](skill/codex-copilot/references/installation.md) for conflicts, custom directories and rollback.
+Uninstall restores the settings Copilot changed, including retired 1.x keys, unless you changed them afterwards (your `service_tier` is never touched); files you modified are preserved with a recovery manifest. See [install, upgrade and troubleshooting](skill/codex-copilot/references/install.md) for conflicts, custom directories and rollback.
 
 ## Contributing
 
@@ -217,6 +149,8 @@ See the [contribution guide](CONTRIBUTING.md), [local checks](AGENTS.md#verifica
 
 | Date | Milestone | What changed |
 | --- | --- | --- |
+| 2026-12-15 | [2.0.0](CHANGELOG.md#200---2026-12-15) | Task-file-driven workflow, five commands and five roles, per-window quota thresholds and a selectable review model. |
+| 2026-12-14 | [1.5.0](CHANGELOG.md#150---2026-12-14) | Project task records, quota and verdict protection, and workflow-aware Persistent advice. |
 | 2026-12-14 | [Delivery and recovery](CHANGELOG.md#2026-12-14) | Prioritize open acceptance checks, respect account limits and offer bounded recovery and Persistent advice. |
 | 2026-12-14 | [Three Skill entries](CHANGELOG.md#2026-12-14) | Select Plan and Handoff directly and discover project handoffs on first use. |
 | 2026-12-14 | [Model checks and recovery](CHANGELOG.md#2026-12-14) | Premium GPT-6.3 Astra, an optional engineering repair and recovery when limiting windows roll over. |

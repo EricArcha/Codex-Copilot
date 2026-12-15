@@ -1,11 +1,17 @@
-"""Check source version metadata and optionally verify the committed product files."""
+"""Check source version metadata, product budgets and optionally the committed product files."""
 from __future__ import annotations
 
 import argparse
+import ast
 from pathlib import Path
 import re
 import subprocess
 import tomllib
+
+SKILL_WORD_BUDGET = 3500
+SOURCE_LINE_BUDGET = 3000
+ROLE_BUDGET = 5
+COMMAND_BUDGET = 6
 
 
 def validate(root: Path) -> str:
@@ -19,6 +25,64 @@ def validate(root: Path) -> str:
     if not re.search(r"^## \[" + re.escape(version) + r"\] - \d{4}-\d{2}-\d{2}$", changelog, re.MULTILINE):
         raise ValueError("CHANGELOG.md must have a dated entry for VERSION")
     return version
+
+
+def skill_words(root: Path) -> int:
+    skill = root / "skill" / "codex-copilot"
+    files = [skill / "SKILL.md", *sorted((skill / "references").glob("*.md"))]
+    return sum(len(path.read_text(encoding="utf-8").split()) for path in files)
+
+
+def source_lines(root: Path) -> int:
+    return sum(len(path.read_text(encoding="utf-8").splitlines())
+               for path in sorted((root / "src").rglob("*.py")))
+
+
+def role_count(root: Path) -> int:
+    return len(list((root / "agents").glob("*.toml")))
+
+
+def public_commands(root: Path) -> set[str]:
+    """Find literal subcommands registered on the top-level parser in cli.py."""
+    tree = ast.parse((root / "src" / "codex_copilot" / "cli.py").read_text(encoding="utf-8"))
+    parsers: set[str] = set()
+    subparsers: set[str] = set()
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Attribute)):
+            continue
+        target = node.targets[0].id
+        if node.value.func.attr == "ArgumentParser":
+            parsers.add(target)
+        elif (node.value.func.attr == "add_subparsers"
+              and isinstance(node.value.func.value, ast.Name)
+              and node.value.func.value.id in parsers):
+            subparsers.add(target)
+    commands: set[str] = set()
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "add_parser" and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in subparsers and node.args
+                and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+            commands.add(node.args[0].value)
+    commands = {name for name in commands if not name.startswith("_")}
+    if not commands:
+        raise ValueError("Cannot determine public CLI commands from cli.py")
+    return commands
+
+
+def check_budgets(root: Path) -> None:
+    limits = [
+        ("Skill words", skill_words(root), SKILL_WORD_BUDGET),
+        ("source lines", source_lines(root), SOURCE_LINE_BUDGET),
+        ("managed roles", role_count(root), ROLE_BUDGET),
+        ("public commands", len(public_commands(root)), COMMAND_BUDGET),
+    ]
+    for name, measured, budget in limits:
+        if measured > budget:
+            raise ValueError(f"{name} budget exceeded: {measured} > {budget}")
 
 
 def check_product_tree(root: Path) -> None:
@@ -50,9 +114,10 @@ def main() -> None:
     try:
         root = Path(__file__).resolve().parents[1]
         version = validate(root)
+        check_budgets(root)
         if args.committed:
             check_product_tree(root)
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError, SyntaxError) as exc:
         parser.exit(1, f"Source validation failed: {exc}\n")
     print(f"Source checks passed: {version}")
 

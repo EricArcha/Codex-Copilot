@@ -2,94 +2,55 @@
 
 ## Purpose
 
-This repository is the source of truth for the Codex-Copilot skill, custom agents, and installer. User-level installations are derived artifacts.
+Codex-Copilot is a small Skill plus a thin CLI: `install`, `uninstall`, `doctor`, `status`
+and `set review-model`. It drives development through task files
+(`.codex-copilot/tasks/<id>/` with `spec.md` and `plan.md`), cheap child agents and one
+independent review. The only hard checks are quota hard stops and the installer's
+transactional, rollback-safe managed installation. There is no execution ledger, no
+measurement, metrics or trace.
+
+## Layout
+
+- `src/codex_copilot/` — CLI, installer, quota reader, settings and routing.
+- `skill/` — `codex-copilot` (workflow plus `references/`), `codex-copilot-plan` and
+  `codex-copilot-handoff`.
+- `agents/` — five managed role files. `tests/`, `scripts/` and `docs/` support development.
 
 ## Development rules
 
-- Support Python 3.11+ on Windows, macOS and Linux using only the standard library.
-- Never overwrite unknown user files or replace an entire Codex configuration.
-- Keep prompts, source code, paths, command output, and secrets out of metrics.
-- Keep allowance measurement opt-in and off by default. Store its preference locally, preserve
-  existing records when it is turned off, and do not add polling or per-turn quota reads.
-- Treat allowance percentages as observations, not exact task costs or proven savings. Give users
-  a concise notice when measurement is enabled or recording starts, without extra quota reads.
-- Keep the main skill concise; conditional detail belongs in `references/`.
-- For every project update, check the milestone sections in `README.md` and
-  `README.zh-CN.md` together. Keep dates, events and links aligned in newest-first
-  order; add substantive user-facing milestones without turning routine maintenance
-  into a milestone. Link dated changes to their source history.
-- Preserve one writer by default. Parallel work should be read-heavy and bounded.
-- Treat delegation limits as a run-wide cumulative budget. Every child dispatch must pass the
-  delegation gate; do not bypass it because an earlier child completed or quota later improved.
-- Keep agent model/effort policy explicit and validated. A custom agent configuration must not
-  silently widen its permitted model, reasoning effort, role, or phase.
-- Record only canonical opaque UUID run IDs in local trace events. User-provided task content
-  must never become a trace identifier.
+1. Add a rule or mechanism only for a failure recorded in `docs/verification.md`. No
+   speculative safeguards; build recovery paths only after live evidence.
+2. Stay within the complexity budget enforced by `scripts/check_source.py`: Skill text
+   ≤3500 words, `src` ≤3000 lines, managed roles ≤5, public commands ≤6. Raising a budget
+   requires a written reason here; prefer deleting something instead.
+3. Develop this repository with the product's own task files (`.codex-copilot/tasks/`).
+4. Before relying on a Codex behavior (sandbox, plan mode, subagents, skills), confirm it
+   in official documentation and record the URL and date below.
+
+Also keep: Python 3.11+ on Windows, macOS and Linux, standard library only. One writer by
+default. Never overwrite unknown user files or replace an entire Codex configuration;
+managed installation is transactional and rolls back. Keep `README.md` and `README.zh-CN.md`
+milestones aligned in newest-first order.
+
+## Model and allowance policy sources
+
+Before adding or re-routing a model, or changing quota thresholds, fetch and date the
+official sources first: learn.chatgpt.com/codex/pricing, Help Center articles 20001275 and
+20001516, and the model's launch post. Then confirm with `codex debug models`. Aggregators
+and community posts are leads only. Record the URLs and fetch date in `docs/verification.md`.
+Likewise record the URL and date for every Codex behavior in rule 4.
 
 ## Verification
 
-For the cosmetic README-only changes defined in [CONTRIBUTING.md](CONTRIBUTING.md),
-review the diff and check affected formatting and links locally. For other changes,
-run both checks before considering the change complete:
+Run both before considering a change complete:
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -v
-python3 "${CODEX_HOME:-$HOME/.codex}/skills/.system/skill-creator/scripts/quick_validate.py" skill/codex-copilot
+python3 scripts/check_source.py
+PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
-On Windows PowerShell, use `$env:PYTHONPATH = 'src'`, then `python -m unittest discover -s tests -v` and `python -X utf8 "$HOME/.codex/skills/.system/skill-creator/scripts/quick_validate.py" skill/codex-copilot` (respect `CODEX_HOME` when set). PyYAML is needed only by the external Skill validator. Probe symlink capability; skip only tests requiring unavailable privilege, never copy-mode or business failures. Perform installation experiments with all five path overrides in isolated directories and no persistent user PATH changes.
-
-## Governance
-
-Follow [CONTRIBUTING.md](CONTRIBUTING.md) and the
-[compatibility contract](docs/compatibility.md). `VERSION` is authoritative; run
-`python3 scripts/check_source.py` before committing and add `--committed`
-before pushing. Update CHANGELOG for user-facing changes. A sole maintainer's
-verified changes may go directly to `main` when branch protections allow it.
-Permission, installation/migration and delegation changes are L3 and normally
-receive independent final review. For source integration, the sole maintainer
-may explicitly authorize parent review for a specific candidate. Record the
-choice, verification and any remaining limits.
-
-## Responsibility boundaries and change fences
-
-- Product scope is Codex Desktop development orchestration: allowance-aware routing,
-  bounded delegation, safe managed installation and privacy-safe measurement.
-  Desktop chat is the primary user path. Choose acceptance checks for the
-  behavior that changed. Use focused live checks for affected native behavior
-  that existing evidence and automated checks do not cover. Reuse applicable
-  Desktop evidence and record gaps. A successful native continuation is
-  required only when the change's acceptance needs that evidence. Terminal
-  checks substantiate CLI and ledger behavior.
-  Do not expand it into a general agent framework, billing service, credential
-  manager, global sandbox configurator or telemetry collector.
-- `skill/codex-copilot/SKILL.md` is the short workflow entry point; references contain
-  conditional operator guidance. Instructions cannot grant host permissions or
-  bypass runtime validation. Do not make every task load every reference.
-- `src/` owns executable enforcement. Quota owns trusted acquisition/diagnostics,
-  routing owns recommendations, role_policy owns pure role decisions, delegation owns native dispatch preflight, execution owns durable
-  call budgets, scoped grants and evidence-stage gates, model owns fixed data-plane
-  invocation and at-most-once spawn claims,
-  installer owns managed artifact transactions, metrics/measurement own opt-in
-  privacy-safe observations. Diagnostics and measurements never authorize dispatch.
-- Repository governance stays in AGENTS/CONTRIBUTING and docs, not in the runtime
-  dependency graph. Only src, skill, agents, bin and VERSION enter the copied
-  distribution; repository-root docs, scripts, tests, fixtures and user files
-  outside those trees do not. Their contents are copied recursively: keep those
-  trees product-only, and reject uncommitted/untracked product content before pushing.
-- Document owners: AGENTS = mandatory contributor fences; CONTRIBUTING = workflow
-  entry and source delivery; compatibility = supported/stable behavior;
-  CHANGELOG = user-visible version history; verification = dated evidence, never
-  new policy. README summarizes and links. Keep each rule in its owner's document.
-- Record the responsibility owner, affected interfaces or trust boundaries
-  and exclusions in the PR or direct integration record. New files need a
-  current requirement and owner. Amend an existing owner document before
-  creating another governance document.
-- Changes to trust sources, sandbox access, installed artifacts/settings, schema,
-  model/effort permissions, delegation budget or data collection need explicit
-  requirements, compatibility impact, relevant regressions and L3 review under
-  the governance rules above.
-  No silent automatic install/escalation, caller-provided quota authorization,
-  periodic quota polling, extra telemetry or destructive recovery.
-
-See [source checks](CONTRIBUTING.md#source-checks) for ignored-file exclusions.
+CI runs the same check with `--committed` and the full test matrix. Validate edited Skills
+with skill-creator's `quick_validate.py` (PyYAML required). On Windows PowerShell set
+`$env:PYTHONPATH = 'src'` and use `python -m unittest`. Installation experiments use all five
+path overrides in temporary directories; never change a persistent user PATH. Fix
+regressions in a new commit.

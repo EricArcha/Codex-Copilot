@@ -5,7 +5,7 @@
 [![许可证](https://img.shields.io/badge/许可证-MIT-f59e0b)](LICENSE)
 [![English](https://img.shields.io/badge/Language-English-2563eb)](README.md)
 
-**在 Codex Desktop 里规划、实现和审查代码。** 小修复由一位作者负责。跨模块或高风险改动先明确需求和验收条件，再安排实现和独立审查。中途暂停时，保留原任务的进度、证据和调用次数。
+**在 Codex Desktop 里规划、实现和审查代码。** Copilot 先判断任务大小，写好任务文件，派一位便宜的写入代理，做完再由另一位独立审查。额度不够时先停下，不继续花。
 
 [快速上手](#快速上手) · [三个入口](#在-desktop-里怎么用) · [更新记录](CHANGELOG.md) · [兼容性](docs/compatibility.md)
 
@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4">
-    <img src="videos/codex-copilot-demo/exports/codex-copilot-intro.gif" width="800" alt="Codex-Copilot 工作流：额度感知路由、有界委派与独立验证">
+    <img src="videos/codex-copilot-demo/exports/codex-copilot-intro.gif" width="800" alt="Codex-Copilot 工作流：按额度规划、一位写入者、独立审查">
   </a>
 </p>
 <p align="center">
@@ -25,11 +25,11 @@
 
 ## 快速上手
 
-第一次用？先让 Copilot 为你熟悉的项目写一份计划。你可以先看它准备改什么、怎么验收，再决定是否开发。
+先让 Copilot 为你熟悉的项目写一份计划。你可以先看它准备改什么、怎么验收，再决定是否开发。
 
 ### 1. 下载项目
 
-准备 Git、Python 3.11+ 和 Codex Desktop。用 ChatGPT 账号登录 Codex CLI，确认终端运行 `codex --version` 能显示版本号（至少 0.147.0）。在终端或 PowerShell 中运行以下命令。已有仓库可以直接进入其目录，按下文的[升级说明](#安装和升级)操作。
+需要 Git、Python 3.11+、已用 ChatGPT 登录的 Codex Desktop，以及 PATH 中可用的 Codex CLI（`codex --version` 能显示版本号）。使用 GPT-6.3 Astra 审查需要 Codex CLI 0.177.1 或更新版本。在终端或 PowerShell 中运行以下命令。已有仓库可以直接进入其目录，按下文的[升级说明](#安装和升级)操作。
 
 ```bash
 git clone https://github.com/EricArcha/Codex-Copilot.git
@@ -56,7 +56,7 @@ cd Codex-Copilot
 & "$HOME\.local\bin\codex-copilot.cmd" doctor --skip-quota --json
 ```
 
-看到 `"installation_state": "complete"` 就说明文件和设置已就位。再确认最外层的 `"ok": true`。若 `chatgpt_login` 未通过，运行 `codex login`，使用 ChatGPT 登录后重跑最后一行。其他问题见[安装排查指南](skill/codex-copilot/references/installation.md#identify-the-mode)。
+看到 `"installation_state": "complete"` 就说明文件和设置已就位，再确认最外层的 `"ok": true`。若 `chatgpt_login` 未通过，运行 `codex login`，用 ChatGPT 登录后重跑最后一行。其他问题见[安装、升级与排查](skill/codex-copilot/references/install.md)。
 
 ### 3. 在自己的项目里试一次
 
@@ -66,7 +66,9 @@ cd Codex-Copilot
 @codex-copilot-plan 帮我规划一个深色模式，列出要改的文件和验收步骤。先不改代码。
 ```
 
-你会在聊天里看到一份计划和验收标准。确认方向后，再用主入口发出开发请求。找不到入口时，先检查安装结果，再试一次新聊天。必要时重新加载 Desktop。
+轻任务只有一个文件，`.codex-copilot/tasks/<task-id>/plan.md`。重任务在同一位置多一份确认后冻结的 `spec.md`。聊天里只给摘要，步骤和验收命令都在文件里。只规划不会启动开发，也不会自动暂存、提交或推送。
+
+确认方向后，再用主入口发出开发请求。找不到入口时，先检查安装结果，再试一次新聊天。必要时重新加载 Desktop。
 
 ## 在 Desktop 里怎么用
 
@@ -75,132 +77,69 @@ cd Codex-Copilot
 | 入口 | 适合的任务 | 示例 |
 | --- | --- | --- |
 | `@codex-copilot` | 开发、诊断、验证或只读审查 | `@codex-copilot 修复 CSV 表头重复，补回归测试。` |
-| `@codex-copilot-plan` | 只做规划，写清规格和验收条件 | `@codex-copilot-plan 设计导入中断后的恢复流程。` |
-| `@codex-copilot-handoff` | 整理下一轮需要的决策、证据和未完成项 | `@codex-copilot-handoff 把本次交接保存到项目，供下次自动读取。` |
+| `@codex-copilot-plan` | 开发前先写任务文件和验收步骤 | `@codex-copilot-plan 设计导入中断后的恢复流程。` |
+| `@codex-copilot-handoff` | 整理下一轮需要的决策、证据和未完成项 | `@codex-copilot-handoff 把本次交接保存到项目，供下次使用。` |
 
-**新对话不用先说“继续”。** 在同一项目新对话中第一次使用任一入口时，Copilot 会先[检查交接](skill/codex-copilot/references/context.md#first-use-in-a-project)。只找到一份时，读取相关背景并核对当前代码。多份时先列路径，只有影响当前任务才请你选择。新任务按本轮要求执行，旧记录不授予权限或调用次数。仅打开应用或空白聊天不会触发检查。
+在同一项目新对话中第一次使用任一入口时，Copilot 会只读检查有没有现成的交接文件或任务记录。只有一份时当作背景参考；有多份时先列路径，只有影响当前任务才请你选择。新任务始终以本轮要求为准。详见[首次使用时的交接检查](skill/codex-copilot/references/task-files.md#first-use-handoff-check)。
 
-交接默认留在聊天中。想让新对话找到它，请明确要求保存。支持项目根目录的 `handoff.md`、`.codex-copilot/handoff.md` 和 `.codex-copilot/tasks/<task-id>/handoff.md`，也识别大写文件名 `HANDOFF.md`。保存前请注意项目的 Git 可见性。
-
-仍可用 `@codex-copilot plan`、`@codex-copilot handoff` 和 `@codex-copilot resume`。在使用 `$` 的客户端保留原写法，例如 `$codex-copilot plan`、`$codex-copilot handoff` 和 `$codex-copilot resume`。只有主入口跟随自动调用偏好，首次复制安装默认开启。两个快捷入口始终显式选择。普通问答和符合条件的微调不查额度、不建立任务。
+使用 `$` 的客户端仍可用 `$codex-copilot plan`、`$codex-copilot handoff` 和 `$codex-copilot resume`。只有主入口能自动触发，两个快捷入口都要手动选择。
 
 ## 工作原理
 
-Copilot 先判断改动范围和风险。普通问答和符合条件的微调可以直接完成。需要派单时，它会检查模型和额度，指定一位写入者并为必要的独立审查预留次数。重任务先把需求、实现步骤和验收条件对应起来。遇到阻塞时，按[任务恢复说明](#中途卡住了怎么办)核对原进度和剩余次数。
+1. **判断大小。** 普通问答和小改动直接做。本地能改、能客观验收的是轻任务。动到多个文件或模块、改了对外接口或配置格式、要迁移数据，或有不止一种可行做法，就是重任务。L3 一律算重任务。
+2. **写任务文件。** 规划在主线程完成。轻任务写 `plan.md`；重任务先写 `spec.md`，用户确认后冻结，再写 `plan.md`。这些文件只由主代理写入。
+3. **派出代理。** `copilot_scout`（Luna High）只读探查；`copilot_terra_worker`（Terra High）一次做一个步骤；做完由一位独立审查者检查：默认为 `copilot_reviewer`（Sol High），按审查模型设置也可以换成 Astra 角色。
+4. **最多修三轮。** 轻任务是一位写入者加一位审查者。重任务默认多一轮返工，即一次写入加一次复审。
+5. **额度不够就停。** 每次派单前读 `status --json`，把档位看作够、紧、停。紧档只把计划里已批准的次数做完，不再开新重任务；停档不派任何代理。
 
-多阶段开发会保留全部已确认需求，先完成当前候选的第一项待验收操作。构建通过但审查有发现，仍算待修。锁屏时需要真实交互的部分保留待验。
+审查模型是本地偏好：`codex-copilot set review-model auto|sol|astra`。`auto` 在 Pro 套餐用 Astra，其他套餐用 Sol。`status --json` 会直接给出该用哪组审查角色，流程不用自己推算。
 
-**什么时候考虑 Persistent？** 跨模块迁移有多段可连续验证的工作时，可以考虑开启。单点高风险修复通常用普通模式配合独立审查即可。Copilot 会核对余量和可用能力，由你决定是否开启。Plus、Pro 和组织套餐都按实际返回的窗口与限制判断。换套餐不会自动增加任务次数或修改本地偏好。[查看建议规则](skill/codex-copilot/references/routing.md#persistent-in-desktop)。
+## 命令速查
+
+| 命令 | 作用 |
+| --- | --- |
+| `codex-copilot install [--dry-run] [--yes]` | 安装三个 Skill、五个代理角色、命令行工具和受管设置。预览会列出每项改动。 |
+| `codex-copilot uninstall [--dry-run]` | 移除受管内容，并恢复 Copilot 改过的设置；你后来自己改过的不动。 |
+| `codex-copilot doctor [--skip-quota] [--json]` | 检查安装、配置和额度（默认查）。`installation_state` 为 `complete`、`incomplete` 或 `skill-only`。 |
+| `codex-copilot status [--json] [--refresh]` | 查看当前额度窗口和对应档位。`--refresh` 主动刷新一次。 |
+| `codex-copilot set review-model [auto\|sol\|astra]` | 查看或修改审查模型偏好。 |
+
+`codex-copilot --version` 显示产品版本。
+
+```bash
+codex-copilot doctor --skip-quota --json
+codex-copilot status --json
+codex-copilot set review-model auto
+```
 
 ## 安装和升级
 
-完整安装包含三个 Skill 入口、8 个受管角色和命令行工具。准备 Python 3.11+、PATH 中可用的 Codex CLI 0.147.0+，并使用 ChatGPT 登录。Terra 需要 CLI 0.159.0+ 和账号访问权限。每条路线还会检查实际可用的模型和推理强度。
+完整安装包含三个 Skill 入口、五个受管角色和命令行工具。复制模式不需要管理员权限。同一提交重复安装会提示没有变化。装完打开一个新聊天，让 Desktop 重新加载 Skill。
 
-升级时先保存本地改动。在干净的 `main` 分支运行 `git pull --ff-only`，然后重复[安装和检查](#2-安装并检查)。如果 Git 无法快进，先检查分支差异，保留你的改动。
+升级前，先结束或放弃仍在进行的 1.x 受管任务，2.0 无法继续它们。然后保存本地改动，在 `main` 分支运行 `git pull --ff-only`，再重复[安装和检查](#2-安装并检查)。
 
-如果终端找不到 `codex-copilot`，请使用安装时显示的完整路径。Windows 支持 `py -3` 或 `python`，可通过 `--add-to-path` 更新用户 PATH。安装器默认保留原 PATH。
+- `~/.codex-copilot/execution.sqlite3` 留在磁盘上，不再改动，也不再使用。
+- `profile.json` 会自动迁移一次到 `settings.json`：`premium` → astra，`conservative` → sol，`balanced` → auto。旧文件保留。
+- 退役的角色文件会移除；你改过的会保留并给出提示。
+- 安装器不再管理 `features.multi_agent`；升级时这个键保持原样，卸载时才恢复 Copilot 改过的值，你后来改过的保留。
+- 已删除的命令：`launch`、`default-model`、`profile`、`run`、`grant`、`model exec`、`measure`、`metrics`、`trace`、`release-check`。
 
-- **复制模式**安装当前源码快照。更新源码后再执行一次预览和安装。升级会保留已记录的自动调用偏好，旧安装没有记录时默认关闭。
-- **软链接模式**直接跟随工作区文件，包括尚未提交的编辑。仅对可信仓库使用 `install --mode symlink --implicit-invocation off`。Desktop 可能拒绝链接形式的角色文件。安装器提示角色或调用设置变化时，重载后再验证相关功能。
-- **仅安装 Skill** 适合先试用指令。下面的命令只安装主入口说明，不添加受管角色、CLI 和设置，也没有可执行的额度与派单检查。
+安装方式：**复制模式**安装当前源码快照；**软链接模式**直接跟随工作区改动，仅用于可信仓库；**仅安装 Skill** 只装主入口，不带角色、命令行工具和设置：
 
 ```bash
 npx skills add EricArcha/Codex-Copilot --skill codex-copilot -g --copy -y
 ```
 
-## 终端命令速查
-
-### 检查安装、模型和额度
-
-| 命令 | 看什么 |
-| --- | --- |
-| `codex-copilot --version` | 对照仓库 `VERSION`。用 `git rev-parse --short HEAD` 区分同一版本下的不同源码提交。 |
-| `codex-copilot doctor --skip-quota --json` | 不查额度，检查安装状态 `installation_state`、自动调用 `implicit_invocation`、CLI 路径 `codex_runtime` 和模型目录 `model_catalog`。 |
-| `codex --version` 和 `codex debug models` | 查看终端 CLI 版本与推理强度。Desktop 自带客户端和已加载角色需单独确认。 |
-| `codex-copilot status --json` | 查看账号返回的额度窗口、当前档位和测量开关。 |
-| `codex-copilot status --refresh --json` | 主动刷新一次，实时结果应显示 `source=app-server`。避免轮询。 |
-| `codex-copilot doctor --json` | 同时检查安装和额度。 |
-
-`complete` 表示受管文件和设置完整。`model_catalog.roles` 里的 `listed` 表示 PATH 中的 CLI 是否列出了该模型和强度，无法读取时为 `null`。`installed_match` 检查本机角色文件是否符合当前策略。若 `listed=true` 但 `installed_match=false`，先检查角色文件和安装版本。若与 Desktop 不一致，分别核对实际运行任务的客户端。缺少指定组合时，相关派单会在扣减次数前停止。参见[额度排障](skill/codex-copilot/references/quota.md)。
-
-### 选择路由和调用方式
-
-| 命令 | 作用 |
-| --- | --- |
-| `codex-copilot profile list` · `codex-copilot profile show` | 列出可选配置或查看当前配置。 |
-| `codex-copilot profile set balanced` | 保存本地路由偏好，还可选 `conservative` 和 `premium`。 |
-| `codex-copilot launch --level critical --profile premium --dry-run` | 按当前额度预览 CLI 选型。任务可选 `routine`、`complex`、`critical`。 |
-| `codex-copilot default-model --json` | 预览新对话的默认模型建议。 |
-| `codex-copilot default-model --apply-plan <token> --json` | 单独确认后应用对应的预览方案。 |
-| `codex-copilot install --implicit-invocation off` | 改成只显式调用。复制模式下用 `on` 恢复自动调用。 |
-
-按[路由规则](skill/codex-copilot/references/routing.md)，Luna High 负责只读探索，Terra 6.1 High 负责范围清楚的实现，Sol 6.2 High 负责独立规划和常规审查。日常工作和固定的数据处理模型使用 Sol 6.2 Medium。Premium 在绿区的 L3 任务推荐主模型 Astra 6.3 Medium，终审用 Astra 6.3 High。这些建议不会更改当前对话的模型。
-
-### 查任务进度和调用记录
-
-将 `<uuid>` 替换为已有任务 ID。`status` 查账号额度，`run status` 读本地任务进度。
-
-```text
-codex-copilot run status --run-id <uuid> --json
-codex-copilot trace --run <uuid> --json
-codex-copilot metrics --days 30 --json
-codex-copilot measure status
-```
-
-省略 `--run` 时，`codex-copilot trace` 显示最近保留的派单记录。`codex-copilot measure on` 开启本地额度观测，默认关闭。`codex-copilot measure off` 停止记录并保留历史。百分比可能包含并行活动，不能据此计算单次任务的精确费用。指标不保存提示词、代码、原始项目路径、密钥或命令输出。参见[测量与对比](skill/codex-copilot/references/metrics.md)。
-
-## 中途卡住了怎么办
-
-也可以在原 Desktop 对话里显式输入 `$codex-copilot resume`。核对任务 ID、待验收的代码和已有回执后再继续。下表和命令模板供维护者在原对话内操作。每个新任务使用独立的标准 UUID。
-
-两条[可选恢复路线](skill/codex-copilot/references/execution.md#optional-recovery-contracts)都需要绿区和开工前明确授权。重任务 Terra 可用 `--pre-review-recovery`，在确认没有产生候选的失败恢复和工程修复之间共用一次机会（3/6）。L1 可用 `--light-review-rework`，为原作者修复、原审查者复审各预留一次（2/4）。既有任务上限不变。原重任务选项如下。
-
-| 重任务获准范围 | 常规 / 最多子代理调用 | 创建时的选项 |
-| --- | --- | --- |
-| Terra 编写，含一次审后返工 | 3 / 5 | `--review-rework terra` |
-| Terra 另有一次审前工程修复 | 3 / 6 | `--review-rework terra --engineering-rework` |
-| 主代理编写，含一次审后返工 | 2 / 3 | `--review-rework parent` |
-| 主代理另有一次审前工程修复 | 2 / 3 | `--review-rework parent --engineering-rework` |
-
-最后一个名额留给审查。主代理自己修改代码不占子代理次数。以下六次上限的示例只在用户已授权且额度为绿区时使用。
-
-```text
-codex-copilot run begin --run-id <uuid> --task-level L3 --profile balanced --workflow heavy --review-rework terra --engineering-rework --normal-calls 3 --worst-calls 6 --call-limit 6 --reserve-calls 1
-```
-
-- **首次审查前测试失败**时，用 `codex-copilot run verify --run-id <uuid> --engineering failed` 记录结果。已单独授权的任务可以让原作者修复一次，重新测试通过后才记录 `--engineering passed`。再次失败就保留检查点。
-- **额度恢复**时，先区分 `current_band`（最近观测）、`effective_band`（历史最严格档位）和 `route_band`（当前可用路线）。下一步的正常检查需要实时证据，确认限制额度的窗口已到期，重置时间也已向后推进。周额度仍可能受限，已用次数不会退回。
-- **任务已暂停**时，重复原来的 `run begin` 命令，追加 `--resume-consumed <已用次数>`。原任务用满次数后，恢复也不会增加名额。保留原模型、会话和授权范围。
-
-<details>
-<summary>维护者常用的进度与验收命令</summary>
-
-每条命令都需要对应的实际证据。按任务当前阶段选用。
-
-| 何时使用 | 命令 |
-| --- | --- |
-| 已收到并接受独立规划 | `codex-copilot run accept-plan --run-id <uuid> --evidence-id <evidence-uuid>` |
-| 已选定主代理编写，准备动手 | `codex-copilot run authorize-write --run-id <uuid>` |
-| 工程检查全部通过 | `codex-copilot run verify --run-id <uuid> --engineering passed` |
-| 原审查者完成审查并提出问题 | `codex-copilot run verify --run-id <uuid> --review failed` |
-| 已收到独立审查通过的结论 | `codex-copilot run verify --run-id <uuid> --review passed` |
-| 保存暂停状态 | `codex-copilot run close --run-id <uuid> --outcome paused` |
-| 全部验收条件满足 | `codex-copilot run close --run-id <uuid> --outcome completed` |
-
-</details>
-
-用 `codex-copilot run --help` 查看完整参数。[执行指南](skill/codex-copilot/references/execution.md)涵盖接受规划、主代理写入授权、审查回执、结束任务、有限授权，以及独立的 `model exec` 批处理。
-
 ## 设置和卸载
 
-安装器开启多代理功能，将并发上限设为 3，子代理默认使用 Luna High，关闭快速模式，保留原有服务档位。请保留 `~/.codex-copilot` 里的恢复记录。卸载前先预览。
+请保留 `~/.codex-copilot` 里的恢复记录。卸载前先预览。
 
 ```bash
 codex-copilot uninstall --dry-run
 codex-copilot uninstall
 ```
 
-卸载会恢复仍由安装器管理的设置，保留已改动的文件、备份和测量历史。启动器丢失时可用前文的源码启动器执行卸载。冲突处理、自定义路径和回滚见[安装恢复指南](skill/codex-copilot/references/installation.md)。
+卸载会恢复 Copilot 改过的设置（含 1.x 遗留键），除非你后来自己改过（`service_tier` 始终不动）；你改过的文件会保留，并留下恢复清单。冲突处理、自定义路径和回滚见[安装、升级与排查](skill/codex-copilot/references/install.md)。
 
 ## 参与开发
 
@@ -210,6 +149,8 @@ codex-copilot uninstall
 
 | 日期 | 里程碑 | 主要变化 |
 | --- | --- | --- |
+| 2026-12-15 | [2.0.0](CHANGELOG.md#200---2026-12-15) | 以任务文件驱动流程，命令精简为 5 个、角色 5 个，额度按窗口时长分级，审查模型可选。 |
+| 2026-12-14 | [1.5.0](CHANGELOG.md#150---2026-12-14) | 按项目维护重任务规格与计划，保护额度授权和审查结论，按实际工作流推荐 Persistent。 |
 | 2026-12-14 | [交付与恢复](CHANGELOG.md#2026-12-14) | 优先完成当前验收，识别账号限制，支持有上限的恢复与 Persistent 建议。 |
 | 2026-12-14 | [三个 Skill 入口](CHANGELOG.md#2026-12-14) | 可直接选择规划与交接，首次使用时自动查找项目交接记录。 |
 | 2026-12-14 | [模型检查与任务恢复](CHANGELOG.md#2026-12-14) | Premium 支持 GPT-6.3 Astra，可单独授权工程返工，限制额度的窗口刷新后可继续原任务。 |

@@ -1,15 +1,13 @@
-"""Shared installation and dispatch requirements; preferences do not authorize work."""
+"""Shared installation requirements; preferences do not authorize work."""
 from __future__ import annotations
 
 from typing import Any
 
-from .config_edit import MISSING, get_path, parse_toml
+from .config_edit import MISSING, get_path
 from .model_policy import ROLE_CONFIGURATION
-from .paths import codex_home
 
 
 REQUIRED_CONFIG: dict[str, Any] = {
-    "features.multi_agent": True,
     "agents.max_concurrent_threads_per_session": 3,
     "agents.default_subagent_model": ROLE_CONFIGURATION["copilot_scout"][0],
     "agents.default_subagent_reasoning_effort": ROLE_CONFIGURATION["copilot_scout"][1],
@@ -35,13 +33,3 @@ def config_checks(config: dict[str, Any]) -> list[dict[str, Any]]:
                    "missing": tier is MISSING, "matches": True,
                    "impact": "preference", "blocking": False})
     return checks
-
-
-def require_dispatch_config() -> None:
-    try:
-        config = parse_toml((codex_home() / "config.toml").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        raise ValueError("Dispatch blocked: Codex configuration is missing, unreadable or invalid") from None
-    blocked = [item["key"] for item in config_checks(config) if item["blocking"]]
-    if blocked:
-        raise ValueError("Dispatch blocked: required settings differ: " + ", ".join(blocked))

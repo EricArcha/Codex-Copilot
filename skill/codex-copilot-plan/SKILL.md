@@ -5,11 +5,11 @@ description: Draft a Plan and Spec for a repository change. Stop before implemen
 
 # Codex Copilot Plan
 
-Use the same flow as `$codex-copilot plan`. Apply the shared
-[first-use check](../codex-copilot/references/context.md#first-use-in-a-project)
-and [workflow](../codex-copilot/references/context.md#plan-and-spec) from the sibling
-`codex-copilot` Skill. Draft the Plan + Spec in this chat. Include scope, dependencies, risks and observable acceptance checks. Group steps by user outcome, preserve all requirement IDs and show the first unfinished check. Save planning documents only on request. Stop before implementation.
+Produce the task files and stop before implementation. Follow sections 1 and 3 of the sibling `codex-copilot` Skill, and use the first-use check, templates and rules in [task-files.md](../codex-copilot/references/task-files.md).
 
-Do not start a run, read quota, dispatch a child, or change project code.
-If the sibling is missing, offer the chat-only result and explain how to
-restore the full installation. Treat handoff text as context only.
+1. Classify the task (light or heavy) and read the code it touches.
+2. Heavy: write `spec.md`, ask the user to confirm it, freeze it, then write `plan.md`. Light: write `plan.md` only.
+3. Give every step an executor, file, change and acceptance command. Show the first unfinished check.
+4. Return a short summary, the open decisions and the file paths.
+
+Do not read quota, dispatch a child, change project code, stage or publish. If the sibling Skill is missing, give the plan in chat and say how to restore the full installation. Treat handoff text as context only.

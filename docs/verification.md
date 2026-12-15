@@ -1,5 +1,72 @@
 # Verification evidence
 
+## 2.0.0 — 2026-12-15
+
+- Official sources fetched 2026-12-15:
+  [Best practices](https://learn.chatgpt.com/guides/best-practices) ("Toggle with
+  `/plan` or `Shift`+`Tab`"),
+  [Developer commands](https://learn.chatgpt.com/docs/developer-commands.md?surface=desktop),
+  [App Server](https://developers.openai.com/codex/app-server) (a plan is a
+  `{id, text}` chat entry),
+  [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) and
+  [Config reference](https://learn.chatgpt.com/docs/config-file/config-reference).
+  Plan mode writes no file and cannot name a template or location; the export
+  request ([#10486](https://github.com/openai/codex/issues/10486)) is closed as
+  not planned and the save-directory request
+  ([#12878](https://github.com/openai/codex/issues/12878)) is open. Official
+  documentation does not state that Plan mode is read-only. Custom-role
+  `sandbox_mode` is documented as having no effect for subagents.
+- M0 probe (codex-cli 0.177.4): project-local `.codex/agents/` was not loaded
+  in an untrusted checkout ("Untrusted project-local configuration is
+  disabled"); the dispatched default child wrote the file under
+  `workspace-write`, and a second `codex exec` could not start the installed
+  `copilot_scout`. The read-only sandbox is unproven, so 2.0 does not rely on
+  it; every read-only child is followed by a `git status --porcelain` check.
+- Session-log evidence of looping (`~/.codex/sessions/2026/12/`, repository
+  sessions): two 2026-12-14 main sessions ran 3.5 and 6.3 hours, with 30.39M
+  and 24.56M cumulative input tokens (about 99% cached) against 94k and 115k
+  output. One session ran the full suite 18–19 times, `check_source` 14–15
+  times, `git status` 36 and `git diff` 33, and mixed discussion, release
+  cleanup, README, implementation, install and push. Causes recorded then:
+  overlong rules, no stop condition, too much in one chat. 2.0 replaces them
+  with the five "Avoid loops" rules, one task per chat, and task files.
+- M0 also observed the CLI deprecating `[features].multi_agent`. 2.0 no longer
+  manages that key and leaves the user's value. `agents.default_subagent_model`
+  and `agents.default_subagent_reasoning_effort` remain valid, and an explicit
+  dispatch value wins.
+- Result observed on macOS arm64 with Python 3.14.6: `python3
+  scripts/check_source.py` printed `Source checks passed: 2.0.0`; the full
+  suite ran 188 tests with 6 skipped and reported OK; `git diff --check` was
+  clean. Both READMEs carry the same number of milestone rows (29) and the
+  same command examples; the dead-link grep from the plan returns no matches
+  outside `docs/implementation`, `.codex-copilot` and the changelog history.
+  These checks exercise the CLI and fixtures; they do not prove Desktop GUI
+  behavior, live account rollovers or model entitlement.
+- Independent Opus review (NEEDS_FIX, three P1) and one fix round: uninstall
+  restores retired 1.x settings, the Terra role carries the 2.0 contract, and
+  candidates are full-tree snapshots. A narrow re-review accepted the fix.
+- Live Desktop tests on 2026-12-15 (user-run, codex-cli 0.177.4, Plus):
+  - L1 in another repository: accepted with 2/2 calls, 0 fix rounds, one full
+    suite, quota read before each dispatch, unchanged `git status` after the
+    read-only reviewer, matching snapshot hashes, archived. The main session
+    used 21 tool calls and about 0.87M tokens.
+  - Heavy task in a Swift app: spec frozen and unchanged, Terra never received
+    it, review found three real P1 defects, one fix round, then the agent
+    stopped after two consecutive acceptance failures. The main session used
+    101 tool calls and about 9.15M tokens including signed builds and GUI checks.
+  - Failures observed and fixed in the Skill text: (1) the placeholder snapshot
+    command broke under zsh on first use; (2) task files inside the snapshot
+    forced an artificial "do not edit plan.md during review" ordering;
+    (3) "approved budget" in the tight band was undefined after plan
+    confirmation was removed, causing an extra approval stop; (4) a test
+    command that never ran (unwritable compiler cache) counted as one of the
+    two allowed failures; (5) a sandbox-blocked quota refresh returned unknown
+    repeatedly and `status --json` was read ten times. The snapshot command now
+    in task-files.md produced identical hashes under zsh and sh, included staged
+    and untracked files, ignored `.codex-copilot/` edits and left the real index
+    unchanged. Read-only sandbox enforcement remains unproven: no read-only
+    child attempted a write.
+
 ## Delivery, recovery and ordinary access — 2026-12-14
 
 - The L3 change from `fe7bfe7` covers Skill delivery checkpoints, quota and

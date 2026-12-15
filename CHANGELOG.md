@@ -3,6 +3,61 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Older entries also record product versions.
 
+## [2.0.0] - 2026-12-15
+
+### Added
+
+- Plan and Handoff shortcuts, project task files and discovery from those
+  files. A light task writes `plan.md`; a heavy task writes a frozen
+  `spec.md` plus `plan.md` under `.codex-copilot/tasks/<id>/` and archives
+  both together when accepted.
+- Five managed roles: Luna High scout, Terra High writer, Sol High reviewer,
+  Astra Medium reviewer and Astra High final reviewer. `set review-model`
+  chooses auto, Sol or Astra; auto uses Astra on Pro plans and Sol elsewhere.
+- `status --json` reports `plan_class`, `review_model` and the `review_roles`
+  the workflow must dispatch, so the Skill does not infer them.
+
+### Changed
+
+- Classify each quota window by its own duration: five-hour 50/30, weekly
+  35/20, and below 10 stops. The user-facing label is enough, tight or stop;
+  red keeps its previous runtime behavior. An unknown duration reads as
+  five hours.
+- Verify installed model and effort pairs. Report the product version and
+  installation provenance separately.
+- The installer keeps a retired role file the user edited and reports it,
+  instead of aborting the upgrade; retired config keys move to
+  `retired_config_changes` and are restored on uninstall unless you changed
+  them afterwards. It no longer manages `features.multi_agent`, so an upgrade
+  leaves that key as it is until uninstall restores what Copilot changed.
+
+### Fixed
+
+- Invalidate stale quota cache entries across readers, preserve account
+  restrictions and reconcile overlapping Codex windows.
+- Preserve status diagnostics across permission changes.
+
+### Removed
+
+- Commands `launch`, `default-model`, `profile`, `run`, `grant`, `model exec`,
+  `measure`, `metrics`, `trace`, `release-check` and `_delegate`, together
+  with the execution ledger, measurement, metrics and trace.
+- Roles `copilot_planner`, `copilot_investigator`, `copilot_worker` and
+  `copilot_final_reviewer`.
+- Reference documents `routing.md`, `execution.md`, `context.md`, `quota.md`,
+  `metrics.md` and `installation.md`; `install.md` and `task-files.md` replace
+  them.
+
+### Upgrade
+
+- Finish or abandon any running 1.x managed run first; 2.0 cannot continue it.
+  `~/.codex-copilot/execution.sqlite3` stays on disk, untouched and unused.
+- `profile.json` migrates once to `settings.json` (`premium` → astra,
+  `conservative` → sol, `balanced` → auto); the old file is kept.
+- Keep installer schema 2. Install and uninstall remain transactional and
+  restore only settings still holding the installed value.
+- The GPT-6.3 Astra roles need Codex CLI 0.177.1+ with a ChatGPT login.
+
 ## 2026-12-14
 
 - Keep the active user operation and first open acceptance check through

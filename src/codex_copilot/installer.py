@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import time
 import uuid
 from dataclasses import asdict
@@ -12,12 +13,9 @@ from pathlib import Path
 from typing import Any
 
 from . import VERSION
-from .config_edit import MISSING, apply_updates, get_path, parse_toml, restore_updates
+from .config_edit import apply_updates, parse_toml, restore_updates
 from .paths import SKILL_NAMES, bin_dir, codex_home, repo_root, share_dir, skill_locations, skills_home, state_dir
 from . import model_policy
-from .profile import active_profile
-from .quota import cached_quota
-from .routing import QuotaBand, TaskLevel, route_for
 from .known_skills import KNOWN_DISTRIBUTION_DIGESTS, KNOWN_SKILL_DIGESTS
 from . import user_path
 from .config_policy import REQUIRED_CONFIG, config_checks
@@ -32,15 +30,6 @@ SYMLINK_RISK_WARNING = (
 )
 RESTART_NOTICE = "Reload Codex Desktop before using the updated custom agents in a new chat."
 IMPLICIT_INVOCATION_RELOAD_NOTICE = "Reload Codex Desktop to use the updated Skill invocation preference."
-DEFAULT_MODEL_UNAVAILABLE = (
-    "The current Codex CLI catalog could not verify the recommended model and reasoning effort. "
-    "To set the default, rerun 'codex-copilot install --yes --set-default-model' "
-    "with a compatible Codex CLI first on the command's PATH."
-)
-MEASUREMENT_NOTICE = (
-    "Optional allowance measurement is off by default. Run 'codex-copilot measure on' "
-    "once for future skill tasks; 'codex-copilot measure off' stops new automatic measurements."
-)
 IMPLICIT_INVOCATION_NOTICE = (
     "Explicit invocation is $codex-copilot. Shortcuts are $codex-copilot-plan and $codex-copilot-handoff. "
     "Only the main Skill can be invoked automatically. On first use Copilot checks for local project handoffs. "
@@ -126,6 +115,46 @@ def artifact_fingerprint(path: Path) -> str:
             digest.update(child.read_bytes())
         return digest.hexdigest()
     return "missing"
+
+
+def source_identity(root: Path) -> dict[str, Any]:
+    """Compare product bytes with Git blobs without running workspace filters or hooks."""
+    unknown = {"source_revision": None, "source_state": "unknown"}
+    if not (root / ".git").exists():
+        return unknown
+
+    def read(*args):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        return subprocess.run(["git", "--no-replace-objects", *args], cwd=root, env=env, check=True,
+                              capture_output=True, timeout=5).stdout
+
+    try:
+        head = read("rev-parse", "--verify", "HEAD").strip().decode("ascii")
+        paths = ("src", "skill", "agents", "bin", "VERSION")
+        tree = read("ls-tree", "-rz", head, "--", *paths)
+        expected = {}
+        for line in tree.split(b"\0"):
+            if line:
+                metadata, name = line.split(b"\t", 1)
+                mode, kind, digest = metadata.split()
+                if kind != b"blob" or mode not in {b"100644", b"100755"}:
+                    return unknown
+                expected[name.decode("utf-8")] = digest.decode("ascii")
+        actual = {}
+        for name in paths:
+            folder = root / name
+            for item in ([folder] if folder.is_file() else _fingerprint_files(folder)):
+                if item.is_symlink() or not item.resolve().is_relative_to(root.resolve()):
+                    return unknown
+                content = item.read_bytes()
+                algorithm = "sha256" if len(head) == 64 else "sha1"
+                actual[item.relative_to(root).as_posix()] = hashlib.new(
+                    algorithm, f"blob {len(content)}\0".encode() + content).hexdigest()
+        if not expected or expected != actual:
+            return {"source_revision": None, "source_state": "modified"}
+        return {"source_revision": head, "source_state": "clean"}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return unknown
 
 
 def _distribution_fingerprint(root: Path) -> str:
@@ -240,7 +269,7 @@ def _is_current_install(manifest: dict[str, Any] | None, mode: str, config: dict
         return False
     if any(item["blocking"] for item in config_checks(config)):
         return False
-    if any(c["path"] == "service_tier" for c in manifest.get("config_changes", [])):
+    if any(c["path"] not in REQUIRED_CONFIG for c in manifest.get("config_changes", [])):
         return False
     artifacts = manifest.get("artifacts", [])
     if not artifacts or any(not artifact_matches(item) for item in artifacts):
@@ -437,72 +466,6 @@ def _switch_implicit_invocation(current: dict[str, Any], desired: str, result: d
     return {**result, "changed": True, "needs_confirmation": False, "manifest": str(manifest_path())}
 
 
-def _supports_default_model(model_id: str, effort: str) -> bool:
-    return (model_id, effort) in (model_policy.catalog() or set())
-
-
-def configure_default_model(*, expected_plan_token: str | None = None) -> dict[str, Any]:
-    """Preview by default; only a matching confirmed plan writes the preference."""
-    manifest_file = manifest_path()
-    manifest_text = manifest_file.read_text(encoding="utf-8")
-    manifest = _parse_manifest(manifest_text)
-    config_path = codex_home() / "config.toml"
-    config_text = config_path.read_text(encoding="utf-8")
-    config = parse_toml(config_text)
-    if (Path(manifest["config_path"]).resolve() != config_path.resolve()
-            or not _is_current_install(manifest, manifest["mode"], config, manifest.get("implicit_invocation", "off"))):
-        raise InstallError("Complete the installation before setting the model default")
-    snapshot = cached_quota()
-    try:
-        band = QuotaBand(snapshot.band) if snapshot else QuotaBand.UNKNOWN
-    except ValueError:
-        band = QuotaBand.UNKNOWN
-    route = route_for(band, TaskLevel.L1, active_profile())
-    if route.pause or getattr(snapshot, "blocked", False):
-        return {"status": "paused"}
-    model, effort = route.root_model, route.root_effort
-    if config.get("model") == model:
-        return {"status": "current", "model": model}
-    if not _supports_default_model(model, effort):
-        return {"status": "unavailable"}
-    updated, changes = apply_updates(config_text, {"model": model, "model_reasoning_effort": effort})
-    token = _plan_token(config_text, manifest, [], ["set default model", model, effort], None)
-    if expected_plan_token is None:
-        return {"status": "available", "plan_token": token, "model": model, "effort": effort,
-                "band": route.band, "profile": route.profile}
-    if (token != expected_plan_token or config_path.read_text(encoding="utf-8") != config_text
-            or manifest_file.read_text(encoding="utf-8") != manifest_text):
-        raise InstallError("The configuration, installation, or recommendation changed. Review the model choice again.")
-    previous = manifest["config_changes"]
-    model_keys = {"model", "model_reasoning_effort"}
-    owned = {c["path"]: c for c in previous if c["path"] in model_keys}
-    # A later recommendation retains the original rollback values while the
-    # prior installed choice still matches. An intervening user edit starts
-    # a new model preference to restore.
-    model_still_owned = "model" in owned and config.get("model", MISSING) == owned["model"]["installed_value"]
-    records = [asdict(c) for c in changes]
-    if model_still_owned:
-        for record in records:
-            prior = owned.get(record["path"])
-            if prior and record["previous_present"] and record["previous_value"] == prior["installed_value"]:
-                record["previous_present"] = prior["previous_present"]
-                record["previous_value"] = prior["previous_value"]
-    manifest["config_changes"] = [c for c in previous if c["path"] not in model_keys] + records
-    manifest["retired_config_changes"] = [*manifest.get("retired_config_changes", []),
-                                          *[c for c in previous if c["path"] in model_keys]]
-    manifest_updated = json.dumps(manifest, indent=2, sort_keys=True) + "\n"
-    transaction = _Transaction()
-    try:
-        transaction.text(config_path, updated)
-        if manifest_file.read_text(encoding="utf-8") != manifest_text:
-            raise InstallError("The installation changed before the model setting could be recorded.")
-        transaction.text(manifest_file, manifest_updated, 0o600)
-    except Exception as exc:
-        transaction.rollback(expected_text={config_path: updated, manifest_file: manifest_updated})
-        raise InstallError(f"The model change was rolled back. Backups: {transaction.root}") from exc
-    return {"status": "changed", "model": model}
-
-
 def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: str | None = None, add_to_path: bool = False,
             implicit_invocation: str | None = None) -> dict[str, Any]:
     if mode not in {"copy", "symlink"}:
@@ -561,10 +524,16 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
         if state_dir().absolute() == target or state_dir().absolute().is_relative_to(target):
             raise InstallError("State directory must be outside managed artifacts")
     adopted = {str(target) for source, target, kind in preflight if _preflight(target, source, kind, managed)}
+    planned_targets = {str(target) for _, target, _ in preflight}
+    preserved = []
     for item in (current or {}).get("artifacts", []):
         target = Path(item["target"])
         source = next((s for s, t, _ in planned if t == target), None)
         if (target.exists() or target.is_symlink()) and not artifact_matches(item) and not _legacy_agent_matches(item, source):
+            if item["target"] not in planned_targets and item.get("kind") == "agent":
+                # Retired roles belong to the user once edited; leave them in place.
+                preserved.append(item)
+                continue
             raise InstallError(f"Refusing upgrade with modified managed path: {target}")
     path_before = path_after = ownership = None
     if add_to_path:
@@ -575,13 +544,15 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
     if mode == "copy":
         actions.insert(0, f"copy distribution: {repo_root()} -> {share_dir()}")
     actions.extend(f"back up and adopt verified Skill: {target}" for target in sorted(adopted))
-    stale = [item for item in (current or {}).get("artifacts", []) if item["target"] not in {str(t) for _, t, _ in preflight}]
+    stale = [item for item in (current or {}).get("artifacts", [])
+             if item["target"] not in planned_targets and item not in preserved]
     actions.extend(f"remove obsolete copied distribution: {item['target']}" if item["kind"] == "distribution" else f"remove obsolete artifact: {item['target']}" for item in stale)
     if ownership and ownership["added"]:
         actions.append(f"append Windows user PATH: {ownership['entry']}")
     if setting_only:
         actions = [f"set implicit invocation: {implicit_invocation}"]
-    warnings = [MEASUREMENT_NOTICE, IMPLICIT_INVOCATION_NOTICE]
+    warnings = [IMPLICIT_INVOCATION_NOTICE]
+    warnings.extend(f"Preserved user-modified retired role: {item['target']}" for item in preserved)
     if current and "implicit_invocation" not in current:
         warnings.append(LEGACY_IMPLICIT_INVOCATION_NOTICE)
     if mode == "symlink":
@@ -656,9 +627,10 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
         if latest_config != original_config:
             raise InstallError("Codex configuration changed during installation; review a new dry run")
         transaction.text(config_path, updated)
+        retired_paths = {c["path"] for c in previous_changes if c["path"] not in REQUIRED_CONFIG}
         retired_changes = [*(current or {}).get("retired_config_changes", []),
-                           *[c for c in previous_changes if c["path"] == "service_tier"]]
-        owned_changes = {c["path"]: c for c in previous_changes if c["path"] != "service_tier"}
+                           *[c for c in previous_changes if c["path"] in retired_paths]]
+        owned_changes = {c["path"]: c for c in previous_changes if c["path"] not in retired_paths}
         for change in changes:
             prior = owned_changes.get(change.path)
             if (prior and change.previous_present and type(change.previous_value) is type(prior["installed_value"])
@@ -672,7 +644,10 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
                 raise InstallError("User PATH changed after preview; review the installation again")
             path_written = True
             user_path.write(path_after)
-        manifest = {"schema": 2, "version": VERSION, "mode": mode, "installed_at": int(time.time()), "repo_root": str(repo_root()),
+        provenance = source_identity(repo_root())
+        if mode == "copy" and _distribution_fingerprint(repo_root()) != _distribution_fingerprint(share_dir()):
+            raise InstallError("The product tree changed while installing")
+        manifest = {**provenance, "schema": 2, "version": VERSION, "mode": mode, "installed_at": int(time.time()), "repo_root": str(repo_root()),
                     "implicit_invocation": implicit_invocation,
                     "artifacts": artifacts, "config_path": str(config_path), "config_backup": str(transaction.originals.get(config_path)),
                     "config_changes": list(owned_changes.values()), "user_path": previous_path if previous_path and previous_path.get("added") else ownership,
@@ -682,8 +657,7 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
     except Exception as exc:
         _rollback(transaction, path_written, path_before, path_after)
         raise InstallError(f"Installation failed and was rolled back: {exc}. Backups: {transaction.root}") from exc
-    return {**result, "changed": True, "needs_confirmation": False, "manifest": str(manifest_path()),
-            "offer_default_model": True}
+    return {**result, "changed": True, "needs_confirmation": False, "manifest": str(manifest_path())}
 
 
 def uninstall(*, dry_run: bool = False) -> dict[str, Any]:
@@ -706,7 +680,10 @@ def uninstall(*, dry_run: bool = False) -> dict[str, Any]:
         removable.append(item)
     config_path = Path(manifest["config_path"])
     config_text = config_path.read_text(encoding="utf-8") if config_path.exists() else ""
-    restored, config_warnings = restore_updates(config_text, [c for c in manifest.get("config_changes", []) if c["path"] != "service_tier"])
+    restorable = [c for c in manifest.get("config_changes", []) if c["path"] in REQUIRED_CONFIG]
+    # Retired 1.x changes are restorable too, except the user's own service tier.
+    restorable.extend(c for c in manifest.get("retired_config_changes", []) if c["path"] != "service_tier")
+    restored, config_warnings = restore_updates(config_text, restorable)
     warnings.extend(config_warnings)
     actions.append(f"restore managed settings: {config_path}")
     path_before = path_after = None

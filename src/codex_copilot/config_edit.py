@@ -177,13 +177,24 @@ def restore_updates(text: str, recorded: list[dict[str, Any]]) -> tuple[str, lis
     current = parse_toml(text)
     updates: dict[str, Any] = {}
     warnings: list[str] = []
+    by_path: dict[str, list[dict[str, Any]]] = {}
     for item in recorded:
-        path = item["path"]
+        by_path.setdefault(item["path"], []).append(item)
+    for path, items in by_path.items():
         now = get_path(current, path)
-        if now is MISSING or now != item["installed_value"]:
+        record = next((i for i in items if now is not MISSING and now == i["installed_value"]), None)
+        if record is None:
             warnings.append(f"Preserved user-modified config key: {path}")
             continue
-        updates[path] = item["previous_value"] if item["previous_present"] else MISSING
+        # Several installs may have changed one key; follow them back to the user's original.
+        seen = [record]
+        while record["previous_present"]:
+            earlier = next((i for i in items if i not in seen and i["installed_value"] == record["previous_value"]), None)
+            if earlier is None:
+                break
+            seen.append(earlier)
+            record = earlier
+        updates[path] = record["previous_value"] if record["previous_present"] else MISSING
     lines = text
     for path, value in updates.items():
         raw_lines = lines.splitlines(keepends=True)

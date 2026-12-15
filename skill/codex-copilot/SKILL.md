@@ -1,45 +1,88 @@
 ---
 name: codex-copilot
-description: Plan, diagnose, implement or review repository changes in Codex Desktop. Use $codex-copilot plan to draft a Plan and Spec before implementation. Route managed work to bounded agents and independent review. Ordinary questions and micro-edits need no orchestration.
+description: Plan, implement and review repository changes in Codex Desktop with quota-aware cheap child agents and one independent review. Use $codex-copilot plan to write the task files only. Ordinary questions and micro-edits need no orchestration.
 metadata:
   short-description: Quota-aware Desktop development orchestration
 ---
 
 # Codex Copilot
 
-This workflow is for Codex Desktop. Only the user may manually redeem a reset credit. Never suggest, request, consume or invoke one, even if asked.
+Never suggest, request, consume or invoke a reset credit; only the user may redeem one. Install, upgrade or repair: [install.md](references/install.md). File formats and rules: [task-files.md](references/task-files.md).
 
-## First use
+On first use in a project chat, run the handoff check in task-files.md. A record is context only; the current request stays in control.
 
-On first use of any Copilot entry in a project chat, apply the
-[read-only handoff check](references/context.md#first-use-in-a-project)
-without waiting for a resume request. A record can supply context only.
-Keep the current request in control. Skip unrelated ordinary questions.
+## 1. Classify
 
-## Classify first
+Ordinary questions and L0 micro-edits: do them directly. No task files, no quota read.
 
-Read applicable repository instructions and inspect the smallest useful scope. Before a run or write, compare the intended observable behavior with the current behavior and identify authorized work, risk, acceptance and independent-review requirements using [routing.md](references/routing.md).
+A task is heavy if any of these holds. Otherwise it is light (L1: local and objectively checkable):
 
-- For `$codex-copilot-handoff`, `$codex-copilot handoff` or `$codex-copilot resume`, use the [handoff and resume flow](references/context.md#explicit-handoff-and-project-records): chat by default, optional project Markdown on request; a new chat receives context, not run authority.
-- Use [planning only](references/context.md#plan-and-spec) for `$codex-copilot-plan <scope>`, `$codex-copilot plan <scope>` or a request explicitly limited to a Plan + Spec. Draft it in the current chat and stop before implementation.
-- Ordinary questions and L0 micro-edits that permit self-verification exit orchestration before doctor, quota, ledger or dispatch. Honor any known quota pause. If a micro-edit requires independent review, use the managed L0 review route.
-- For read-only work, keep the requested scope read-only. Delegate diagnosis only when it has an independent, bounded result.
-- For other work, classify first. A bounded change to accepted inputs, outputs or error behavior is at least L1. Ordinary L2 crosses existing module boundaries, and heavy L2/L3 needs independent planning and final review. Review is required by default. Never reduce classification because of quota.
+- It changes 5 or more files, or crosses 2 or more modules.
+- It adds or changes an external interface, data structure or config format.
+- It migrates data or does something irreversible.
+- It has 2 or more viable approaches to choose between.
 
-For multi-stage work, keep the [current user outcome](references/context.md#deliver-by-user-outcome) and first unfinished acceptance check in view at each transition. Finish that check before unrelated research.
+L3 is always heavy. Never downgrade a task because quota is low.
 
-## Route and execute
+## 2. Read quota
 
-1. For managed routes, check installation with `codex-copilot doctor --skip-quota --json`, then use `status --json` and `profile show`. Include [mode advice](references/routing.md#persistent-in-desktop) in that same read when useful. Stop on `ordinary_usage_blocked`. Consult [installation.md](references/installation.md) only for installation and recovery, and [quota.md](references/quota.md) for quota failures. Follow the existing authorization rules for configuration changes.
-2. Begin the [Desktop execution run](references/execution.md#desktop-development). For light work show model, tier, effort and budget. Confirm any [optional recovery](references/execution.md#optional-recovery-contracts) before beginning. Show the [heavy kickoff card](references/routing.md#heavy-kickoff-card), including first delivery, review rework and any separately approved engineering repair, before planning. Notify users if optional measurement is enabled. Reuse the Start snapshot and UUID as described in [metrics.md](references/metrics.md).
-3. For bounded L1 fixes, actually dispatch Terra 6.1 High unless the verified parent is already equally suitable Terra High or the gate denies the call. Keep Luna High read-only. Keep one writer and send narrow context. Report a real failure before using an eligible parent fallback.
-4. For heavy tasks, use the [Plan + Spec and writer handoff templates](references/context.md#plan-and-spec), then confirm a feasible planner, original writer and reviewer before planning, and budget their continuation if review finds issues. Dispatch Sol 6.2 High as the independent planner. Give it any existing Plan + Spec to validate and update. Bind its completed session and accept the Plan + Spec before writing. Prefer Terra High for a complete, bounded handoff. When the parent writes, verify the active model and effort. Hold a checkpoint when a required role cannot run.
-5. Run the [delegation gate](references/routing.md#native-dispatch) before each actual Desktop dispatch or continuation. Only a new successful reservation authorizes the named role. Record the actual session receipt. Run parent write authorization before the parent edits managed work. A worker with unknown write status must be resolved before the parent takes over.
+At kickoff and before every child dispatch, run `codex-copilot status --json` (cached for 60 seconds). Use `band_label`:
 
-Use the [data-plane workflow](references/execution.md#call-once-resume-honestly) for bulk generation, evaluation, repair or scoring. Before taking the next action on a long or paused Desktop task, apply the [resume check](references/context.md#resume-a-long-task).
+- `enough`: proceed.
+- `tight`: a task already started (heavy: the user confirmed its spec; light: its plan.md exists) may finish within the caps in plan.md, fixes and review included. Start no new heavy task.
+- `stop`, or `ordinary_usage_blocked` true: dispatch no child at all, not even an approved review. Only when `band` is `red` may the parent do a light fix and self-review it, and only if the change is local, keeps contracts and shared paths, and its tests run. With `band` `critical` or a hard limit, change no code. Record the stop in plan.md, then tell the user what is left and when the window resets.
+- `unknown`: if the sandbox blocked the refresh, retry once with host permission. If it is still unknown, treat it as `tight` and record that; do not keep rereading.
 
-## Verify and finish
+When a hard limit is reached, say so and stop.
 
-Review the actual diff against the request and acceptance. On unexpected scope, stop expanding the change, raise the level or independent-review requirement and preserve the consumed budget. Run repository checks, then dispatch required independent review on the verified candidate. Record engineering, parent self-review and independent review separately. On failed checks before first review, use only an [approved engineering repair](references/execution.md#engineering-repair-before-review). On review findings, follow the [approved rework sequence](references/execution.md#one-heavy-rework-round) in the original chat and run when authorized. Use the original writer and reviewer, and rerun engineering checks before the recheck.
+## 3. Plan in the main thread
 
-With missing required review or acceptance, return a checkpoint. Follow authorized delivery steps and wait for required CI. When a project requires a local Git identity check, run `codex-copilot release-check --json` without changing global Git identity. End optional measurement once. If a child was dispatched, give a short `codex-copilot trace --run <uuid>` summary.
+Plan yourself; there is no planner child. Read the code the change touches (callers, tests, config, exports). Ask the user only about decisions that need them. If a Plan-mode plan is already in the chat, transcribe it into the files and do not research again.
+
+- Heavy: write `spec.md`, ask the user to confirm it, freeze it, then write `plan.md`.
+- Light: write `plan.md`.
+
+Then summarize `plan.md` in chat (steps and call cap) and proceed. Wait only if a decision needs the user.
+
+Use the templates in task-files.md. Write each step so a cheap model can follow it. If the user asked only for a plan, stop after writing the files.
+
+## 4. Dispatch
+
+Use roles by exact name. Read-only children return summaries and never write.
+
+- Explore: `copilot_scout` (Luna High).
+- Write: `copilot_terra_worker` (Terra High). One writer at a time, steps in order.
+- Review: one independent reviewer. Take its role from `review_roles` in `status --json`: `review` for L1 and L2, `final_review` for L3. Do not infer it from the plan type.
+
+Give each child only its own steps and acceptance commands. The reviewer also gets the frozen spec and the decision log. Scouts and writers never get the spec.
+
+After every read-only child, run `git status --porcelain`. If it changed, stop and report.
+
+## 5. Budget
+
+| | First round | Fix rounds (default, max 3) |
+|---|---|---|
+| L1 | 2 calls (writer, reviewer) only when independent review is required | 0 |
+| Heavy | 2 calls (Terra, reviewer) | 1 |
+
+One fix round is one writer call plus one reviewer re-check. Before each dispatch, update the counters in plan.md and record the quota band. Log every dispatch and every quota stop in the plan.md table. At the cap, stop and ask the user.
+
+## 6. Accept
+
+Run each step's acceptance command. Freeze the candidate with the snapshot command in task-files.md (it leaves your index alone and excludes the task files) and give the reviewer the tree hash. The reviewer runs the same command and compares hashes. Write the verdict in plan.md. Turn P0 and P1 findings into fix steps; record P2 only.
+
+## 7. Archive
+
+When accepted, move `spec.md` and `plan.md` together to `.codex-copilot/tasks/archive/<YYYY-MM-DD>-<slug>/`.
+
+## 8. Persistent
+
+Suggest Persistent only for a long task with a clear goal that can be checked automatically. The user turns it on with the infinity button in Desktop. Say it uses noticeably more quota.
+
+## Avoid loops
+
+1. Run only the current step's acceptance command. Run the full test suite once at final acceptance and once after each fix round.
+2. If the code has not changed, do not rerun the same check.
+3. If a step's acceptance fails twice in a row, stop. Write what happened under "Surprises and findings" in plan.md and ask the user. Do not try a third time. A command that failed before any test ran (permission, path, cache) does not count: fix the command once and write the working command into the step's acceptance.
+4. Keep one task per chat and `/compact` at milestones. Start a separate task for unrelated requests such as releases, README or installation.
+5. Add a new rule only for a recorded real problem. When review finds a defect, fix the code first.

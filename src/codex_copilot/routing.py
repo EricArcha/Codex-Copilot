@@ -1,10 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
 from enum import Enum
-from typing import Any
-
-from .model_policy import ASTRA, LUNA, SOL, TERRA
 
 
 class QuotaBand(str, Enum):
@@ -15,54 +11,53 @@ class QuotaBand(str, Enum):
     UNKNOWN = "unknown"
 
 
-class Profile(str, Enum):
-    CONSERVATIVE = "conservative"
-    BALANCED = "balanced"
-    PREMIUM = "premium"
+# Each usage window is classified by its own duration. A five-hour window gains
+# more room per percentage point than a weekly window.
+PRIMARY_WINDOW_MINUTES = 300
+SECONDARY_WINDOW_MINUTES = 10080
+WINDOW_THRESHOLDS = {PRIMARY_WINDOW_MINUTES: (50, 30), SECONDARY_WINDOW_MINUTES: (35, 20)}
+DEFAULT_WINDOW_MINUTES = PRIMARY_WINDOW_MINUTES
+
+# The user-facing outcome. Red keeps its own runtime behavior but reads as stop.
+BAND_LABELS = {
+    "green": "enough",
+    "yellow": "tight",
+    "red": "stop",
+    "critical": "stop",
+    "unknown": "unknown",
+}
 
 
-class TaskLevel(str, Enum):
-    L0 = "L0"
-    L1 = "L1"
-    L2 = "L2"
-    L3 = "L3"
+# Plan classes decide which review roles a plan may use. A Pro plan (including
+# variants such as Pro Lite) gets the full-Astra path; every other plan uses Sol.
+FULL_ASTRA = "full_astra"
+STANDARD = "standard"
+# Values from openai/codex app-server-protocol PlanType (checked 2026-12-15).
+FULL_ASTRA_PLAN_TYPES = {"pro", "prolite", "promax"}
+ASTRA_REVIEW_ROLES = {"review": "copilot_astra_reviewer", "final_review": "copilot_astra_final_reviewer"}
+SOL_REVIEW_ROLES = {"review": "copilot_reviewer", "final_review": "copilot_reviewer"}
 
 
-@dataclass(frozen=True)
-class Route:
-    band: str
-    level: str
-    profile: str
-    root_model: str
-    root_effort: str
-    max_subagents: int
-    allow_sol: bool
-    allow_astra: bool
-    allow_max_or_ultra: bool
-    pause: bool
-    reason: str
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+def plan_class(plan_type: str | None) -> str:
+    """Classify a plan by its reported type; underscores and dashes are ignored."""
+    normalized = (plan_type if isinstance(plan_type, str) else "").lower().replace("_", "").replace("-", "")
+    return FULL_ASTRA if normalized in FULL_ASTRA_PLAN_TYPES else STANDARD
 
 
-def band_for_remaining(
-    effective_remaining: float | None,
-    *,
-    reached: bool = False,
-    spend_control_reached: bool = False,
-) -> QuotaBand:
-    if reached or spend_control_reached:
-        return QuotaBand.CRITICAL
-    if effective_remaining is None:
-        return QuotaBand.UNKNOWN
-    if effective_remaining >= 60:
-        return QuotaBand.GREEN
-    if effective_remaining >= 30:
-        return QuotaBand.YELLOW
-    if effective_remaining >= 10:
-        return QuotaBand.RED
-    return QuotaBand.CRITICAL
+def review_roles(plan_type: str | None, review_model: str) -> dict[str, str]:
+    """Pick the review role pair for the selected review model and plan class."""
+    use_astra = review_model == "astra" or (review_model == "auto" and plan_class(plan_type) == FULL_ASTRA)
+    return dict(ASTRA_REVIEW_ROLES if use_astra else SOL_REVIEW_ROLES)
+
+
+def _window_thresholds(duration_mins: int | None) -> tuple[int, int]:
+    """The green and yellow lines for one window; an unknown duration counts as five hours."""
+    return WINDOW_THRESHOLDS.get(duration_mins, WINDOW_THRESHOLDS[DEFAULT_WINDOW_MINUTES])
+
+
+def band_label(band: str) -> str:
+    """The single user-facing outcome for a band: enough, tight or stop."""
+    return BAND_LABELS.get(band, "unknown")
 
 
 def band_for_windows(
@@ -71,127 +66,36 @@ def band_for_windows(
     *,
     reached: bool = False,
     spend_control_reached: bool = False,
+    primary_minutes: int | None = PRIMARY_WINDOW_MINUTES,
+    secondary_minutes: int | None = SECONDARY_WINDOW_MINUTES,
 ) -> QuotaBand:
-    """Classify collaboration capacity without treating the weekly window as a 5-hour cap."""
+    """Classify collaboration capacity; each window keeps its own duration's thresholds.
+
+    ``primary_minutes`` and ``secondary_minutes`` default to the usual five-hour and
+    weekly windows. Pass ``None`` when a duration is unknown; it is then read as a
+    five-hour window.
+    """
     if reached or spend_control_reached:
         return QuotaBand.CRITICAL
     if primary_remaining is None:
         return QuotaBand.UNKNOWN
-    # Some plans expose only one applicable usage window. Preserve the prior
-    # single-window behavior instead of needlessly disabling delegation.
-    if secondary_remaining is None:
-        return band_for_remaining(
-            primary_remaining, reached=reached, spend_control_reached=spend_control_reached
-        )
-    if primary_remaining < 10 or secondary_remaining < 10:
+    primary_green, primary_yellow = _window_thresholds(primary_minutes)
+    # Under 10 is stop, and a window under its yellow line is red. Red keeps its
+    # existing runtime behavior; only the thresholds are per window.
+    if primary_remaining < 10:
         return QuotaBand.CRITICAL
-    if primary_remaining < 30 or secondary_remaining < 20:
+    if secondary_remaining is None:
+        # Some plans expose only one applicable usage window, weekly or five-hour.
+        if primary_remaining >= primary_green:
+            return QuotaBand.GREEN
+        return QuotaBand.YELLOW if primary_remaining >= primary_yellow else QuotaBand.RED
+    secondary_green, secondary_yellow = _window_thresholds(secondary_minutes)
+    if secondary_remaining < 10:
+        return QuotaBand.CRITICAL
+    if primary_remaining < primary_yellow or secondary_remaining < secondary_yellow:
         return QuotaBand.RED
     # Green is the standard two-read-only-child budget. Yellow is guarded and
     # reserves its single slot for review.
-    if primary_remaining >= 50 and secondary_remaining >= 35:
+    if primary_remaining >= primary_green and secondary_remaining >= secondary_green:
         return QuotaBand.GREEN
     return QuotaBand.YELLOW
-
-
-def route_for(band: QuotaBand, level: TaskLevel, profile: Profile = Profile.BALANCED) -> Route:
-    base = dict(
-        band=band.value,
-        level=level.value,
-        profile=profile.value,
-    )
-
-    if band is QuotaBand.GREEN:
-        root_model = ASTRA if profile is Profile.PREMIUM and level is TaskLevel.L3 else SOL
-        if level is TaskLevel.L0:
-            root_model = TERRA
-        root_effort = "low" if profile is Profile.CONSERVATIVE else "medium"
-        return Route(
-            **base,
-            root_model=root_model,
-            root_effort=root_effort,
-            max_subagents=0 if level is TaskLevel.L0 else 2,
-            allow_sol=level is TaskLevel.L3 and profile is not Profile.PREMIUM,
-            allow_astra=level is TaskLevel.L3 and profile is Profile.PREMIUM,
-            allow_max_or_ultra=False,
-            pause=False,
-            reason="Normal quota guardrails; use bounded delegation only when it adds value.",
-        )
-    if band is QuotaBand.YELLOW:
-        return Route(
-            **base,
-            root_model=TERRA if level is TaskLevel.L0 else SOL,
-            root_effort="medium",
-            max_subagents=0 if level is TaskLevel.L0 else 1,
-            allow_sol=level is TaskLevel.L3 and profile is not Profile.PREMIUM,
-            allow_astra=level is TaskLevel.L3 and profile is Profile.PREMIUM,
-            allow_max_or_ultra=False,
-            pause=False,
-            reason="Preserve allowance: one subagent maximum and no Max or Ultra.",
-        )
-    if band is QuotaBand.RED:
-        paused = level in {TaskLevel.L2, TaskLevel.L3}
-        return Route(
-            **base,
-            root_model=LUNA if level is TaskLevel.L0 else SOL,
-            root_effort="low",
-            max_subagents=0,
-            allow_sol=False,
-            allow_astra=False,
-            allow_max_or_ultra=False,
-            pause=paused,
-            reason=(
-                "Complex work is paused until reset so testing and review are not sacrificed."
-                if paused
-                else "Continue without parallel delegation using the lowest safe effort."
-            ),
-        )
-    if band is QuotaBand.CRITICAL:
-        return Route(
-            **base,
-            root_model=LUNA,
-            root_effort="low",
-            max_subagents=0,
-            allow_sol=False,
-            allow_astra=False,
-            allow_max_or_ultra=False,
-            pause=True,
-            reason="Do not begin code changes; produce a checkpoint and wait for reset or explicit override.",
-        )
-    return Route(
-        **base,
-        root_model=SOL,
-        root_effort="medium",
-        max_subagents=0 if level is TaskLevel.L0 else 1,
-        allow_sol=False,
-        allow_astra=False,
-        allow_max_or_ultra=False,
-        pause=False,
-        reason="Quota is unavailable; use a conservative GPT-6.2 Sol route and no premium escalation.",
-    )
-
-
-def launch_level(value: str) -> TaskLevel:
-    return {
-        "routine": TaskLevel.L1,
-        "complex": TaskLevel.L2,
-        "critical": TaskLevel.L3,
-    }[value]
-
-
-def mode_advice(*, band: str, restriction: str | None, verified: bool, shape: str,
-                ready: bool, capability: str, desktop_available: bool) -> tuple[str, str]:
-    """Advisory only. Never used by the executable role or launch policy."""
-    if restriction or band == "critical":
-        return "pause", restriction or "critical"
-    if shape == "blocked" or not ready:
-        return "pause", "blocked" if shape == "blocked" else "scope_writer_or_budget_unverified"
-    if shape not in {"multi-stage", "iteration"}:
-        return "ordinary", "single_outcome"
-    if band != "green" or not verified:
-        return "ordinary", "verified_live_green_required"
-    if capability != "listed":
-        return "ordinary", capability
-    if not desktop_available:
-        return "ordinary", "desktop_access_unverified"
-    return "offer_persistent", "consecutive_checks" if shape == "multi-stage" else "repeatable_feedback"

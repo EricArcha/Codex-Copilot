@@ -32,6 +32,14 @@ class ConfigEditTests(unittest.TestCase):
         self.assertEqual(tomllib.loads(restored)["model"], "mine")
         self.assertEqual(len(warnings), 1)
 
+    def test_repeated_changes_to_one_key_restore_the_original_without_warning(self):
+        first, older = apply_updates('model = "mine"\n', {"model": "gpt-a"})
+        second, newer = apply_updates(first, {"model": "gpt-b"})
+        records = [c.__dict__ for c in older] + [c.__dict__ for c in newer]
+        restored, warnings = restore_updates(second, records)
+        self.assertEqual(tomllib.loads(restored)["model"], "mine")
+        self.assertEqual(warnings, [])
+
     def test_updates_root_dotted_key_without_duplicate_table(self):
         original = 'agents.enabled = false\n'
         updated, _ = apply_updates(

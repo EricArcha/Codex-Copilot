@@ -51,6 +51,10 @@ class QuotaSnapshot:
     restriction: str | None = None
     scope: str | None = None
     spend_confirmed: bool = False
+    individual_clear: bool = False
+    reached_clear: bool = False
+    limits: tuple[str, ...] = ()
+    observation: int | None = None
 
     @property
     def blocked(self) -> bool:
@@ -64,9 +68,10 @@ class QuotaSnapshot:
                 or type(self.fetched_at) is not int or not 0 <= now - self.fetched_at <= 60):
             return ()
         windows = (self.primary, self.secondary) if self.secondary else (self.primary,)
+        expected_minutes = (10080,) if len(windows) == 1 and self.primary.duration_mins == 10080 else (300, 10080)
         if any(type(w.resets_at) is not int or not now < w.resets_at < 253402300800
                or type(w.duration_mins) is not int or w.duration_mins != expected
-               for w, expected in zip(windows, (300, 10080))):
+               for w, expected in zip(windows, expected_minutes)):
             return ()
         return tuple(w.duration_mins for w in windows)
 
@@ -74,7 +79,8 @@ class QuotaSnapshot:
         result = asdict(self)
         result["account_continuity"] = "comparable" if self.scope else "unknown"
         result.pop("scope")
-        result.pop("spend_confirmed")
+        for key in ("spend_confirmed", "individual_clear", "reached_clear", "limits", "observation"):
+            result.pop(key)
         result["ordinary_usage_blocked"] = self.blocked
         result["quota_status"] = self.quota_status or _status(self, cache_status="not_checked")
         return result
@@ -108,7 +114,7 @@ def _window(raw: dict[str, Any] | None) -> Window | None:
     return Window(
         used_percent=used,
         remaining_percent=max(0.0, min(100.0, 100.0 - used)),
-        duration_mins=raw.get("windowDurationMins"),
+        duration_mins=raw.get("windowDurationMins") if type(raw.get("windowDurationMins")) is int else None,
         resets_at=raw.get("resetsAt") if type(raw.get("resetsAt")) is int else None,
     )
 
@@ -141,28 +147,66 @@ def snapshot_from_result(result: dict[str, Any], source: str = "app-server") -> 
                   "allowed" if allowed is True else "denied" if allowed is False else
                   "unknown" if allowed is None else "invalid")
     reason = "ordinary_denied" if permission == "denied" else None
+    account = result.get("accountId")
+    valid_id = isinstance(account, str) and bool(account.strip())
+    scope = hashlib.sha256(("codex\0" + account).encode()).hexdigest() if valid_id else None
+    if account is not None and not valid_id:
+        reason = reason or "invalid_scope"
+    holds = {reason} if reason in HARD_LIMITS else set()
     try:
-        buckets = _object(result.get("rateLimitsByLimitId"), "rateLimitsByLimitId")
         default = _object(result.get("rateLimits"), "rateLimits")
+        buckets = _object(result.get("rateLimitsByLimitId"), "rateLimitsByLimitId")
         limits = _object(buckets.get("codex") if buckets else default, "codex")
         if (buckets and not limits) or limits.get("limitId") not in (None, "codex"):
             reason = reason or "bucket_mismatch"
-        if limits.get("spendControlReached") is True:
-            reason = "spend_control"
-        reason = reason or _restriction(limits)
-        if buckets and default.get("limitId") in (None, "codex"):
-            if default.get("spendControlReached") is True:
-                reason = "spend_control"
-            reason = reason or _restriction(default)
-            for key in ("primary", "secondary", "planType"):
-                if key in default and key in limits and default[key] != limits[key]:
-                    reason = reason or "bucket_mismatch"
+        views = [limits]
+        if buckets and default and default.get("limitId") in (None, "codex"):
+            views.append(default)
+        for view in views:
+            if view.get("spendControlReached") is True:
+                holds.add("spend_control")
+            if view.get("rateLimitReachedType"):
+                holds.add("limit_reached")
+            individual = view.get("individualLimit")
+            if isinstance(individual, dict) and individual.get("remainingPercent") == 0 and individual.get("limit") != "unlimited":
+                holds.add("individual_limit")
+        for view in views:
+            problem = _restriction(view)
+            if problem:
+                reason = reason or problem
+        if len(views) == 2:
+            # A partial mirror cannot prove that the other view's weekly window vanished.
+            limits = dict(limits)
+            if "planType" in default and "planType" in limits and default["planType"] != limits["planType"]:
+                reason = reason or "bucket_mismatch"
+            for name in ("primary", "secondary"):
+                left, right = limits.get(name), default.get(name)
+                if left == right:
+                    continue
+                if left is None or right is None:
+                    limits[name] = right if left is None else left
+                    reason = reason or "window_mismatch"
+                else:
+                    first, second = _window(left), _window(right)
+                    if not first or not second or (first.duration_mins, first.resets_at) != (second.duration_mins, second.resets_at):
+                        reason = reason or "window_mismatch"
+                    elif second.used_percent > first.used_percent:
+                        limits[name] = right
         primary, secondary = _window(limits.get("primary")), _window(limits.get("secondary"))
         for key in ("primary", "secondary"):
-            reset = (limits.get(key) or {}).get("resetsAt")
+            part = limits.get(key) or {}
+            reset = part.get("resetsAt")
+            if part.get("windowDurationMins") is not None and type(part["windowDurationMins"]) is not int:
+                reason = reason or "window_mismatch"
             if reset is not None and type(reset) is not int:
                 reason = reason or "window_mismatch"
-        for window, expected in ((primary, 300), (secondary, 10080)):
+        # A weekly-only response has no five-hour denominator. Preserve the
+        # single-window thresholds without inventing five-hour capacity.
+        if not primary and secondary and secondary.duration_mins == 10080 and limits.get("primary") is None:
+            primary, secondary = secondary, None
+            limits = dict(limits, primary=limits["secondary"], secondary=None)
+        single_week = primary and not secondary and primary.duration_mins == 10080
+        for window, expected in ((primary, 10080 if single_week else 300), (secondary, 10080)):
             if window and window.duration_mins is not None and (
                     type(window.duration_mins) is not int or window.duration_mins != expected):
                 reason = reason or "window_mismatch"
@@ -175,21 +219,25 @@ def snapshot_from_result(result: dict[str, Any], source: str = "app-server") -> 
             reason = reason or "window_mismatch"
         if secondary and not primary:
             reason = reason or "window_mismatch"
-        account = result.get("accountId")
-        if account is not None and (not isinstance(account, str) or not account.strip()):
-            reason = reason or "invalid_scope"
-        # A local comparison key only. Never expose an account identifier in output or telemetry.
-        scope = hashlib.sha256(("codex\0" + account).encode()).hexdigest() if isinstance(account, str) else None
         credits = _object(limits.get("credits"), "credits")
         resets = _object(result.get("rateLimitResetCredits"), "rateLimitResetCredits")
         reset_count = int(resets.get("availableCount") or 0)
     except (ValueError, TypeError, OverflowError):
+        reason = next(iter(sorted(holds)), reason)
         return replace(unknown_snapshot(_DIAGNOSTICS["protocol_error"][0], category="protocol_error"),
-                       source=source, permission=permission, restriction=reason or "invalid_limits",
+                       source=source, permission=permission, scope=scope, limits=tuple(sorted(holds)), restriction=reason or "invalid_limits",
                        band="critical" if reason in HARD_LIMITS else "unknown")
+    reason = ("spend_control" if "spend_control" in holds else next(iter(sorted(holds)), reason))
     remaining = [w.remaining_percent for w in (primary, secondary) if w]
+    # Each window is classified by its own duration. When a response omits one, keep
+    # the slot's usual length rather than inventing a five-hour weekly window.
+    durations: dict[str, int] = {}
+    if primary and primary.duration_mins is not None:
+        durations["primary_minutes"] = primary.duration_mins
+    if secondary and secondary.duration_mins is not None:
+        durations["secondary_minutes"] = secondary.duration_mins
     band = band_for_windows(primary.remaining_percent if primary else None,
-                            secondary.remaining_percent if secondary else None)
+                            secondary.remaining_percent if secondary else None, **durations)
     if reason in HARD_LIMITS:
         band = QuotaBand.CRITICAL
     elif reason or permission in {"unknown", "invalid"}:
@@ -201,7 +249,10 @@ def snapshot_from_result(result: dict[str, Any], source: str = "app-server") -> 
         credits_balance=credits.get("balance"), reset_credits_available=reset_count,
         reached_type=limits.get("rateLimitReachedType"),
         spend_control_reached=limits.get("spendControlReached") is True,
-        spend_confirmed=limits.get("spendControlReached") is False,
+        spend_confirmed=any(v.get("spendControlReached") is False for v in views),
+        reached_clear=any("rateLimitReachedType" in v and v["rateLimitReachedType"] is None for v in views),
+        individual_clear=any(v.get("individualLimit") and _restriction(v) is None for v in views),
+        limits=tuple(sorted(holds)),
         source=source, permission=permission, restriction=reason, scope=scope,
     )
 
@@ -210,14 +261,14 @@ HARD_LIMITS = {"ordinary_denied", "spend_control", "limit_reached", "individual_
 
 
 _DIAGNOSTICS = {
-    "permission_denied": ("Quota query was denied permission; use host-approved execution for this command.", True),
+    "permission_denied": ("Quota query was denied permission; use host-approved invocation for this command.", True),
     "state_initialization_failed": ("App Server could not initialize local state; check host permissions and state availability.", True),
     "process_exit": ("App Server ended before returning quota; inspect the resolved executable, failure phase and natural exit code before changing the installation.", True),
     "authentication_failed": ("Quota query requires a valid ChatGPT login.", False),
     "initialization_failed": ("App Server initialization failed.", False),
     "timeout": ("App Server quota query timed out.", True),
     "protocol_error": ("App Server returned an invalid quota response.", False),
-    "state_write_failed": ("Quota was read, but its local cache could not be written; use host-approved execution for local state access.", True),
+    "state_write_failed": ("Quota was read, but its local cache could not be written; use host-approved access for local state.", True),
 }
 
 
@@ -471,6 +522,9 @@ def _access_state() -> tuple[int, str | None, str | None]:
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             if db.execute("PRAGMA application_id").fetchone()[0] != ACCESS_ID:
                 return 0, "access_unavailable", None
+            if db.execute("PRAGMA user_version").fetchone()[0] != 0:
+                # Only an unreleased workspace wrote this format. Read it, never rewrite it.
+                return 0, "access_unavailable", None
             observed, hold, digest = db.execute("SELECT observed, hold, digest FROM access WHERE id=1").fetchone()
             if type(observed) is int and (hold is None or isinstance(hold, str) and hold):
                 return observed, hold, digest
@@ -507,20 +561,32 @@ def _record_access(snapshot: QuotaSnapshot, started: int) -> QuotaSnapshot:
         else:
             if db.execute("PRAGMA application_id").fetchone()[0] != ACCESS_ID:
                 raise OSError("Unexpected quota access state")
+            if db.execute("PRAGMA user_version").fetchone()[0] != 0:
+                # Read-only for a format only an unreleased workspace wrote.
+                raise OSError("Unreleased quota access state")
             row = db.execute("SELECT observed, hold FROM access WHERE id=1").fetchone()
             if not row or type(row[0]) is not int or (row[1] is not None and not isinstance(row[1], str)):
                 raise OSError("Invalid quota observation")
             prior, hold = row
         if started <= prior and not snapshot.blocked:
             return _held(hold or "observation_order", snapshot)
-        # Retain unresolved restrictions when another account becomes active.
-        # A positive reading cannot clear an unrelated account's restriction.
         key = snapshot.scope or ""
-        rows = db.execute("SELECT scope, hold, windows FROM restrictions WHERE scope IN (?, '')", (key,)).fetchall()
+        shape = snapshot.verified_shape()
+        # Each observed limit clears only on its own explicit field. A valid comparable
+        # window shape still proves the account is live.
+        clear = {"ordinary_denied": snapshot.permission == "allowed",
+                 "spend_control": snapshot.spend_confirmed,
+                 "individual_limit": snapshot.individual_clear,
+                 "limit_reached": snapshot.reached_clear}
         hold = None
+        rows = db.execute("SELECT scope, hold, windows FROM restrictions WHERE scope IN (?, '')", (key,)).fetchall()
         for scope, reason, count in rows:
-            shape = snapshot.verified_shape()
-            if shape and (not count or count == len(shape)) and (reason != "spend_control" or snapshot.spend_confirmed):
+            if reason in HARD_LIMITS:
+                release = (bool(scope) and scope == key and shape
+                           and (not count or count == len(shape)) and clear.get(reason, False))
+            else:
+                release = bool(shape and (not count or count == len(shape)))
+            if release:
                 db.execute("DELETE FROM restrictions WHERE scope=?", (scope,))
             elif not hold or reason == "spend_control":
                 hold = reason
@@ -529,13 +595,16 @@ def _record_access(snapshot: QuotaSnapshot, started: int) -> QuotaSnapshot:
             count = (1 + int(snapshot.secondary is not None)) if snapshot.primary else None
             db.execute("""INSERT INTO restrictions VALUES (?, ?, ?)
                           ON CONFLICT(scope) DO UPDATE SET
-                          hold=CASE WHEN hold='spend_control' THEN hold ELSE excluded.hold END,
+                          hold=CASE WHEN hold IN ('ordinary_denied', 'spend_control',
+                                                  'limit_reached', 'individual_limit')
+                                    THEN hold ELSE excluded.hold END,
                           windows=coalesce(windows, excluded.windows)""", (key, reason, count))
             if not hold or reason == "spend_control":
                 hold = reason
-        elif hold is None and not snapshot.verified_shape() and db.execute("SELECT 1 FROM restrictions").fetchone():
+        elif hold is None and not shape and db.execute("SELECT 1 FROM restrictions").fetchone():
             hold = "account_unverified"
         result = _held(hold, snapshot) if hold and hold != snapshot.restriction else snapshot
+        result = replace(result, observation=started)
         db.execute("INSERT OR REPLACE INTO access VALUES (1, ?, ?, ?)",
                    (max(prior, started), hold, _fingerprint(_cache_payload(result, started))))
         return result

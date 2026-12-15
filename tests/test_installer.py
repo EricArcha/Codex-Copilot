@@ -5,7 +5,6 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 from tests.platform_support import require_symlinks
 
@@ -13,18 +12,15 @@ import codex_copilot.installer as installer
 from codex_copilot.installer import (
     AGENT_FILES,
     IMPLICIT_INVOCATION_RELOAD_NOTICE,
-    MEASUREMENT_NOTICE,
     RESTART_NOTICE,
     SYMLINK_RISK_WARNING,
     InstallError,
     _is_current_install,
     artifact_matches,
-    configure_default_model,
     install,
     load_manifest,
     uninstall,
 )
-from codex_copilot.routing import Profile, QuotaBand, TaskLevel, route_for
 
 
 class InstallerTests(unittest.TestCase):
@@ -50,107 +46,6 @@ class InstallerTests(unittest.TestCase):
                 self.assertFalse((skill / name).exists())
             self.assertFalse(install()["changed"])
 
-    def test_confirmed_model_step_validates_catalog_and_preserves_concurrent_settings(self):
-        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)), patch(
-            "codex_copilot.model_policy.run_codex"
-        ) as codex:
-            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
-            config.parent.mkdir()
-            original = 'model = "gpt-6.1-sol"\nmodel_reasoning_effort = "high"\n'
-            config.write_text(original)
-            codex.return_value = SimpleNamespace(stdout='{"models":[]}')
-            self.assertTrue(install(implicit_invocation="off")["offer_default_model"])
-            codex.assert_not_called()
-            self.assertEqual(configure_default_model()["status"], "unavailable")
-            manifest_path = Path(os.environ["CODEX_COPILOT_STATE_DIR"]) / "install.json"
-            manifest = json.loads(manifest_path.read_text())
-            manifest["config_changes"].extend([{
-                "path": "model", "previous_present": True,
-                "previous_value": "gpt-5.6-sol", "installed_value": "gpt-5.6-terra",
-            }, {
-                "path": "model_reasoning_effort", "previous_present": True,
-                "previous_value": "medium", "installed_value": "high",
-            }])
-            manifest_path.write_text(json.dumps(manifest))
-
-            supported = SimpleNamespace(stdout=json.dumps({"models": [{
-                "slug": "gpt-6.2-sol", "supported_reasoning_levels": [{"effort": "medium"}, {"effort": "low"}]
-            }]}))
-            codex.return_value = supported
-            codex.reset_mock()
-            with patch(
-                "codex_copilot.installer.repo_root", return_value=Path(os.environ["CODEX_COPILOT_SHARE_DIR"])
-            ):
-                self.assertTrue(install(implicit_invocation="on")["changed"])
-            codex.assert_not_called()
-            self.assertEqual(tomllib.loads(config.read_text())["model"], "gpt-6.1-sol")
-
-            preview = configure_default_model()
-            self.assertEqual(tomllib.loads(config.read_text())["model"], "gpt-6.1-sol")
-            self.assertEqual(preview["status"], "available")
-            codex.return_value = SimpleNamespace(stdout='{"models":[]}')
-            self.assertEqual(configure_default_model(expected_plan_token=preview["plan_token"])["status"], "unavailable")
-            self.assertEqual(tomllib.loads(config.read_text())["model"], "gpt-6.1-sol")
-            codex.return_value = supported
-            lower_effort = route_for(QuotaBand.GREEN, TaskLevel.L1, Profile.CONSERVATIVE)
-            with patch("codex_copilot.installer.route_for", return_value=lower_effort), self.assertRaisesRegex(
-                InstallError, "recommendation changed"
-            ):
-                configure_default_model(expected_plan_token=preview["plan_token"])
-            self.assertEqual(tomllib.loads(config.read_text())["model_reasoning_effort"], "high")
-
-            def catalog_with_concurrent_config_edit(*args, **kwargs):
-                config.write_text('new_preference = "keep"\n' + config.read_text())
-                return supported
-
-            codex.side_effect = catalog_with_concurrent_config_edit
-            with self.assertRaisesRegex(InstallError, "configuration, installation, or recommendation changed"):
-                configure_default_model(expected_plan_token=preview["plan_token"])
-            self.assertEqual(tomllib.loads(config.read_text())["new_preference"], "keep")
-            self.assertEqual(tomllib.loads(config.read_text())["model"], "gpt-6.1-sol")
-            codex.side_effect = None
-            preview = configure_default_model()
-            self.assertEqual(configure_default_model(expected_plan_token=preview["plan_token"])["status"], "changed")
-            migrated = tomllib.loads(config.read_text())
-            self.assertEqual(migrated["model"], "gpt-6.2-sol")
-            self.assertEqual(migrated["model_reasoning_effort"], "medium")
-            self.assertFalse(install()["changed"])
-            next_route = route_for(QuotaBand.GREEN, TaskLevel.L0, Profile.CONSERVATIVE)
-            codex.return_value = SimpleNamespace(stdout=json.dumps({"models": [{
-                "slug": next_route.root_model, "supported_reasoning_levels": [{"effort": next_route.root_effort}]
-            }]}))
-            with patch("codex_copilot.installer.route_for", return_value=next_route):
-                preview = configure_default_model()
-                self.assertEqual(configure_default_model(expected_plan_token=preview["plan_token"])["status"], "changed")
-            uninstall()
-            restored = tomllib.loads(config.read_text())
-            self.assertEqual(restored["model"], "gpt-6.1-sol")
-            self.assertEqual(restored["model_reasoning_effort"], "high")
-            self.assertEqual(restored["new_preference"], "keep")
-
-    def test_model_rollback_preserves_a_later_user_edit(self):
-        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)), patch(
-            "codex_copilot.installer._supports_default_model", return_value=True
-        ):
-            install()
-            config_path = Path(os.environ["CODEX_HOME"]) / "config.toml"
-            before_manifest = installer.manifest_path().read_bytes()
-            preview = configure_default_model()
-            write = installer._atomic_write
-
-            def fail_manifest(path, *args):
-                if path == installer.manifest_path():
-                    config_path.write_text('new_preference = "keep"\n' + config_path.read_text())
-                    raise OSError("failed to write the manifest")
-                return write(path, *args)
-
-            with patch.object(installer, "_atomic_write", side_effect=fail_manifest), self.assertRaisesRegex(
-                InstallError, "Rollback incomplete"
-            ):
-                configure_default_model(expected_plan_token=preview["plan_token"])
-            self.assertEqual(tomllib.loads(config_path.read_text())["new_preference"], "keep")
-            self.assertEqual(installer.manifest_path().read_bytes(), before_manifest)
-
     def test_default_copy_install_is_idempotent_and_uninstalls(self):
         with tempfile.TemporaryDirectory() as temp:
             env = self.environment(temp)
@@ -165,14 +60,12 @@ class InstallerTests(unittest.TestCase):
                 self.assertFalse(second["changed"])
                 parsed = tomllib.loads(config.read_text())
                 self.assertEqual(parsed["model"], "gpt-5.6-sol")
-                self.assertTrue(parsed["features"]["multi_agent"])
+                self.assertNotIn("multi_agent", parsed.get("features", {}))
                 self.assertEqual(parsed["agents"]["default_subagent_model"], "gpt-6-luna")
                 skill = Path(env["CODEX_COPILOT_SKILLS_HOME"]) / "codex-copilot"
                 self.assertTrue(skill.is_dir())
                 self.assertFalse(skill.is_symlink())
                 self.assertIn(RESTART_NOTICE, first["warnings"])
-                self.assertIn(MEASUREMENT_NOTICE, first["warnings"])
-                self.assertIn(MEASUREMENT_NOTICE, second["warnings"])
                 self.assertNotIn(RESTART_NOTICE, second["warnings"])
                 self.assertNotIn(IMPLICIT_INVOCATION_RELOAD_NOTICE, second["warnings"])
                 result = uninstall()
@@ -189,7 +82,6 @@ class InstallerTests(unittest.TestCase):
                 result = install(mode="copy", dry_run=True)
                 self.assertTrue(result["dry_run"])
                 self.assertNotIn(RESTART_NOTICE, result["warnings"])
-                self.assertIn(MEASUREMENT_NOTICE, result["warnings"])
                 self.assertNotIn(SYMLINK_RISK_WARNING, result["warnings"])
                 self.assertFalse(Path(env["CODEX_COPILOT_STATE_DIR"]).exists())
                 install(mode="copy")
@@ -331,13 +223,139 @@ class InstallerTests(unittest.TestCase):
                 manifest = load_manifest()
                 self.assertIsNotNone(manifest)
                 assert manifest is not None
-                final_target = str(Path(env["CODEX_HOME"]) / "agents" / "copilot-final-reviewer.toml")
+                astra_target = str(Path(env["CODEX_HOME"]) / "agents" / "copilot-astra-reviewer.toml")
                 manifest["artifacts"] = [
-                    item for item in manifest["artifacts"] if item["target"] != final_target
+                    item for item in manifest["artifacts"] if item["target"] != astra_target
                 ]
                 config = tomllib.loads((Path(env["CODEX_HOME"]) / "config.toml").read_text())
-                self.assertIn("copilot-final-reviewer.toml", AGENT_FILES)
+                self.assertIn("copilot-astra-reviewer.toml", AGENT_FILES)
                 self.assertFalse(_is_current_install(manifest, "copy", config))
+
+    def test_upgrade_removes_unmodified_retired_roles_and_preserves_user_edits(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
+            install()
+            manifest = load_manifest()
+            assert manifest is not None
+            agents = Path(os.environ["CODEX_HOME"]) / "agents"
+            retired = ("copilot-planner.toml", "copilot-investigator.toml",
+                       "copilot-worker.toml", "copilot-final-reviewer.toml")
+            for name in retired:
+                target = agents / name
+                target.write_text(f'name = "{name}"\n', encoding="utf-8")
+                manifest["artifacts"].append({"kind": "agent", "source": str(target), "target": str(target),
+                                              "fingerprint": installer.artifact_fingerprint(target)})
+            edited = agents / "copilot-worker.toml"
+            edited.write_text(edited.read_text(encoding="utf-8") + "# user edit\n", encoding="utf-8")
+            manifest["version"] = "1.9.0"
+            installer.manifest_path().write_text(json.dumps(manifest), encoding="utf-8")
+
+            preview = install(dry_run=True)
+            for name in retired:
+                if name != edited.name:
+                    self.assertIn(f"remove obsolete artifact: {agents / name}", preview["actions"])
+            self.assertFalse(any(edited.name in action for action in preview["actions"]))
+
+            result = install(expected_plan_token=preview["plan_token"])
+            self.assertTrue(result["changed"])
+            for name in retired:
+                target = agents / name
+                if name == edited.name:
+                    self.assertIn("# user edit", target.read_text(encoding="utf-8"))
+                else:
+                    self.assertFalse(target.exists())
+            self.assertTrue(any("Preserved" in warning and str(edited) in warning for warning in result["warnings"]))
+            after = load_manifest()
+            assert after is not None
+            self.assertFalse(any(item["target"] == str(edited) for item in after["artifacts"]))
+            self.assertEqual({Path(item["target"]).name for item in after["artifacts"] if item["kind"] == "agent"},
+                             set(AGENT_FILES))
+
+            uninstall()
+            for name in AGENT_FILES:
+                self.assertFalse((agents / name).exists())
+            self.assertIn("# user edit", edited.read_text(encoding="utf-8"))
+
+    def test_upgrade_retires_multi_agent_without_touching_the_user_value(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
+            install()
+            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
+            text = config.read_text(encoding="utf-8").replace(
+                "fast_mode = false", "fast_mode = false\nmulti_agent = false")
+            config.write_text(text, encoding="utf-8")
+            manifest = load_manifest()
+            assert manifest is not None
+            manifest["config_changes"].append({"path": "features.multi_agent", "installed_value": True,
+                                               "previous_present": False, "previous_value": None})
+            manifest["version"] = "1.9.0"
+            installer.manifest_path().write_text(json.dumps(manifest), encoding="utf-8")
+
+            self.assertTrue(install()["changed"])
+            updated = load_manifest()
+            assert updated is not None
+            self.assertFalse(any(c["path"] == "features.multi_agent" for c in updated["config_changes"]))
+            self.assertTrue(any(c["path"] == "features.multi_agent" for c in updated["retired_config_changes"]))
+            self.assertIn("multi_agent = false", config.read_text(encoding="utf-8"))
+            uninstall()
+            self.assertIn("multi_agent = false", config.read_text(encoding="utf-8"))
+
+    def legacy_manifest(self, changes):
+        manifest = load_manifest()
+        assert manifest is not None
+        manifest["config_changes"].extend(changes)
+        manifest["version"] = "1.9.0"
+        installer.manifest_path().write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_uninstall_removes_a_retired_1x_key_the_user_did_not_have(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
+            install()
+            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
+            config.write_text(config.read_text(encoding="utf-8").replace(
+                "fast_mode = false", "fast_mode = false\nmulti_agent = true"), encoding="utf-8")
+            self.legacy_manifest([{"path": "features.multi_agent", "installed_value": True,
+                                   "previous_present": False, "previous_value": None}])
+            install()
+            self.assertIn("multi_agent = true", config.read_text(encoding="utf-8"))
+            uninstall()
+            self.assertNotIn("multi_agent", tomllib.loads(config.read_text(encoding="utf-8")).get("features", {}))
+
+    def test_uninstall_restores_a_retired_1x_key_the_user_had_set(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
+            install()
+            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
+            config.write_text(config.read_text(encoding="utf-8").replace(
+                "fast_mode = false", "fast_mode = false\nmulti_agent = true"), encoding="utf-8")
+            self.legacy_manifest([{"path": "features.multi_agent", "installed_value": True,
+                                   "previous_present": True, "previous_value": False}])
+            install()
+            uninstall()
+            self.assertIs(tomllib.loads(config.read_text(encoding="utf-8"))["features"]["multi_agent"], False)
+
+    def test_uninstall_restores_a_retired_1x_default_model_change(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
+            install()
+            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
+            config.write_text('model = "legacy-default"\n' + config.read_text(encoding="utf-8"), encoding="utf-8")
+            self.legacy_manifest([{"path": "model", "installed_value": "legacy-default",
+                                   "previous_present": True, "previous_value": "user-original"}])
+            install()
+            self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["model"], "legacy-default")
+            uninstall()
+            self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["model"], "user-original")
+
+    def test_uninstall_keeps_a_retired_key_edited_after_the_upgrade(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
+            install()
+            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
+            config.write_text(config.read_text(encoding="utf-8").replace(
+                "fast_mode = false", "fast_mode = false\nmulti_agent = true"), encoding="utf-8")
+            self.legacy_manifest([{"path": "features.multi_agent", "installed_value": True,
+                                   "previous_present": False, "previous_value": None}])
+            install()
+            config.write_text(config.read_text(encoding="utf-8").replace(
+                "multi_agent = true", "multi_agent = false"), encoding="utf-8")
+            result = uninstall()
+            self.assertIs(tomllib.loads(config.read_text(encoding="utf-8"))["features"]["multi_agent"], False)
+            self.assertTrue(any("features.multi_agent" in warning for warning in result["warnings"]))
 
     def policy(self):
         return (Path(os.environ["CODEX_COPILOT_SKILLS_HOME"]) /

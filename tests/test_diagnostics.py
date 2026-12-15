@@ -9,10 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from codex_copilot import cli, installer, quota
-from codex_copilot.config_policy import config_checks
-from codex_copilot.delegation import DelegationDenied, dispatch, dispatch_spec
-from codex_copilot.routing import Profile, TaskLevel
+from codex_copilot import cli, installer, quota, settings
 from tests.test_native import environment
 from tests.platform_support import require_symlinks
 from tests import test_native
@@ -79,19 +76,6 @@ class InstallationDiagnosticsTests(unittest.TestCase):
                 self.assertIs(diagnostic["roles"]["copilot_astra_final_reviewer"]["listed"], listed)
             reader.assert_not_called()
 
-    def test_catalog_support_is_separate_from_installed_role_policy(self):
-        installer.install()
-        role = "copilot_astra_final_reviewer"
-        path = self.config.parent / "agents" / "copilot-astra-final-reviewer.toml"
-        path.write_text(path.read_text(encoding="utf-8").replace("gpt-6.3-astra", "gpt-6.2-astra"), encoding="utf-8")
-        with patch.object(cli.shutil, "which", return_value="codex"), patch.object(
-                cli, "run_codex", return_value=subprocess.CompletedProcess([], 0, stdout="ChatGPT 0.177.4")), patch.object(
-                cli.model_policy, "catalog", return_value={("gpt-6.3-astra", "high")}):
-            roles = cli.doctor(skip_quota=True)["model_catalog"]["roles"]
-        self.assertTrue(roles[role]["listed"])
-        self.assertFalse(roles[role]["installed_match"])
-        self.assertTrue(roles["copilot_planner"]["installed_match"])
-
     def test_catalog_protocol_errors_do_not_disclose_output(self):
         with patch.object(cli.model_policy, "run_codex") as reader:
             for payload in ("private", "{}", '{"models":{}}', '{"models":[null]}',
@@ -135,8 +119,6 @@ class InstallationDiagnosticsTests(unittest.TestCase):
             return changed_content if path == target else original_read(path)
         with patch.object(Path, "read_bytes", changed):
             self.assertFalse(installer.artifact_matches(record))
-            with self.assertRaises(DelegationDenied):
-                dispatch_spec("copilot_scout", Profile.BALANCED)
         manifest = installer.load_manifest()
         for item in manifest["artifacts"]:
             item.pop("content_fingerprint", None)
@@ -190,17 +172,13 @@ class InstallationDiagnosticsTests(unittest.TestCase):
             installer.install()
         self.assertEqual((installer.manifest_path().read_bytes(), self.config.read_bytes()), before)
 
-    def test_required_setting_blocks_dispatch_even_with_override(self):
+    def test_required_setting_is_reported_as_blocking_config(self):
         installer.install()
-        self.config.write_text(self.config.read_text(encoding="utf-8").replace("multi_agent = true", "multi_agent = false"), encoding="utf-8")
+        self.config.write_text(self.config.read_text(encoding="utf-8").replace("fast_mode = false", "fast_mode = true"), encoding="utf-8")
         result = self.doctor()
         self.assertEqual(result["installation_state"], "incomplete")
         blocked = [c for c in result["config_checks"] if c["blocking"]]
-        self.assertEqual([c["key"] for c in blocked], ["features.multi_agent"])
-        with patch("codex_copilot.delegation.get_quota") as reader, self.assertRaises(DelegationDenied):
-            dispatch(run_id="11111111-1111-4111-8111-111111111111", level=TaskLevel.L3,
-                     role="copilot_final_reviewer", phase="final_review", override=True)
-        reader.assert_not_called()
+        self.assertEqual([c["key"] for c in blocked], ["features.fast_mode"])
 
     def test_missing_agent_defaults_are_actionable_and_repair_is_idempotent(self):
         installer.install()
@@ -218,9 +196,6 @@ class InstallationDiagnosticsTests(unittest.TestCase):
             self.assertIn(key, detail)
         self.assertIn("install --dry-run", detail)
         self.assertIn("only when authorized", detail)
-        with self.assertRaises(DelegationDenied):
-            dispatch(run_id="11111111-1111-4111-8111-111111111111", level=TaskLevel.L3,
-                     role="copilot_final_reviewer", phase="final_review")
         installer.install(dry_run=True)
         self.assertEqual(self.config.read_text(encoding="utf-8"), drifted)
         installer.install()
@@ -231,8 +206,42 @@ class InstallationDiagnosticsTests(unittest.TestCase):
 
     def test_wrong_scalar_type_does_not_pass_as_equal_setting(self):
         installer.install()
-        self.config.write_text(self.config.read_text(encoding="utf-8").replace("multi_agent = true", "multi_agent = 1"), encoding="utf-8")
-        self.assertTrue(next(c for c in self.doctor()["config_checks"] if c["key"] == "features.multi_agent")["blocking"])
+        self.config.write_text(self.config.read_text(encoding="utf-8").replace("fast_mode = false", "fast_mode = 0"), encoding="utf-8")
+        self.assertTrue(next(c for c in self.doctor()["config_checks"] if c["key"] == "features.fast_mode")["blocking"])
+
+    def test_multi_agent_key_is_no_longer_managed_or_removed(self):
+        self.config.write_text('private = "secret"\n[features]\nmulti_agent = false\n', encoding="utf-8")
+        installer.install()
+        checks = self.doctor()["config_checks"]
+        self.assertFalse(any(c["key"] == "features.multi_agent" for c in checks))
+        self.assertIn("multi_agent = false", self.config.read_text(encoding="utf-8"))
+        installer.uninstall()
+        self.assertIn("multi_agent = false", self.config.read_text(encoding="utf-8"))
+
+    def test_doctor_warns_when_astra_review_roles_are_needed_but_missing(self):
+        from dataclasses import replace
+        installer.install()
+        agents = Path(self.env["CODEX_HOME"]) / "agents"
+        for name in ("copilot-astra-reviewer.toml", "copilot-astra-final-reviewer.toml"):
+            (agents / name).unlink()
+
+        def review_check(plan_type):
+            snapshot = replace(quota.unknown_snapshot("unavailable"), plan_type=plan_type)
+            with patch.object(cli, "get_quota", return_value=snapshot), patch.object(
+                    cli.shutil, "which", return_value=None):
+                return next(c for c in cli.doctor()["checks"] if c["name"] == "review_model")
+
+        plus = review_check("plus")
+        self.assertTrue(plus["ok"])
+        self.assertEqual(plus["severity"], "ok")
+        pro = review_check("pro")
+        self.assertFalse(pro["ok"])
+        self.assertEqual(pro["severity"], "warning")
+        self.assertIn("copilot-astra-reviewer.toml", pro["detail"])
+        settings.set_review_model("astra")
+        selected = review_check("plus")
+        self.assertFalse(selected["ok"])
+        self.assertEqual(selected["severity"], "warning")
 
     def test_agent_missing_and_content_changes_are_identified(self):
         installer.install()
@@ -241,8 +250,6 @@ class InstallationDiagnosticsTests(unittest.TestCase):
         result = self.doctor()
         artifacts = next(c for c in result["checks"] if c["name"] == "installation_integrity")["artifacts"]
         self.assertEqual(next(a for a in artifacts if a["target"] == str(target))["status"], "modified_or_unreadable")
-        with self.assertRaises(DelegationDenied):
-            dispatch_spec("copilot_scout", Profile.BALANCED)
         target.unlink()
         result = self.doctor()
         self.assertFalse(next(c for c in result["checks"] if c["name"] == "copilot-scout.toml")["ok"])

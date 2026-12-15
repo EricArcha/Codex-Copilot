@@ -1,4 +1,3 @@
-import argparse
 import json
 import os
 import shutil
@@ -14,7 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from codex_copilot import installer, user_path
-from codex_copilot.cli import _launch, _version_tuple, doctor
+from codex_copilot.cli import _version_tuple, doctor
 from codex_copilot.paths import repo_root, skills_home
 from codex_copilot.process import codex_command
 from codex_copilot.quota import _read_rpc_result, get_quota, unknown_snapshot
@@ -207,34 +206,21 @@ class NativeInstallTests(unittest.TestCase):
         self.assertEqual(installer.load_manifest()["version"], "1.2.0")
 
     def test_v120_model_upgrade_preserves_settings_history_and_uninstalls(self):
-        from codex_copilot.delegation import dispatch_spec
-        from codex_copilot.routing import Profile
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
             self.install_v120(temp)
             config = Path(os.environ["CODEX_HOME"]) / "config.toml"
             config.write_text('model = "user-choice"\nservice_tier = "priority"\n' + config.read_text(encoding="utf-8"), encoding="utf-8")
             before = config.read_bytes()
-            state = Path(os.environ["CODEX_COPILOT_STATE_DIR"])
-            history = state / "metrics.jsonl"
-            retained = b'{"schema":1,"root_model":"gpt-6.1-sol"}\n'
-            history.write_bytes(retained)
-            measurement = state / "measurement.json"
-            measurement.write_bytes(b'{"enabled":true}\n')
             preview = installer.install(dry_run=True)
             self.assertEqual(tomllib.loads((Path(os.environ["CODEX_HOME"]) / "agents/copilot-reviewer.toml").read_text(encoding="utf-8"))["model"], "gpt-6.1-sol")
             self.assertTrue(installer.install(expected_plan_token=preview["plan_token"])["changed"])
             self.assertEqual(config.read_bytes(), before.replace(
                 b'default_subagent_reasoning_effort = "low"', b'default_subagent_reasoning_effort = "high"'))
-            self.assertEqual(dispatch_spec("copilot_reviewer", Profile.BALANCED).model, "gpt-6.2-sol")
-            self.assertEqual(dispatch_spec("copilot_astra_final_reviewer", Profile.PREMIUM).model, "gpt-6.3-astra")
-            self.assertEqual(history.read_bytes(), retained)
-            self.assertEqual(measurement.read_bytes(), b'{"enabled":true}\n')
             self.assertFalse(installer.install()["changed"])
             installer.uninstall()
             restored = tomllib.loads(config.read_text(encoding="utf-8"))
             self.assertEqual(restored["model"], "user-choice")
             self.assertNotIn("default_subagent_reasoning_effort", restored.get("agents", {}))
-            self.assertEqual(history.read_bytes(), retained)
 
     def test_v120_model_upgrade_rejects_drift_and_rolls_back_failure(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
@@ -271,18 +257,11 @@ class NativeInstallTests(unittest.TestCase):
 
     def test_v110_upgrade_adds_terra_preserves_state_and_uninstalls(self):
         from codex_copilot import VERSION
-        from codex_copilot.delegation import dispatch_spec
-        from codex_copilot.routing import Profile
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
             self.install_v110(temp)
             config = Path(os.environ["CODEX_HOME"]) / "config.toml"
             config.write_text('model = "user-choice"\nservice_tier = "priority"\n' + config.read_text(encoding="utf-8"), encoding="utf-8")
             config_before = config.read_bytes()
-            state = Path(os.environ["CODEX_COPILOT_STATE_DIR"])
-            retained = {"measurement.json": b'{"enabled":true}\n', "metrics.jsonl": b'{"schema":1}\n',
-                        "execution-history": b"caller-owned history\n"}
-            for name, content in retained.items():
-                (state / name).write_bytes(content)
             terra = Path(os.environ["CODEX_HOME"]) / "agents/copilot-terra-worker.toml"
             self.assertFalse(terra.exists())
             preview = installer.install(dry_run=True)
@@ -291,17 +270,12 @@ class NativeInstallTests(unittest.TestCase):
             self.assertEqual(installer.load_manifest()["version"], VERSION)
             self.assertEqual(config.read_bytes(), config_before.replace(
                 b'default_subagent_reasoning_effort = "low"', b'default_subagent_reasoning_effort = "high"'))
-            for name, content in retained.items():
-                self.assertEqual((state / name).read_bytes(), content)
-            self.assertEqual(dispatch_spec("copilot_terra_worker", Profile.BALANCED).model, "gpt-6.1-terra")
             self.assertTrue(all(installer.artifact_matches(a) for a in installer.load_manifest()["artifacts"]))
             self.assertFalse(installer.install()["changed"])
             installer.uninstall()
             self.assertFalse(terra.exists())
             self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["model"], "user-choice")
             self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["service_tier"], "priority")
-            for name, content in retained.items():
-                self.assertEqual((state / name).read_bytes(), content)
 
     def test_v110_upgrade_preserves_unknown_terra_file_and_rolls_back_new_agent(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
@@ -582,16 +556,6 @@ class NativeInstallTests(unittest.TestCase):
 
     def test_alpha_version_is_supported(self):
         self.assertEqual(_version_tuple("codex-cli 0.159.0-alpha.12.1"), (0, 159, 0))
-
-    @unittest.skipUnless(os.name == "nt", "Windows wait/exit behavior")
-    @patch("codex_copilot.model_policy.catalog", return_value={("gpt-6.2-sol", "medium")})
-    def test_launch_propagates_exit_and_argument_boundaries(self, catalog):
-        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)), patch(
-            "codex_copilot.cli.get_quota", return_value=unknown_snapshot("unavailable")
-        ), patch("codex_copilot.cli.codex_command", side_effect=lambda args: [sys.executable, "-c", "import sys;sys.exit(17)", *args]):
-            args = argparse.Namespace(level="routine", profile=None, override_quota=False, dry_run=False, codex_args=["--", "中文 path"])
-            installer.install()
-            self.assertEqual(_launch(args), 17)
 
     def test_missing_codex_is_an_actionable_error(self):
         with patch("codex_copilot.process.shutil.which", return_value=None):

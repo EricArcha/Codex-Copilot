@@ -32,37 +32,6 @@ class SkillEntryTests(unittest.TestCase):
         self.local = self.project / ".codex-copilot"
         self.helper = skills_home() / "codex-copilot/tools/find_handoff.py"
 
-    def test_offline_delivery_resume_and_exclusive_coverage(self):
-        installer.install()
-        helper = self.helper.with_name("coverage.py")
-
-        def check(text):
-            return subprocess.run([sys.executable, "-I", "-B", str(helper)], input=text, text=True,
-                                  cwd=self.project, capture_output=True, timeout=10)
-
-        # One status view covers refresh, localization and exit. Disk has a
-        # candidate awaiting review. Lock blocks Finder. Wrong language and
-        # two review findings each leave a single partial requirement.
-        ids = ["status", "disk", "finder", "dialog", "directory", "study"] + [str(i) for i in range(46)]
-        states = dict(status="accepted", disk="partial", finder="conditional", dialog="partial",
-                      directory="partial", study="research")
-        for change, action in [
-                (dict(stage="setup"), "stay_in_scope"), ({}, "finish_candidate_checks"),
-                (dict(candidate=False, answered=True), "implement"),
-                (dict(blocked=True), "checkpoint"), (dict(stalled=True), "checkpoint"),
-                (dict(stalled=True, new_remedy=True), "one_correction"),
-                (dict(stalled=True, new_remedy=True, retried=True), "checkpoint"),
-                (dict(blocked=False), "finish_candidate_checks"), (dict(cancelled=True), "stop")]:
-            current = dict(stage="development", candidate=True) | change
-            result = check(json.dumps(dict(ids=ids, states=states, check=current)))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(result.stdout), dict(total=52, accepted=1, conditional=1,
-                             partial=3, research=1, untouched=46, next_check=action))
-        for text in ('{"ids":[],"states":{}}', '{"ids":["x","x"],"states":{}}',
-                     '{"ids":["x"],"states":{"x":"accepted","x":"partial"}}',
-                     '{"ids":["x"],"states":{"y":"accepted"}}'):
-            self.assertNotEqual(check(text).returncode, 0)
-
     def discover(self):
         run = subprocess.run([sys.executable, "-I", "-B", str(self.helper), "--repo", str(self.project)],
                              cwd=self.project.parent, check=True, capture_output=True, timeout=10)
@@ -86,9 +55,9 @@ class SkillEntryTests(unittest.TestCase):
             enabled = name == "codex-copilot" and implicit
             self.assertIn("  allow_implicit_invocation: " + str(enabled).lower(), policy.splitlines())
             if name != "codex-copilot":
-                ref = directory / "../codex-copilot/references/context.md"
+                ref = directory / "../codex-copilot/references/task-files.md"
                 self.assertTrue(ref.is_file())
-                self.assertIn("../codex-copilot/references/context.md", md)
+                self.assertIn("../codex-copilot/references/task-files.md", md)
 
     def test_copy_toggle_and_uninstall(self):
         installer.install()
@@ -192,3 +161,58 @@ class SkillEntryTests(unittest.TestCase):
         self.local.unlink()
         (self.project / "handoff.md").symlink_to(outside)
         self.assertEqual(self.discover(), {"status": "unavailable"})
+
+    def test_task_pair_is_one_choice_even_without_handoff(self):
+        installer.install()
+        task = self.local / "tasks" / "current"
+        task.mkdir(parents=True)
+        for name in ("plan.md", "spec.md"):
+            (task / name).write_text(name)
+        result = self.discover()
+        self.assertEqual(result["status"], "one")
+        self.assertEqual(result["task_documents"], [".codex-copilot/tasks/current/"+n for n in ("spec.md", "plan.md")])
+        (task / "handoff.md").write_text("First open D")
+        self.assertEqual(self.discover()["untrusted_text"], "First open D")
+        other = task.parent / "second"
+        other.mkdir()
+        (other / "spec.md").write_text("private")
+        choices = self.discover()
+        self.assertEqual(choices["status"], "multiple")
+        self.assertEqual(len(choices["paths"]), 2)
+        self.assertNotIn("private", json.dumps(choices))
+        self.assertFalse((other / "plan.md").exists())
+
+    def test_unsafe_task_record_blocks_discovery(self):
+        require_symlinks(self, self.project)
+        installer.install()
+        task = self.local / "tasks" / "links"
+        task.mkdir(parents=True)
+        outside = self.project.parent / "private.md"
+        outside.write_text("unrelated")
+        (task / "spec.md").symlink_to(outside)
+        self.assertEqual(self.discover(), {"status": "unavailable"})
+
+    def test_archived_tasks_are_not_discovered(self):
+        installer.install()
+        archive = self.local / "tasks" / "archive"
+        done = archive / "2026-12-15-done"
+        done.mkdir(parents=True)
+        for name in ("plan.md", "spec.md", "handoff.md"):
+            (archive / name).write_text("archive level")
+            (done / name).write_text("archived")
+        self.assertEqual(self.discover(), {"status": "none"})
+        task = self.local / "tasks" / "current"
+        task.mkdir()
+        (task / "plan.md").write_text("live")
+        self.assertEqual(self.discover()["untrusted_text"], "live")
+
+    def test_all_entries_share_task_file_rules(self):
+        installer.install()
+        base = self.helper.parents[1]
+        self.assertEqual(sorted(p.name for p in (base / "references").iterdir()), ["install.md", "task-files.md"])
+        rules = (base / "references/task-files.md").read_text()
+        for text in ("spec.md", "plan.md", "archive", "find_handoff.py", "Decision log"):
+            self.assertIn(text, rules)
+        for entry in ("codex-copilot", "codex-copilot-plan", "codex-copilot-handoff"):
+            content = (base.parent / entry / "SKILL.md").read_text()
+            self.assertIn("references/task-files.md", content)

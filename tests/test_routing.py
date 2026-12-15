@@ -1,99 +1,118 @@
 import unittest
-from pathlib import Path
 
-from codex_copilot.routing import Profile, QuotaBand, TaskLevel, band_for_remaining, band_for_windows, route_for
+from codex_copilot.routing import (
+    QuotaBand,
+    band_for_windows,
+    band_label,
+    plan_class,
+    review_roles,
+)
 
 
 class RoutingTests(unittest.TestCase):
-    def test_band_boundaries(self):
-        cases = [
-            (None, QuotaBand.UNKNOWN),
-            (60, QuotaBand.GREEN),
-            (59.9, QuotaBand.YELLOW),
-            (30, QuotaBand.YELLOW),
-            (29.9, QuotaBand.RED),
-            (10, QuotaBand.RED),
-            (9.9, QuotaBand.CRITICAL),
-        ]
-        for remaining, expected in cases:
-            with self.subTest(remaining=remaining):
-                self.assertEqual(band_for_remaining(remaining), expected)
-
-    def test_reached_overrides_percentage(self):
-        self.assertEqual(band_for_remaining(90, reached=True), QuotaBand.CRITICAL)
-        self.assertEqual(band_for_remaining(90, spend_control_reached=True), QuotaBand.CRITICAL)
-
-    def test_single_window_matches_documented_thresholds(self):
-        documented = (Path(__file__).resolve().parents[1] /
-                      "skill/codex-copilot/references/routing.md").read_text(encoding="utf-8")
-        self.assertIn("only one quota window", documented)
-        for text in ("Green ≥60%", "Yellow 30–59%", "Red 10–29%", "Critical under 10% or reached"):
-            self.assertIn(text, documented)
-        for remaining, expected in ((60, QuotaBand.GREEN), (59.9, QuotaBand.YELLOW),
-                                    (30, QuotaBand.YELLOW), (29.9, QuotaBand.RED),
-                                    (10, QuotaBand.RED), (9.9, QuotaBand.CRITICAL)):
-            with self.subTest(remaining=remaining):
+    def test_single_window_uses_the_threshold_for_its_duration(self):
+        five_hour = [(55, QuotaBand.GREEN), (50, QuotaBand.GREEN), (49.9, QuotaBand.YELLOW),
+                     (30, QuotaBand.YELLOW), (29.9, QuotaBand.RED), (10, QuotaBand.RED),
+                     (9.9, QuotaBand.CRITICAL)]
+        weekly = [(50, QuotaBand.GREEN), (35, QuotaBand.GREEN), (34.9, QuotaBand.YELLOW),
+                  (30, QuotaBand.YELLOW), (20, QuotaBand.YELLOW), (19.9, QuotaBand.RED),
+                  (15, QuotaBand.RED), (10, QuotaBand.RED), (5, QuotaBand.CRITICAL)]
+        for remaining, expected in five_hour:
+            with self.subTest(window="five-hour", remaining=remaining):
                 self.assertEqual(band_for_windows(remaining, None), expected)
+                self.assertEqual(band_for_windows(remaining, None, primary_minutes=300), expected)
+        for remaining, expected in weekly:
+            with self.subTest(window="weekly", remaining=remaining):
+                self.assertEqual(band_for_windows(remaining, None, primary_minutes=10080), expected)
+        # An unknown duration is classified as a five-hour window.
+        for remaining, expected in five_hour:
+            with self.subTest(window="unknown", remaining=remaining):
+                self.assertEqual(band_for_windows(remaining, None, primary_minutes=None), expected)
 
-    def test_standard_capacity_requires_both_windows(self):
-        self.assertEqual(band_for_windows(86, 54), QuotaBand.GREEN)
-        self.assertEqual(band_for_windows(49, 90), QuotaBand.YELLOW)
-        self.assertEqual(band_for_windows(90, 19), QuotaBand.RED)
+    def test_two_windows_keep_their_own_thresholds(self):
+        cases = [
+            (86, 54, QuotaBand.GREEN),
+            (50, 35, QuotaBand.GREEN),
+            (49.9, 35, QuotaBand.YELLOW),
+            (50, 34.9, QuotaBand.YELLOW),
+            (49, 90, QuotaBand.YELLOW),
+            (30, 20, QuotaBand.YELLOW),
+            (29.9, 20, QuotaBand.RED),
+            (90, 19, QuotaBand.RED),
+            (50, 19.9, QuotaBand.RED),
+            (10, 10, QuotaBand.RED),
+            (9, 100, QuotaBand.CRITICAL),
+            (100, 9, QuotaBand.CRITICAL),
+        ]
+        for primary, secondary, expected in cases:
+            with self.subTest(primary=primary, secondary=secondary):
+                self.assertEqual(band_for_windows(primary, secondary), expected)
+                self.assertEqual(band_for_windows(primary, secondary, primary_minutes=300,
+                                                  secondary_minutes=10080), expected)
 
-    def test_premium_uses_astra_only_for_l3_root_route(self):
-        self.assertEqual(route_for(QuotaBand.GREEN, TaskLevel.L2, Profile.PREMIUM).root_model, "gpt-6.2-sol")
-        self.assertEqual(route_for(QuotaBand.GREEN, TaskLevel.L3, Profile.PREMIUM).root_model, "gpt-6.3-astra")
+    def test_hard_limits_and_missing_readings_keep_their_bands(self):
+        self.assertEqual(band_for_windows(90, 90, reached=True), QuotaBand.CRITICAL)
+        self.assertEqual(band_for_windows(90, 90, spend_control_reached=True), QuotaBand.CRITICAL)
+        self.assertEqual(band_for_windows(None, 90), QuotaBand.UNKNOWN)
 
-    def test_balanced_routes_use_sol_and_luna_by_task_criticality(self):
-        self.assertEqual(route_for(QuotaBand.GREEN, TaskLevel.L1).root_model, "gpt-6.2-sol")
-        self.assertEqual(route_for(QuotaBand.RED, TaskLevel.L0).root_model, "gpt-6-luna")
-        self.assertEqual(route_for(QuotaBand.RED, TaskLevel.L1).root_model, "gpt-6.2-sol")
+    def test_band_label_reports_the_three_outcomes(self):
+        cases = {
+            "green": "enough",
+            "yellow": "tight",
+            "red": "stop",
+            "critical": "stop",
+            "unknown": "unknown",
+        }
+        for band, expected in cases.items():
+            with self.subTest(band=band):
+                self.assertEqual(band_label(band), expected)
 
-    def test_model_and_effort_matrix_preserves_task_and_quota_boundaries(self):
-        for profile in Profile:
-            for band in QuotaBand:
-                for level in TaskLevel:
-                    with self.subTest(profile=profile, band=band, level=level):
-                        route = route_for(band, level, profile)
-                        expected = "gpt-6.2-sol"
-                        if band is QuotaBand.CRITICAL or (band is QuotaBand.RED and level is TaskLevel.L0):
-                            expected = "gpt-6-luna"
-                        elif band in {QuotaBand.GREEN, QuotaBand.YELLOW} and level is TaskLevel.L0:
-                            expected = "gpt-6.1-terra"
-                        elif band is QuotaBand.GREEN and profile is Profile.PREMIUM and level is TaskLevel.L3:
-                            expected = "gpt-6.3-astra"
-                        self.assertEqual(route.root_model, expected)
-                        low = band in {QuotaBand.RED, QuotaBand.CRITICAL} or (
-                            band is QuotaBand.GREEN and profile is Profile.CONSERVATIVE)
-                        self.assertEqual(route.root_effort, "low" if low else "medium")
-                        self.assertEqual(route.max_subagents, 0 if level is TaskLevel.L0 or band in {
-                            QuotaBand.RED, QuotaBand.CRITICAL} else 2 if band is QuotaBand.GREEN else 1)
-                        self.assertFalse(route.allow_max_or_ultra)
 
-    def test_route_matrix_invariants(self):
-        for band in QuotaBand:
-            for level in TaskLevel:
-                route = route_for(band, level)
-                with self.subTest(band=band, level=level):
-                    self.assertLessEqual(route.max_subagents, 2)
-                    self.assertFalse(route.allow_max_or_ultra)
-                    if level is TaskLevel.L0:
-                        self.assertEqual(route.max_subagents, 0)
-                    if route.allow_astra:
-                        self.assertEqual(level, TaskLevel.L3)
-                        self.assertEqual(route.profile, Profile.PREMIUM.value)
-                    if route.allow_sol:
-                        self.assertEqual(level, TaskLevel.L3)
-                        self.assertNotEqual(route.profile, Profile.PREMIUM.value)
+class PlanClassTests(unittest.TestCase):
+    def test_pro_plans_are_full_astra(self):
+        for plan_type in ("pro", "Pro", "PRO", "pro_lite", "pro-lite", "prolite", "Pro_Max"):
+            with self.subTest(plan_type=plan_type):
+                self.assertEqual(plan_class(plan_type), "full_astra")
 
-    def test_red_pauses_complex_and_critical(self):
-        self.assertFalse(route_for(QuotaBand.RED, TaskLevel.L1).pause)
-        self.assertTrue(route_for(QuotaBand.RED, TaskLevel.L2).pause)
-        self.assertTrue(route_for(QuotaBand.RED, TaskLevel.L3).pause)
+    def test_other_and_missing_plans_are_standard(self):
+        for plan_type in ("plus", "Plus", "team", "enterprise", "free", "impro", "", None):
+            with self.subTest(plan_type=plan_type):
+                self.assertEqual(plan_class(plan_type), "standard")
 
-    def test_critical_always_pauses(self):
-        for level in TaskLevel:
-            self.assertTrue(route_for(QuotaBand.CRITICAL, level).pause)
+    def test_similar_prefixes_are_not_full_astra(self):
+        for plan_type in ("prompt", "proto", "Prompt", "PROTO"):
+            with self.subTest(plan_type=plan_type):
+                self.assertEqual(plan_class(plan_type), "standard")
+
+
+class ReviewRoleTests(unittest.TestCase):
+    def test_auto_uses_astra_roles_for_pro_plans(self):
+        for plan_type in ("pro", "pro_lite", "pro-lite", "PRO"):
+            with self.subTest(plan_type=plan_type):
+                self.assertEqual(review_roles(plan_type, "auto"),
+                                 {"review": "copilot_astra_reviewer",
+                                  "final_review": "copilot_astra_final_reviewer"})
+
+    def test_auto_uses_sol_reviewers_for_other_and_missing_plans(self):
+        for plan_type in ("plus", "team", "", None):
+            with self.subTest(plan_type=plan_type):
+                self.assertEqual(review_roles(plan_type, "auto"),
+                                 {"review": "copilot_reviewer",
+                                  "final_review": "copilot_reviewer"})
+
+    def test_sol_uses_sol_reviewers_for_every_plan(self):
+        for plan_type in ("pro", "plus", None):
+            with self.subTest(plan_type=plan_type):
+                self.assertEqual(review_roles(plan_type, "sol"),
+                                 {"review": "copilot_reviewer",
+                                  "final_review": "copilot_reviewer"})
+
+    def test_astra_uses_astra_roles_for_every_plan(self):
+        for plan_type in ("plus", "team", None):
+            with self.subTest(plan_type=plan_type):
+                self.assertEqual(review_roles(plan_type, "astra"),
+                                 {"review": "copilot_astra_reviewer",
+                                  "final_review": "copilot_astra_final_reviewer"})
 
 
 if __name__ == "__main__":

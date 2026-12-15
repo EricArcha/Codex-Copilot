@@ -1,13 +1,18 @@
+import copy
 import json
 import os
+import sqlite3
 import tempfile
 import time
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+from codex_copilot import quota as q
 from codex_copilot.quota import _atomic_json, get_quota, snapshot_from_result
 
 
@@ -73,6 +78,15 @@ class QuotaTests(unittest.TestCase):
     def test_single_window_plan_keeps_its_existing_capacity_classification(self):
         snapshot = snapshot_from_result({"rateLimits": {"primary": {"usedPercent": 5}}})
         self.assertEqual(snapshot.band, "green")
+
+    def test_five_hour_only_window_uses_five_hour_thresholds(self):
+        cases = [(55, "green"), (50, "green"), (49, "yellow"), (30, "yellow"),
+                 (29, "red"), (10, "red"), (9, "critical")]
+        for remaining, expected in cases:
+            with self.subTest(remaining=remaining):
+                snapshot = snapshot_from_result({"rateLimits": {
+                    "primary": {"usedPercent": 100 - remaining, "windowDurationMins": 300}}})
+                self.assertEqual(snapshot.band, expected)
 
     def test_timeout_login_failure_and_unavailable_are_unknown(self):
         failures = [
@@ -278,6 +292,148 @@ class OrdinaryUsageTests(unittest.TestCase):
             path.write_bytes(b"unrelated")
             self.assertTrue(get_quota(refresh=True).blocked)
             self.assertEqual(path.read_bytes(), b"unrelated")
+
+
+def account(allowed=True, identity="one"):
+    now = int(time.time())
+    return dict(accountId=identity, ordinaryUsageAllowed=allowed, rateLimits=dict(
+        limitId="codex", primary=dict(usedPercent=5, windowDurationMins=300, resetsAt=now+120),
+        secondary=dict(usedPercent=10, windowDurationMins=10080, resetsAt=now+3600)))
+
+
+class AccessRecordTests(unittest.TestCase):
+    def setUp(self):
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, CODEX_COPILOT_STATE_DIR=root))
+        self.rpc = self.enterContext(patch.object(q, "_read_rpc_result"))
+
+    def read(self, data):
+        self.rpc.return_value = data
+        return q.get_quota(refresh=True)
+
+    def test_same_bucket_cannot_drop_weekly_exhaustion(self):
+        raw = account()
+        other = copy.deepcopy(raw["rateLimits"])
+        raw["rateLimits"]["secondary"]["usedPercent"] = 100
+        del other["secondary"]
+        raw["rateLimitsByLimitId"] = {"codex": other}
+        self.assertNotEqual(self.read(raw).band, "green")
+
+    def test_independent_limits_and_omitted_fields(self):
+        for rule in (dict(spendControlReached=True), dict(rateLimitReachedType="member"),
+                     dict(individualLimit={"limit": "5", "remainingPercent": 0})):
+            raw = account()
+            raw["rateLimits"].update(rule)
+            self.assertTrue(snapshot_from_result(raw).blocked)
+        self.assertTrue(snapshot_from_result(account(False)).blocked)
+        for rule, cleared in (
+                (dict(spendControlReached=True), dict(spendControlReached=False)),
+                (dict(rateLimitReachedType="member"), dict(rateLimitReachedType=None)),
+                (dict(individualLimit={"limit": "5", "remainingPercent": 0}),
+                 dict(individualLimit={"limit": "5", "remainingPercent": 20}))):
+            with self.subTest(rule=rule):
+                blocked = account()
+                blocked["rateLimits"].update(rule)
+                self.assertTrue(self.read(blocked).blocked)
+                self.assertTrue(self.read(account()).blocked)
+                cleared_raw = account()
+                cleared_raw["rateLimits"].update(cleared)
+                self.assertFalse(self.read(cleared_raw).blocked)
+
+    def test_capacity_and_weekly_only_across_labels(self):
+        cases = [(50, 35, "green"), (49, 60, "yellow"), (30, 20, "yellow"), (85, 19, "red"),
+                 (10, 10, "red"), (10, 9, "critical"),
+                 (55, None, "green"), (50, None, "green"), (49, None, "yellow"),
+                 (30, None, "yellow"), (29, None, "red"), (10, None, "red"),
+                 (9, None, "critical")]
+        for label in ("plus", "pro", "pro_lite", "pro_max", "team", "business", "enterprise", "edu", "future", None):
+            for primary, secondary, expected in cases:
+                raw = account()
+                limits = raw["rateLimits"]
+                limits["planType"] = label
+                limits["primary"]["usedPercent"] = 100 - primary
+                if secondary is None:
+                    del limits["secondary"]
+                else:
+                    limits["secondary"]["usedPercent"] = 100 - secondary
+                self.assertEqual(q.snapshot_from_result(raw).band, expected)
+        for name in ("primary", "secondary"):
+            raw = account()
+            raw["rateLimits"] = {name: raw["rateLimits"]["secondary"]}
+            self.assertEqual(q.snapshot_from_result(raw).verified_shape(), (10080,))
+
+    def test_weekly_only_uses_weekly_thresholds(self):
+        cases = [(50, "green"), (35, "green"), (34, "yellow"), (30, "yellow"),
+                 (20, "yellow"), (15, "red"), (10, "red"), (5, "critical")]
+        for remaining, expected in cases:
+            with self.subTest(remaining=remaining):
+                raw = account()
+                weekly = raw["rateLimits"]["secondary"]
+                weekly["usedPercent"] = 100 - remaining
+                raw["rateLimits"] = {"secondary": weekly}
+                snapshot = q.snapshot_from_result(raw)
+                self.assertEqual(snapshot.verified_shape(), (10080,))
+                self.assertEqual(snapshot.band, expected)
+
+    def test_status_exit_does_not_authorize_or_leak(self):
+        from codex_copilot.cli import main
+        from contextlib import redirect_stdout
+        from io import StringIO
+        for permission in (True, False, None, "true", "omitted"):
+            raw = account(permission)
+            if permission == "omitted":
+                del raw["ordinaryUsageAllowed"]
+            self.rpc.return_value = raw
+            buf = StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(main(["status", "--json", "--refresh"]), 0)
+            output = json.loads(buf.getvalue())
+            self.assertNotIn("scope", output)
+            self.assertNotIn("observation", output)
+            if permission is not True:
+                self.assertTrue(output["ordinary_usage_blocked"])
+
+    def test_status_reports_the_band_label_in_json_and_text(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from codex_copilot.cli import main
+        yellow = account()
+        yellow["rateLimits"]["secondary"]["usedPercent"] = 75
+        critical = account()
+        critical["rateLimits"]["spendControlReached"] = True
+        for raw, band, label, word in (
+                (account(), "green", "enough", "够"),
+                (yellow, "yellow", "tight", "紧"),
+                (critical, "critical", "stop", "停"),
+                ({"rateLimits": {}}, "unknown", "unknown", "未知")):
+            with self.subTest(band=band):
+                self.rpc.return_value = raw
+                output = StringIO()
+                with redirect_stdout(output):
+                    main(["status", "--json", "--refresh"])
+                result = json.loads(output.getvalue())
+                self.assertEqual((result["band"], result["band_label"]), (band, label))
+                output = StringIO()
+                with redirect_stdout(output):
+                    main(["status", "--refresh"])
+                self.assertIn(f"Quota band: {band} ({word})", output.getvalue())
+
+    def test_v1_access_file_is_restricted_and_not_rewritten(self):
+        path = q._access_path()
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute(f"PRAGMA application_id={q.ACCESS_ID}")
+            db.execute("CREATE TABLE access (id INTEGER PRIMARY KEY, observed INTEGER, hold TEXT, digest TEXT NOT NULL)")
+            db.execute("CREATE TABLE restrictions (scope TEXT, hold TEXT, windows INTEGER, PRIMARY KEY(scope, hold))")
+            db.execute("CREATE TABLE control(seq INTEGER, pending INTEGER, seal TEXT)")
+            db.execute("INSERT INTO access VALUES (1,0,NULL,'')")
+            db.execute("INSERT INTO control VALUES (0,0,'')")
+            db.execute("PRAGMA user_version=1")
+        before = path.read_bytes()
+        snapshot = self.read(account())
+        self.assertTrue(snapshot.blocked)
+        self.assertEqual(snapshot.restriction, "access_unavailable")
+        self.assertEqual(path.read_bytes(), before)
+        self.assertTrue(q.cached_quota().blocked)
 
 
 if __name__ == "__main__":
