@@ -33,7 +33,7 @@ At kickoff and before every child dispatch, run `codex-copilot status --json` (c
 - `stop`, or `ordinary_usage_blocked` true: dispatch no child at all, not even an approved review. Only when `band` is `red` may the parent do a light fix and self-review it, and only if the change is local, keeps contracts and shared paths, and its tests run. With `band` `critical` or a hard limit, change no code. Record the stop in plan.md, then tell the user what is left and when the window resets.
 - `unknown`: if the sandbox blocked the refresh, retry once with host permission. If it is still unknown, treat it as `tight` and record that; do not keep rereading.
 
-When a hard limit is reached, say so and stop.
+When a hard limit is reached, say so and stop. If the reviewer in `review_roles` is an Astra role, add that paid credits cost about four times as much per token for Astra as for Sol, and that `codex-copilot set review-model sol` switches.
 
 ## 3. Plan in the main thread
 

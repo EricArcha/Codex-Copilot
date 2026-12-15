@@ -76,7 +76,7 @@ codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补�
 | --- | --- |
 | `codex-copilot doctor` | 检查安装。Skill 找不到时先跑这个。 |
 | `codex-copilot status` | 看额度窗口、当前档位，以及谁来审查。 |
-| `codex-copilot set review-model auto\|sol\|astra` | 选审查模型。`auto`：Pro 套餐用 Astra，其他用 Sol。 |
+| `codex-copilot set review-model auto\|sol\|astra` | 选审查模型。`auto`：Pro 套餐用 Astra，其他用 Sol。Business Premium 请自己设成 `astra`。 |
 | `codex-copilot install` | 从这个代码副本安装或升级。 |
 | `codex-copilot uninstall` | 移除受管文件，并还原你没改过的设置。 |
 

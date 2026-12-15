@@ -76,7 +76,7 @@ Five, and that is on purpose.
 | --- | --- |
 | `codex-copilot doctor` | Check the install. Start here if a Skill is missing. |
 | `codex-copilot status` | Show quota windows, the current band, and who reviews. |
-| `codex-copilot set review-model auto\|sol\|astra` | Choose the reviewer. `auto` uses Astra on Pro plans, Sol elsewhere. |
+| `codex-copilot set review-model auto\|sol\|astra` | Choose the reviewer. `auto` uses Astra on Pro plans, Sol elsewhere. On Business Premium, set `astra` yourself. |
 | `codex-copilot install` | Install or upgrade from this checkout. |
 | `codex-copilot uninstall` | Remove managed files and restore settings you did not change. |
 
