@@ -7,7 +7,7 @@ exact source snapshot. Older entries also record product versions.
 
 ### Changed
 
-- Unreleased. Classify development by behavior, design decisions and actual
+- Classify development by behavior, design decisions and actual
   risk. Check each authorized delivery action separately.
 - Use a short plan and main-thread implementation by default for bounded L1
   work. Reserve independent review for shared logic, released regressions,

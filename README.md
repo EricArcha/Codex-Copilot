@@ -3,7 +3,7 @@
 **Plan · build · review, without burning your allowance.** A small Skill for Codex Desktop that hands the tedious parts to cheap child agents and keeps the thinking with you.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![version](https://img.shields.io/badge/source-2.2.0-blue?style=flat-square)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-2.2.0-blue?style=flat-square)](CHANGELOG.md)
 [![python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![dependencies](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -33,8 +33,6 @@ A cat learns to spam the feeder button. Codex-Copilot checks the quota, gives Te
 - **Progress lives in your repo.** Specs and plans sit in `.codex-copilot/tasks/`, so a new chat can pick up where you left off.
 
 ## Install
-
-**2.2.0 is unreleased.** The workflow below describes this checkout. The npm command installs the latest published version, currently 2.1.1.
 
 **Platform support.** Version 2.1.1 supports macOS, Windows and Linux.
 After 2.1.1, development will focus exclusively on macOS. Windows and Linux
@@ -121,7 +119,7 @@ codex-copilot uninstall
 
 | Date | Version | What changed |
 | --- | --- | --- |
-| 2026-12-19 | **2.2.0 (unreleased)** | Shorter L1 plans, risk-based review and separate delivery checks. |
+| 2026-12-19 | **2.2.0** | Shorter L1 plans, risk-based review and separate delivery checks. |
 | 2026-12-15 | 2.1.1 | Installed CLI falls back to a suitable Python; release checks cover npm files. |
 | 2026-12-15 | 2.1.0 | One-line install with `npx codex-copilot@latest install`; quota database v2 keeps overlapping limits apart. |
 | 2026-12-15 | 2.0.0 | Architecture upgrade: task files replace the run ledger. Commands 18 → 5, roles 8 → 5, Skill text 12k → under 2k words, and the reviewer follows your plan. |

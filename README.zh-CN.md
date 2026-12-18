@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/source-2.2.0-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-2.2.0-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -33,8 +33,6 @@
 - **进度留在你的仓库里。** 规格和计划都在 `.codex-copilot/tasks/`，新开对话也能接着做。
 
 ## 安装
-
-**2.2.0 尚未发布。** 下文介绍当前源码的工作流程。npm 命令安装的是已发布的最新版，目前为 2.1.1。
 
 **平台支持**　2.1.1 支持 macOS、Windows 和 Linux。后续版本仅面向 macOS 开发，暂停 Windows 和 Linux 的适配工作。详见[兼容性说明](docs/compatibility.md)。
 
@@ -119,7 +117,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
-| 2026-12-19 | **2.2.0（未发布）** | 精简 L1 计划，按风险独审，交付操作单独核验。 |
+| 2026-12-19 | **2.2.0** | 精简 L1 计划，按风险独审，交付操作单独核验。 |
 | 2026-12-15 | 2.1.1 | 安装后的 CLI 自动回退到合适的 Python；发布检查覆盖 npm 文件。 |
 | 2026-12-15 | 2.1.0 | 一行 `npx codex-copilot@latest install` 安装；额度库 v2 分开保存重叠的限制。 |
 | 2026-12-15 | 2.0.0 | 架构升级：任务文件取代运行账本。命令 18 → 5，角色 8 → 5，Skill 文字 1.2 万词 → 约 1,900 词，审查模型跟着你的套餐走。 |
