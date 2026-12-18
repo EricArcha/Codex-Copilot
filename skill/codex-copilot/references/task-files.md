@@ -1,62 +1,52 @@
 # Task files
 
-One format only. Do not create a single-file variant, keep the files elsewhere or reuse an existing document.
+Follow the [main Skill](../SKILL.md) for levels, review, call caps and delivery. These templates describe the same workflow for all entries.
 
 ## Rules
 
-- Location: `.codex-copilot/tasks/<id>/`. `<id>` uses only ASCII letters, digits, `-` and `_`. `archive` is reserved.
-- Only the main agent writes these files. Children never edit them.
-- Light task: `plan.md` only. Heavy task: `spec.md` and `plan.md`.
-- Freeze: after the user confirms `spec.md`, fill in its freeze date and do not edit it. Record any later change in the plan.md decision log with what changed and why. The reviewer treats a deviation not in the log as a defect.
-- Candidate: from the project root run `python3 "<skill dir>/tools/snapshot.py"` (Windows: `py -3` instead of `python3`). It uses a temporary Git index, includes new non-ignored files and excludes the root `.codex-copilot/`. It writes Git objects, never the real index. Require exit 0 and a tree hash. The reviewer uses the same command at the start and immediately before returning a verdict. Any failure or mismatch means no verdict. Report the error or drift and keep the task open.
-- Archive: when accepted, move both files together to `.codex-copilot/tasks/archive/<YYYY-MM-DD>-<slug>/`.
-- Child context: a scout or writer receives only its own steps and their acceptance commands. The reviewer also receives the frozen spec, the decision log and the candidate hash.
-- Never stage, commit or publish from a task file step unless the user asked.
+- Only main writes task files in `.codex-copilot/tasks/<id>/`. Use ASCII letters, digits, `-` and `_` for the ID. Reserve `archive`.
+- L0 has no files unless a written plan is requested. L1 uses only `plan.md`. L2/L3 also need a frozen `spec.md`. Resume older plans in place, including `heavy` records. Determine the actual level from the work and retain prior decisions, counters, limits, sessions and evidence.
+- Freeze confirmed decisions directly. Never edit a frozen spec. Record deviations and reasons in the Decision log. An unlogged deviation is a review defect.
+- On acceptance move the existing plan and any spec together to `.codex-copilot/tasks/archive/<YYYY-MM-DD>-<slug>/`.
+- Task files grant no authorization to stage, commit, install, push or release.
 
-## spec.md (heavy tasks)
+## Minimal plan.md
 
 ```markdown
-# <task in one sentence> · Spec
-Frozen: <date> (fill in after the user confirms; later changes go only in the plan.md decision log)
-Level: heavy (matched: <conditions>)
-## Goal
-## Non-goals
-## Approach and trade-offs (include rejected options and why)
-## Interfaces and data structures
-## Risks
-```
-
-## plan.md (all tasks)
-
-```markdown
-# <task in one sentence>
+# <goal>
+Level: L1
 Status: PLANNED | EXECUTING | NEEDS_FIX | PAUSED | ACCEPTED
-Level: L1 | heavy (spec: spec.md, frozen <date>)
-Baseline: <tree hash from the snapshot command>
 Calls: used 0 / cap <n>
-Fixes: used 0 / cap <n>
 
 ## Steps
-### [ ] S1 <title>
-- Executor: terra | main
-- File: `path`, anchor: `symbol`
-- Change: <specific enough for a cheaper model to do it correctly>
-- Acceptance: `<command>` -> expect <result>
+- [ ] S1 <main | terra> <path and concrete change> — <acceptance command and expected result>
+## Evidence
+- <check and observed result or gap>
+```
 
-## Dispatch and quota log
-| Time | Event (dispatch / stop) | Role, model, effort, session reference | Quota band | Result |
-|---|---|---|---|---|
+Use the actual level and cap. For L2/L3 link the frozen spec and add a file anchor per step. Add only the applicable details below.
 
-## Review result
-- Candidate: <tree hash>
-- Review start and end: <both recomputed hashes or why no verdict>
-- Step acceptance: pass or fail, with evidence
-- Findings: P0/P1 become fix steps; P2 is recorded only
+- **Dispatch and quota log** — time, dispatch or stop, quota band, result and, for actual children, role, model, effort and session reference. Main needs no child session. Track used and allowed fixes when applicable.
+- **Review result** — candidate, review start and end hashes, verdict or gap, findings and fixes. Skip snapshots without independent review unless required by the repository.
+- **Decision log** — date, change, reason and impact on outstanding obligations.
+- **Surprises and findings** — failed checks, stop and resume conditions. Include failure and recovery checks for L3.
+- **Delivery** — authorization, target, relevant checks and outcomes from the main Skill.
 
-## Decision log
-- <date> what changed / why (changes to a frozen spec go only here)
+## Candidate snapshot
 
-## Surprises and findings
+From the project root run `python3 "<skill dir>/tools/snapshot.py"` (Windows: `py -3` instead of `python3`). It uses a temporary Git index, includes new non-ignored files and excludes the root `.codex-copilot/`. It writes Git objects, never the real index. Require exit 0 and a tree hash. The reviewer recomputes it at the start and immediately before returning a verdict. Any failure or mismatch means no verdict. Report the error or drift and keep the task open.
+
+## spec.md (L2/L3)
+
+```markdown
+# <goal> · Spec
+Frozen: <date>
+Level: L2 | L3 (<reason>)
+## Goal and scope
+## Non-goals
+## Approach and material trade-offs
+## Interfaces and data structures
+## Risks and recovery
 ```
 
 ## First-use handoff check

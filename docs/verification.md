@@ -1,5 +1,26 @@
 # Verification evidence
 
+## 2.2.0 workflow evidence — 2026-12-19
+
+**Observed.** The 2.1.1 work combined two bounded fixes with the first npm
+trusted publisher setup. The release conversation treated the whole job as
+L3. Commit `fdaab94` spans 13 files including tests, documentation and version
+metadata. It restores Python fallback when invoking the installed CLI and
+includes npm files in `check_source.py --committed`. The two reproductions
+are recorded below. Configuring who can publish was a separate delivery action.
+
+The December 15 Desktop L1 example below used both child calls, a full
+suite and 21 main-session tool calls (about 0.87M tokens including context).
+The November 29 sample went the other way. A single-file change to accepted
+inputs, counts and errors was called L0 even though it changed behavior.
+
+**Interpretation.** File counts can overstate or hide complexity. A focused
+startup repair warrants independent review even when its intended behavior
+is clear. One review can cover the two fixes together. Granting publisher
+access needs its own authorization and checks. Changing how the product
+enforces trust would warrant L3. These are routing judgments. The historical
+run does not measure billed cost or savings from the revised workflow.
+
 ## 2026-12-15: npm installation and committed-tree observations
 
 - On macOS, npm 2.1.0 installed successfully with only `python` available, but

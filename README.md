@@ -3,7 +3,7 @@
 **Plan · build · review, without burning your allowance.** A small Skill for Codex Desktop that hands the tedious parts to cheap child agents and keeps the thinking with you.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![version](https://img.shields.io/badge/version-2.1.1-blue?style=flat-square)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/source-2.2.0-blue?style=flat-square)](CHANGELOG.md)
 [![python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![dependencies](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -27,12 +27,14 @@ A cat learns to spam the feeder button. Codex-Copilot checks the quota, gives Te
 
 ## What it gives you
 
-- **A plan before the code.** Small fixes happen right away. Big ones start with a spec you approve, then a step-by-step plan where every step has a runnable check.
-- **Cheap hands, one accountable writer.** Luna explores, Terra writes, and one independent reviewer checks a frozen snapshot. Your main chat stays on design and decisions.
+- **A plan before the code.** A bounded fix gets a short plan. Design and high-risk work also get a frozen spec. Copilot reuses decisions you already confirmed.
+- **One writer at a time.** Your main chat handles small fixes. Luna can explore and Terra can implement. When independent review is required, one reviewer checks the combined change against a frozen snapshot.
 - **Honest about allowance.** Before every dispatch it reads your quota. On tight quota, started tasks can continue within budget. New heavy tasks wait. Hard limits stop work with a checkpoint.
 - **Progress lives in your repo.** Specs and plans sit in `.codex-copilot/tasks/`, so a new chat can pick up where you left off.
 
 ## Install
+
+**2.2.0 is unreleased.** The workflow below describes this checkout. The npm command installs the latest published version, currently 2.1.1.
 
 **Platform support.** Version 2.1.1 supports macOS, Windows and Linux.
 After 2.1.1, development will focus exclusively on macOS. Windows and Linux
@@ -62,14 +64,14 @@ Open a project in Codex Desktop, start a new chat, pick `codex-copilot`, and say
 codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补一个回归测试。
 ```
 
-It classifies the work, shows the plan, and spends only the budget you can see in the task file.
+If the CSV contract already defines the right column order, this is a bounded L1 repair. A regression in a published version still gets independent review.
 
 ## Three ways in
 
 | Entry | Use it for | Example |
 | --- | --- | --- |
 | `codex-copilot` | Build, diagnose, verify or review | `codex-copilot 修复 CSV 表头重复，补回归测试。` |
-| `codex-copilot-plan` | Plan only — write the spec and plan, change no code | `codex-copilot-plan 设计导入中断后的恢复流程。` |
+| `codex-copilot-plan` | Plan only, with a spec when needed | `codex-copilot-plan 设计导入中断后的恢复流程。` |
 | `codex-copilot-handoff` | Hand the next chat the decisions and first unfinished check | `codex-copilot-handoff 把这次进度整理成交接。` |
 
 ## Commands
@@ -86,11 +88,16 @@ Five, and that is on purpose.
 
 ## How it works
 
-```text
-classify  →  plan (spec first if heavy)  →  Terra writes  →  one independent review  →  stop at the caps
-```
+| Development level | Example | Work and checks |
+| --- | --- | --- |
+| L0 | Correct a typo in six guides | Check the text directly. No task files or child calls by default. |
+| L1 | Restore Python fallback in the installed launcher | Main writes a short plan, fixes the bug and tests startup. The critical launch path requires independent review. |
+| L2 | Change which CSV headers are valid and how errors are reported | Freeze the spec, implement, run integration tests and the full suite, then review. |
+| L3 | Change installer rollback to protect concurrent edits | Also verify failure and recovery paths and use the final reviewer. |
 
-Every step carries a command you can run yourself. L1 defaults to zero fix rounds. Heavy tasks allow one by default, with the original writer and reviewer. Two consecutive acceptance failures on a step pause the task.
+A local L1 fix with no review trigger can take **zero child calls**. Shared logic, released regressions, compatibility risk, critical startup or installation paths, and user or repository requirements each trigger review. Main can fix a finding once and return to the same reviewer (two calls total). Repetitive L1 work can go to Terra (one call, two with review). L2/L3 allow four calls including one fix round by the original pair. Two consecutive acceptance failures on a step pause the task.
+
+**Delivery needs its own authorization.** For example, publishing the launcher fix adds release checks to the same plan. A first publisher grant requires checking the grantee and permissions. Changing the code that enforces trust is L3. See the [workflow and call limits](skill/codex-copilot/SKILL.md).
 
 ## Small on purpose
 
@@ -114,7 +121,8 @@ codex-copilot uninstall
 
 | Date | Version | What changed |
 | --- | --- | --- |
-| 2026-12-15 | **2.1.1** | Installed CLI falls back to a suitable Python; release checks cover npm files. |
+| 2026-12-19 | **2.2.0 (unreleased)** | Shorter L1 plans, risk-based review and separate delivery checks. |
+| 2026-12-15 | 2.1.1 | Installed CLI falls back to a suitable Python; release checks cover npm files. |
 | 2026-12-15 | 2.1.0 | One-line install with `npx codex-copilot@latest install`; quota database v2 keeps overlapping limits apart. |
 | 2026-12-15 | 2.0.0 | Architecture upgrade: task files replace the run ledger. Commands 18 → 5, roles 8 → 5, Skill text 12k → under 2k words, and the reviewer follows your plan. |
 | 2026-11-28 | 1.4.0 | Terra takes everyday implementation; new installs invoke Copilot automatically. |

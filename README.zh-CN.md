@@ -1,9 +1,9 @@
 # Codex-Copilot
 
-**先规划，再实现，最后独立审查，不白烧额度。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
+**先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-2.1.1-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/source-2.2.0-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -27,12 +27,14 @@
 
 ## 它能给你什么
 
-- **先有计划，再动手。** 小修小补直接做；大一点的先写一份你确认的规格，再拆成每一步都带可运行验收命令的计划。
-- **便宜的手，一个负责任的写入者。** Luna 负责探索，Terra 负责写代码，最后由一位独立审查者核对冻结的版本。你的主对话只用来做设计和决策。
+- **先有计划，再动手。** 范围明确的小修复只写一份短计划。涉及设计取舍或高风险的改动，还要写规格并冻结已确认的决定。
+- **一次只让一个人写代码。** 小修复默认由主对话完成，也可以让 Luna 做调查、Terra 做实现。需要独立审查时，由一位审查者对照冻结的快照检查整组改动。
 - **对额度诚实。** 每次派子代理前都看一眼额度。额度变紧时，已开工任务可在原预算内继续，暂不开新重任务。达到硬限制时停止并记录进度。
 - **进度留在你的仓库里。** 规格和计划都在 `.codex-copilot/tasks/`，新开对话也能接着做。
 
 ## 安装
+
+**2.2.0 尚未发布。** 下文介绍当前源码的工作流程。npm 命令安装的是已发布的最新版，目前为 2.1.1。
 
 **平台支持**　2.1.1 支持 macOS、Windows 和 Linux。后续版本仅面向 macOS 开发，暂停 Windows 和 Linux 的适配工作。详见[兼容性说明](docs/compatibility.md)。
 
@@ -60,14 +62,14 @@ codex-copilot doctor --json
 codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补一个回归测试。
 ```
 
-它会判断任务大小、给出计划，并且只花任务文件里写明的那些调用。
+如果 CSV 导入规则已明确列的顺序，恢复原有行为属于 L1。已经发布的版本出现回归，仍须独立审查。
 
 ## 三个入口
 
 | 入口 | 用来做什么 | 例子 |
 | --- | --- | --- |
 | `codex-copilot` | 实现、诊断、验证或审查 | `codex-copilot 修复 CSV 表头重复，补回归测试。` |
-| `codex-copilot-plan` | 只做规划：写规格和计划，不改代码 | `codex-copilot-plan 设计导入中断后的恢复流程。` |
+| `codex-copilot-plan` | 只做规划，按需写规格 | `codex-copilot-plan 设计导入中断后的恢复流程。` |
 | `codex-copilot-handoff` | 把决策和下一个未完成的检查交给下一轮对话 | `codex-copilot-handoff 把这次进度整理成交接。` |
 
 ## 常用命令
@@ -84,11 +86,16 @@ codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补�
 
 ## 怎么工作
 
-```text
-分级  →  规划（重任务先写规格）  →  Terra 实现  →  一次独立审查  →  到上限就停
-```
+| 开发等级 | 例子 | 怎么做、怎么验 |
+| --- | --- | --- |
+| L0 | 修正六份指南里的错字 | 直接核对文字，默认不用任务文件或子代理。 |
+| L1 | 恢复安装后启动器对备用 Python 的支持 | 主对话写短计划、修复并验证启动。涉及关键启动路径，须独立审查。 |
+| L2 | 重新定义 CSV 表头的有效条件和报错方式 | 冻结规格，再实现、跑集成和全量测试，最后独立审查。 |
+| L3 | 修改安装回滚逻辑，保护并发编辑 | 还要验证失败和恢复路径，并使用终审角色。 |
 
-每一步都带一条你自己就能运行的验收命令。L1 默认没有修复轮，重任务默认允许一轮修复，由原写入者和原审查者继续。同一步验收连续失败两次会暂停。
+局部 L1 修复没有触发独审条件时，主对话可以**零次调用子代理**。只要涉及共享逻辑、已发布版本回归、兼容性风险、关键启动或安装路径，或用户、仓库要求独审，就必须独审。主对话可修复一轮再交原审查者复审，合计最多两次调用。重复性 L1 工作可交给 Terra，用一次调用，含独审时共两次。L2/L3 最多四次，含原写入者和原审查者的一轮修复。同一步验收连续失败两次会暂停。
+
+**交付操作要分别获得授权。** 例如发布启动器修复时，在同一计划中追加发布检查。首次授予发布权限要单独核对授权对象和权限范围。修改代码里的信任机制属于 L3。详见[工作流程与调用上限](skill/codex-copilot/SKILL.md)。
 
 ## 小是有意的
 
@@ -112,7 +119,8 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
-| 2026-12-15 | **2.1.1** | 安装后的 CLI 自动回退到合适的 Python；发布检查覆盖 npm 文件。 |
+| 2026-12-19 | **2.2.0（未发布）** | 精简 L1 计划，按风险独审，交付操作单独核验。 |
+| 2026-12-15 | 2.1.1 | 安装后的 CLI 自动回退到合适的 Python；发布检查覆盖 npm 文件。 |
 | 2026-12-15 | 2.1.0 | 一行 `npx codex-copilot@latest install` 安装；额度库 v2 分开保存重叠的限制。 |
 | 2026-12-15 | 2.0.0 | 架构升级：任务文件取代运行账本。命令 18 → 5，角色 8 → 5，Skill 文字 1.2 万词 → 约 1,900 词，审查模型跟着你的套餐走。 |
 | 2026-11-28 | 1.4.0 | Terra 接手日常实现；新安装默认自动调用。 |

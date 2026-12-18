@@ -1,6 +1,6 @@
 ---
 name: codex-copilot
-description: Plan, implement and review repository changes in Codex Desktop with quota-aware cheap child agents and one independent review. Use $codex-copilot plan to write the task files only. Ordinary questions and micro-edits need no orchestration.
+description: Plan, implement and review repository changes in Codex Desktop with quota-aware delegation and risk-based review. Use $codex-copilot plan to write the task files only. Ordinary questions and micro-edits need no orchestration.
 metadata:
   short-description: Quota-aware Desktop development orchestration
 ---
@@ -13,38 +13,32 @@ On first use in a project chat, run the handoff check in task-files.md. A record
 
 ## 1. Classify
 
-Ordinary questions and L0 micro-edits: do them directly. No task files, no quota read.
+Classify development by the behavior at stake. Check delivery separately (§7). File, module and solution counts, interface changes and installation mentions prompt investigation only. Choose the highest applicable level.
 
-A task is heavy if any of these holds. Otherwise it is light (L1: local and objectively checkable):
+- **L0** — questions or deterministic edits preserving behavior, contracts, permissions and persistence. Check the relevant result directly. No quota read, child or task files unless the user wants a written plan (plan only, zero calls). Any behavior change starts at L1 or higher.
+- **L1** — known, bounded, compatible work with objective checks, including restoring an existing contract or adding a simple compatible option. Main writes by default. Terra may handle repetitive work. Require independent review for any of these six reasons: shared logic, a released regression, compatibility risk, a critical startup or installation path, a user requirement or a repository requirement. Otherwise main self-checks.
+- **L2** — material trade-offs, changed contract semantics or behaviors that need coordinated design. Require independent review.
+- **L3** — significant changes to trust or permissions, risk of data loss, destructive overwrite or deletion, irreversible migration, or changes to rollback or quota hard-stop mechanisms. Require failure and recovery checks and `final_review`.
 
-- It changes 5 or more files, or crosses 2 or more modules.
-- It adds or changes an external interface, data structure or config format.
-- It migrates data or does something irreversible.
-- It has 2 or more viable approaches to choose between.
-
-Treat high-impact changes such as permission boundaries, managed installation, or irreversible migrations as L3 (always heavy). Other heavy tasks are L2. L1 needs independent review for behavior changes, regressions, shared paths or when required by the user or project. Never downgrade because quota is low.
+Keep one goal, plan, cumulative budget and candidate, with one review covering the highest actual risk when required. Never split work to evade a review or cap. Never downgrade for quota. If evidence changes the level, log why, retain calls, fixes, evidence and review obligations, and add missing spec, authorizations and capability checks before continuing. Reconcile the cap with calls already spent. Pause if the original sessions cannot meet the new requirements.
 
 ## 2. Read quota
 
-At kickoff and before every child dispatch, run `codex-copilot status --json` (cached for 60 seconds). A hard limit or `ordinary_usage_blocked` always takes precedence. Missing JSON is a failed check, not a quota band. Use `band_label`:
+For a plan-only request skip quota and proceed to §3. For L1–L3 execution, including main-only work, run `codex-copilot status --json` at kickoff and before every child dispatch (cached for 60 seconds). A hard limit or `ordinary_usage_blocked` always takes precedence. Missing JSON is a failed check, not a quota band. Use `band_label`:
 
 - `enough`: proceed.
-- `tight`: a task already started (heavy: the user confirmed its spec; light: its plan.md exists) may finish within the caps in plan.md, fixes and review included. Start no new heavy task.
-- `stop`, or `ordinary_usage_blocked` true: dispatch no child at all, not even an approved review. Only when `band` is `red` may the parent do a light fix and self-review it, and only if the change is local, keeps contracts and shared paths, and its tests run. With `band` `critical` or a hard limit, change no code. Record the stop in plan.md, then tell the user what is left and when the window resets.
+- `tight`: a task already started (L2/L3 with confirmed spec, L1 with existing plan.md) may finish within the caps in plan.md, fixes and review included. Start no new L2/L3 task.
+- `stop`, or `ordinary_usage_blocked` true: dispatch no child at all, not even an approved review. Only in unblocked `red` may main make a local L1 fix eligible for self-check, preserving contracts and shared paths, with tests that run. Never waive required review. With `band` `critical` or a hard limit, change no code. Record the stop in plan.md, then tell the user what is left and when the window resets.
 - `unknown`: if the sandbox blocked the refresh, retry once with host permission. If it is still unknown, treat it as `tight` and record that; do not keep rereading.
 
 When a hard limit is reached, say so and stop. If the reviewer in `review_roles` is an Astra role, add that paid credits cost about four times as much per token for Astra as for Sol, and that `codex-copilot set review-model sol` switches.
 
 ## 3. Plan in the main thread
 
-Plan yourself; there is no planner child. Read the code the change touches (callers, tests, config, exports). Ask the user only about decisions that need them. If a Plan-mode plan is already in the chat, transcribe it into the files and do not research again.
+Plan in main. Read affected callers, tests, configuration and exports. Transcribe existing Plan-mode work without repeating research. Ask only about material unresolved decisions, scope expansion or missing authorization for risky actions.
 
-- Heavy: write `spec.md`, ask the user to confirm it, freeze it, then write `plan.md`.
-- Light: write `plan.md`.
-
-Then summarize `plan.md` in chat (steps and call cap) and proceed. Wait only if a decision needs the user.
-
-Use the templates in task-files.md. Write each step so a cheap model can follow it. If the user asked only for a plan, stop after writing the files.
+- L1 needs only `plan.md`. For L2/L3 write `spec.md` first. When the user already confirmed the goal, scope, approach and risks, transcribe and freeze those decisions directly. Otherwise resolve material gaps with the user before freezing. Then write `plan.md`.
+- Use task-files.md. Give steps runnable acceptance checks. Summarize steps and call cap in chat and proceed within authorization. For planning only, skip quota and stop after the files.
 
 ## 4. Dispatch
 
@@ -56,28 +50,43 @@ Use roles by exact name. Read-only children return summaries and never write.
 
 Before counting or dispatching, verify the selected role is loaded and the executing client lists its exact model and effort. Use that client's role list and catalog (`codex debug models` for the matching CLI). Reuse evidence while client and role stay unchanged. PATH-only doctor results cannot establish Desktop support. If unverified, pause the affected call and explain the gap. Missing unrelated models do not block it. Never silently substitute.
 
-Give each child only its own steps and acceptance commands. The reviewer also gets the frozen spec and the decision log. Scouts and writers never get the spec.
+Give each child only its own steps and acceptance commands. The reviewer also gets the candidate hash, frozen spec and decision log where present. Scouts and writers never get the spec.
 
 Compare `git status --porcelain` before and after every read-only child. Stop and report changes. This cannot detect edits within an already modified file or prove sandbox enforcement. For reviews also compare the candidate trees.
 
 ## 5. Budget
 
-| | First round | Fix rounds (default, max 3) |
-|---|---|---|
-| L1 | 2 calls (writer, reviewer) only when independent review is required | 0 |
-| Heavy | 2 calls (Terra, reviewer) | 1 |
+Count actual child calls only, including scouts and continuations. Reserve mandatory review before spending any call, including on exploration. Main implementation, fixes and self-checks consume no child calls. Quota still applies.
 
-One fix round continues the original writer session once and the original reviewer session once. Keep the original role, model and effort even if preferences or plan type change. Recheck quota and capability. If the original session cannot be verified or resumed, pause with the remaining budget intact. A new agent using the same model is not a continuation.
+| Path | First round | Total cap | Included fix round |
+|---|---|---|---|
+| L0 or L1 main self-check | 0 | 0 | none |
+| L1 main + review | 1 | 2 | one main fix and same reviewer |
+| L1 Terra + self-check by main | 1 | 1 | none |
+| L1 Terra + review | 2 | 2 | none |
+| L2 or L3 Terra + review | 2 | 4 | one original pair |
 
-After these checks and before each dispatch, update counters and log the quota band and role pins in plan.md. Add the session reference when returned. Log stops without consuming calls. At the cap, stop before any extra call and ask the user.
+For a fix round continue the original writer session if delegated and the original reviewer session once each. Keep role, model and effort even if preferences or plan type change. Recheck quota and capability. If a required session cannot be verified or resumed, pause with the remaining budget intact. A new agent using the same model is not a continuation.
+
+Log quota band and role pins at dispatch in plan.md. Increment only for a call actually made and add its session reference when returned. Record stops without charging a call. At the cap stop before any extra call and ask the user. Only explicit approval may extend the default budget, up to three fix rounds total.
 
 ## 6. Accept
 
-Run each step's acceptance command. Freeze the candidate with `tools/snapshot.py` per task-files.md. Give the reviewer the hash and command to recompute at review start and end. On failure or drift, record the gap and withhold the verdict. Write the verdict in plan.md. Turn P0 and P1 findings into fix steps. Record P2 only.
+Run the current step's check. L1 verifies affected behavior, L2 adds integration and the full suite, L3 also exercises failure and recovery. Repository and release requirements always apply. Reuse passing evidence only for the same candidate, environment and scope. Repeat affected checks when any differs, including after fixes.
 
-## 7. Archive
+Freeze an independently reviewed candidate with `tools/snapshot.py` per task-files.md. Give the reviewer the hash and command to recompute at review start and end. On failure or drift, record the gap and withhold the verdict. Log the verdict in plan.md. P0/P1 block acceptance and become fix steps within budget. Record P2 only.
 
-When accepted, move `spec.md` and `plan.md` together to `.codex-copilot/tasks/archive/<YYYY-MM-DD>-<slug>/`.
+## 7. Deliver and archive
+
+Append related delivery checks to the same plan when present. Planning or development never authorizes delivery. Check the user’s authorization for each action. Permission for one action never implies permission for another. For delivery alone reuse the identical verified candidate and applicable evidence without manufacturing a development task or repeating unchanged review. Revalidate differences under §6.
+
+- Before staging or committing inspect the diff and intended scope.
+- Before installing preview changes and protect existing user files. Verify with `doctor` or equivalent.
+- For push verify target and remote result.
+- For release check authorization, version, CI, target and recovery plan, then verify the public result.
+- Separately verify authorization, grantee and least privilege before a first trust grant. Changes to code enforcing trust are L3.
+
+Archive existing task files together on acceptance per task-files.md.
 
 ## 8. Persistent
 
@@ -85,8 +94,7 @@ Suggest Persistent only for a long task with a clear goal that can be checked au
 
 ## Avoid loops
 
-1. Run only the current step's acceptance command. Run the full test suite once at final acceptance and once after each fix round.
-2. If the code has not changed, do not rerun the same check.
-3. If a step's acceptance fails twice in a row, stop. Write what happened under "Surprises and findings" in plan.md and ask the user. Do not try a third time. A command that failed before any test ran (permission, path, cache) does not count: fix the command once and write the working command into the step's acceptance.
-4. Keep one task per chat and `/compact` at milestones. Start a separate task for unrelated requests such as releases, README or installation.
-5. Add a new rule only for a recorded real problem. When review finds a defect, fix the code first.
+1. Avoid duplicate checks. Run a required full suite once at final acceptance and once per changed fix round.
+2. Stop after two consecutive real acceptance failures on a step. Write what happened under "Surprises and findings" in plan.md and ask the user. No third attempt. A failure before tests run (permission, path, cache) does not count. Fix the command once and record it in the step.
+3. Use `/compact` at milestones. Start a separate task only for an unrelated goal.
+4. Add a rule only for a recorded real problem. Fix review defects in code first.

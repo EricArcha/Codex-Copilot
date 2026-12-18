@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -210,12 +211,69 @@ class SkillEntryTests(unittest.TestCase):
         installer.install()
         base = self.helper.parents[1]
         self.assertEqual(sorted(p.name for p in (base / "references").iterdir()), ["install.md", "task-files.md"])
-        rules = (base / "references/task-files.md").read_text()
+        rules = (base / "references/task-files.md").read_text(encoding="utf-8")
         for text in ("spec.md", "plan.md", "archive", "find_handoff.py", "Decision log"):
             self.assertIn(text, rules)
-        for entry in ("codex-copilot", "codex-copilot-plan", "codex-copilot-handoff"):
-            content = (base.parent / entry / "SKILL.md").read_text()
-            self.assertIn("references/task-files.md", content)
+        for entry in SKILL_NAMES:
+            directory = base.parent / entry
+            content = (directory / "SKILL.md").read_text(encoding="utf-8")
+            links = re.findall(r"\]\(([^)]+\.md)\)", content)
+            targets = {(directory / link).resolve() for link in links}
+            self.assertIn((base / "references/task-files.md").resolve(), targets)
+            if directory != base:
+                self.assertIn((base / "SKILL.md").resolve(), targets)
+                self.assertIn("Do not read quota", content)
+                self.assertIn("dispatch a child", content)
+                self.assertIn("change project code", content)
+
+    def test_installed_minimal_plan_and_conditional_records(self):
+        installer.install()
+        rules = (self.helper.parents[1] / "references/task-files.md").read_text(encoding="utf-8")
+        blocks = re.findall(r"```markdown\n(.*?)```", rules, re.DOTALL)
+        plan, = [block for block in blocks if "Level: L1" in block]
+        for field in ("# <goal>", "Status:", "Calls:", "cap", "## Steps", "main | terra", "acceptance", "## Evidence"):
+            self.assertIn(field, plan)
+        for optional in ("Dispatch", "Review result", "Decision log", "Delivery", "session", "snapshot"):
+            self.assertNotIn(optional, plan)
+            self.assertIn(optional, rules)
+        self.assertNotRegex(plan, r"(?i)baseline|fixes:|spec\.md|tree hash")
+        self.assertTrue(any("Level: L2 | L3" in block and "Frozen:" in block for block in blocks))
+
+    def test_installed_risk_and_delivery_rules(self):
+        installer.install()
+        main = (self.helper.parents[1] / "SKILL.md").read_text(encoding="utf-8")
+        for obsolete in ("5 or more files", "2 or more modules", "2 or more viable approaches",
+                         "adds or changes an external interface", "always heavy",
+                         "independent review for behavior changes", "separate task for unrelated requests"):
+            self.assertNotIn(obsolete, main)
+        levels = dict(re.findall(r"^[-] \*\*(L[0-3])\*\*(.*)$", main, re.MULTILINE))
+        self.assertEqual(set(levels), {"L0", "L1", "L2", "L3"})
+        for key in ("behavior", "contracts", "permissions", "persistence"):
+            self.assertIn(key, levels["L0"])
+        for reason in ("shared logic", "released regression", "compatibility risk", "startup",
+                       "installation path", "user requirement", "repository requirement"):
+            self.assertIn(reason, levels["L1"])
+        self.assertIn("contract semantics", levels["L2"])
+        for key in ("trust", "permissions", "rollback", "quota hard-stop", "recovery", "final_review"):
+            self.assertIn(key, levels["L3"])
+        for key in ("ordinary_usage_blocked", "git status --porcelain", "P0/P1", "two consecutive",
+                    "cumulative budget", "review obligations", "same candidate", "environment",
+                    "doctor", "remote result", "public result", "grantee", "least privilege"):
+            self.assertIn(key, main)
+
+    def test_installed_child_call_caps(self):
+        installer.install()
+        main = (self.helper.parents[1] / "SKILL.md").read_text(encoding="utf-8")
+        rows = re.findall(r"^\| ([^|]+) \| (\d+) \| (\d+) \|", main, re.MULTILINE)
+        self.assertEqual({path: (int(first), int(cap)) for path, first, cap in rows}, {
+            "L0 or L1 main self-check": (0, 0),
+            "L1 main + review": (1, 2),
+            "L1 Terra + self-check by main": (1, 1),
+            "L1 Terra + review": (2, 2),
+            "L2 or L3 Terra + review": (2, 4),
+        })
+        self.assertIn("Reserve mandatory review", main)
+        self.assertIn("scouts", main)
 
     def test_installed_review_and_handoff_contract(self):
         installer.install()

@@ -3,6 +3,21 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Older entries also record product versions.
 
+## [2.2.0] - 2026-12-19
+
+### Changed
+
+- Unreleased. Classify development by behavior, design decisions and actual
+  risk. Check each authorized delivery action separately.
+- Use a short plan and main-thread implementation by default for bounded L1
+  work. Reserve independent review for shared logic, released regressions,
+  compatibility risks, critical startup or installation paths, and user or
+  project requirements. L2 and L3 retain frozen specs and independent review.
+- Count actual child calls. Preserve budget, review obligations and applicable
+  evidence through level changes and handoffs. Reuse confirmed decisions.
+- Target macOS for new development and acceptance after the 2.1.1
+  cross-platform baseline. Existing launchers and regression tests remain.
+
 ## [2.1.1] - 2026-12-15
 
 ### Fixed
