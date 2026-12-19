@@ -5,18 +5,18 @@
 **Stage:** s01-review-followups, [README.md](README.md)
 **Parent suite:** [spec.md](spec.md), [execution-plan.md](execution-plan.md), [validation-plan.md](validation-plan.md), [evidence-matrix.md](evidence-matrix.md)
 **Source finding:** [stage-review.md](stage-review.md), F-01 / P1, COMPLEX_REPAIR_PLAN
-**Planner:** codex/01a17938-a39d-7bb3-8dba-66bf2c51e4bb (agent and context identity)
+**Planner:** codex/record-13 (agent and context identity)
 **Executor:** UNASSIGNED
 **Independent reviewer:** REQUIRED_DIFFERENT_AGENT_BEFORE_ACCEPT (L3)
 **Baseline:** 88ff1c44d5d70e6b715e3b80c7ba7678adf2d193 (source/review parent; resolve the planning commit by path history below)
-**Current branch/worktree:** main; /Users/eric/Documents/Vibe Coding/Codex-Copilot
+**Current branch/worktree:** main; repository root
 **Dependencies accepted:** none; this packet repairs the exact NEEDS_REPAIR delivery 4a9f93c733cd9a22b71cee13cdbdb5b174ba8afe, not an accepted dependency
 **Accepted baseline changes:** entry contained only untracked tests/test_installed_launcher.py; preserved byte-for-byte, SHA256 92795bdf36db33b3dcc73e5a4dedb1eed7ce2ae466721ab80cec06de5ef6eed2. Its header attributes prior experiments to a Claude Code planning session; those claims are not inherited as evidence. This planner added tests/test_installed_launcher_safety.py and the three documentation paths in the planning allowlist below. No production edits.
 **Planned capability check:** 2026-10-27 Asia/Shanghai; local Git, Python, Skill/reference reads and scoped writes available; eight real-launcher subprocess tests independently run with five temporary path overrides. Windows/Linux unverified. Future executor capabilities UNVERIFIED.
 **Decision readiness:** READY; D-03 and S01-REQ-4 already require the existing CLI setting switch. No new interface, schema or product choice.
 **Companion route:** grilling and domain-modeling not required; no new decision or domain boundary. No skill/provider artifact edits and no unexplained failure; no other companion required. No subagent dispatch.
-**Plan readiness check:** `python3 '/Users/eric/Documents/Vibe Coding/Cross-Agent-Delivery/scripts/validate_ready_contract.py' docs/implementation/stages/s01-review-followups/repair-contract.md` → exit 0 (2026-10-27; recheck after planning commit).
-**Acceptance baseline check:** `PYTHONDONTWRITEBYTECODE=1 python3 '/Users/eric/Documents/Vibe Coding/Cross-Agent-Delivery/scripts/validate_acceptance.py' --baseline docs/implementation/stages/s01-review-followups/repair-contract.md` → exit 0 (2026-10-27; all nine rows match). Every unittest command unsets PYTHONDONTWRITEBYTECODE; recheck after planning commit.
+**Plan readiness check:** `python3 "$VALIDATOR_DIR/validate_ready_contract.py" docs/implementation/stages/s01-review-followups/repair-contract.md` → exit 0 (2026-10-27; recheck after planning commit).
+**Acceptance baseline check:** `PYTHONDONTWRITEBYTECODE=1 python3 "$VALIDATOR_DIR/validate_acceptance.py" --baseline docs/implementation/stages/s01-review-followups/repair-contract.md` → exit 0 (2026-10-27; all nine rows match). Every unittest command unsets PYTHONDONTWRITEBYTECODE; recheck after planning commit.
 
 ## Goal
 
@@ -136,7 +136,7 @@ inherited from prior batch/session grants.
 
 1. Pass execution-confirmation.md, resolve and verify the committed planning baseline, clean status, locked test digest and ownership. Run the acceptance baseline check; its FAIL/PASS expectations must match. Existing final G1 intentionally has six new red tests before repair, not six waived delivery failures.
 2. Implement the bounded setting-only transaction in installer.py; add focused edge-case tests in the one permitted executor test file if necessary. Include a user-facing CHANGELOG fix note. Do not modify locked tests to make them green.
-3. Run `python3 '/Users/eric/Documents/Vibe Coding/Cross-Agent-Delivery/scripts/validate_acceptance.py' --delivery docs/implementation/stages/s01-review-followups/repair-contract.md --baseline-sha "$S01_REPAIR_BASELINE"`, where S01_REPAIR_BASELINE is the verified full planning commit SHA. All rows must PASS, locked paths unchanged and clean. Independently verify stale-token rejection and refusal of modified/config-incomplete installs; do not bypass checks to enable a setting change.
+3. Run `python3 "$VALIDATOR_DIR/validate_acceptance.py" --delivery docs/implementation/stages/s01-review-followups/repair-contract.md --baseline-sha "$S01_REPAIR_BASELINE"`, where S01_REPAIR_BASELINE is the verified full planning commit SHA. All rows must PASS, locked paths unchanged and clean. Independently verify stale-token rejection and refusal of modified/config-incomplete installs; do not bypass checks to enable a setting change.
 4. Run final gates: `env -u PYTHONDONTWRITEBYTECODE PYTHONPATH=src python3 -m unittest discover -s tests -v`; `python3 "${CODEX_HOME:-$HOME/.codex}/skills/.system/skill-creator/scripts/quick_validate.py" skill/codex-copilot`; `python3 scripts/check_release.py`; `git diff --check "$S01_REPAIR_BASELINE" HEAD` plus `git diff --check` for pending edits. All exit 0. Probe symlinks; only platform/privilege skips permitted, never copy/business failures. Use all five overrides, temporary installs and no persistent PATH change.
 5. Append authorized implementation and evidence commits, capture exact implementation/delivery heads and final evidence in the new handoff, and stop at REVIEW_READY. The handoff/evidence commit must directly follow implementation head and contain only handoff-r01.md. No self-ACCEPT.
 

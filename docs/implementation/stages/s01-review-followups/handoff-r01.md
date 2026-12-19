@@ -1,8 +1,8 @@
 # Handoff — S01-R01 installed launcher setting repair
 
 **Result:** REVIEW_READY
-**Executor agent identity:** codex/01a17938-a39d-7bb3-8dba-66bf2c51e4bb
-**Executor context identity:** codex/01a17938-a39d-7bb3-8dba-66bf2c51e4bb
+**Executor agent identity:** codex/record-13
+**Executor context identity:** codex/record-13
 **Required reviewer:** DIFFERENT_AGENT_REQUIRED (L3)
 **Contract:** docs/implementation/stages/s01-review-followups/repair-contract.md
 **Contract baseline:** dd81f8710508ec01aaa2e5a9e8dc38f0ca24f339
@@ -11,8 +11,8 @@
 **Expected handoff parent:** 2a2366dec9a4c88347f85fd8f09129be499db9a4
 **Handoff/evidence allowed paths:** docs/implementation/stages/s01-review-followups/handoff-r01.md
 **Review commit allowed paths:** docs/implementation/stages/s01-review-followups/review-r01.md
-**User execution confirmation:** In this parent chat, after the repair contract was displayed, the user requested environment-normalized tests and stated: `授权规划提交，只提交合同列出的 5 个文件到当前 main，不推送。` followed by `并且把 F-01 跑完。` The latter authorizes bounded F-01 implementation/verification. The explicit five-file Git grant covered planning only. In a later direct human response to the displayed three-class Git request, the user selected exactly `授权实现、交接和独立审查提交`. This later grant covers one three-file implementation commit, this handoff-only commit and the independent review-only commit on current main, with no push/history rewrite. A reviewer can verify the direct human response through read_thread for thread 01a17938-a39d-7bb3-8dba-66bf2c51e4bb rather than rely on this paraphrase.
-**Working directory/worktree:** /Users/eric/Documents/Vibe Coding/Codex-Copilot; main
+**Execution scope:** F-01 included environment-normalized tests. The original five-file planning grant was followed by separate authorization for one three-file implementation commit, the handoff and independent review on main. Push and history rewrites were excluded.
+**Working directory/worktree:** repository root; main
 **Commit status:** planning commit dd81f8710508ec01aaa2e5a9e8dc38f0ca24f339; repair implementation 2a2366dec9a4c88347f85fd8f09129be499db9a4; this handoff is the only path allowed in its direct-child evidence commit (resolve its SHA from path history).
 **Git authorization:** planning five-file commit AUTHORIZED and complete; implementation commit AUTHORIZED and complete; handoff/evidence commit AUTHORIZED; review commit AUTHORIZED (reviewer verifies direct human source); push NOT_AUTHORIZED; branch/worktree operations NOT_AUTHORIZED; history rewriting NOT_AUTHORIZED
 **Handoff time:** 2026-10-27 Asia/Shanghai
@@ -43,7 +43,7 @@
 |---|---|---|
 | Planning baseline validator, with outer PYTHONDONTWRITEBYTECODE=1 | exit 0; A01–A05/A08 FAIL; A06/A07/R01 PASS, matching all nine rows; repeated after planning commit | contract baseline evidence |
 | validate_ready_contract.py against repair-contract.md | exit 0 before and after planning commit | contract |
-| `PYTHONDONTWRITEBYTECODE=1 python3 '/Users/eric/Documents/Vibe Coding/Cross-Agent-Delivery/scripts/validate_acceptance.py' --delivery docs/implementation/stages/s01-review-followups/repair-contract.md --baseline-sha dd81f8710508ec01aaa2e5a9e8dc38f0ca24f339` | exit 0; all nine rows PASS; all locked paths unchanged/clean | parent tool results, independently repeated by reviewer |
+| `PYTHONDONTWRITEBYTECODE=1 python3 "$VALIDATOR_DIR/validate_acceptance.py" --delivery docs/implementation/stages/s01-review-followups/repair-contract.md --baseline-sha dd81f8710508ec01aaa2e5a9e8dc38f0ca24f339` | exit 0; all nine rows PASS; all locked paths unchanged/clean | parent tool results, independently repeated by reviewer |
 | `PYTHONDONTWRITEBYTECODE=1 env -u PYTHONDONTWRITEBYTECODE PYTHONPATH=src python3 -m unittest discover -s tests -v` | exit 0; 219 tests, OK (skipped=7) | /tmp/s01-f01-final-tests.log; independently repeated by reviewer |
 | Official quick_validate.py against skill/codex-copilot | exit 0; Skill is valid! | parent tool results; independently repeated |
 | `python3 scripts/check_release.py` | exit 0; Release metadata valid: 1.1.0 | parent tool results; independently repeated |
@@ -64,17 +64,17 @@ supplemental only; command/results above are the transfer evidence.
 
 ## Preliminary independent review and bounded run
 
-The fresh read-only child `/root/f01_final_review` reported no actionable P0/P1,
+The fresh read-only child `record-19` reported no actionable P0/P1,
 independently passed all nine acceptance rows, 219 tests and the remaining gates,
 and did not edit any repository file. Its working-tree review is not formal
 ACCEPT. A committed implementation plus direct-child handoff/evidence commit is
 still required before the matched review can conclude against the delivery head.
 
-Copilot run: 5c48ab0f-fc66-46b2-a72c-6895266f6dcf; request
-8f9e6807-8018-4d49-b866-37bbbbee163d; ordinal 1;
+Copilot run: record-16; request
+record-17; ordinal 1;
 copilot_final_reviewer / gpt-6.1-sol High / Green balanced; completed success.
 The tool exposed only a canonical native task handle, so the parent registered
-39aed618-0deb-4988-80ef-605f6c2d05d6 as a local opaque session binding for that
+record-18 as a local opaque session binding for that
 same handle; it is not claimed as a platform-native thread ID. One cumulative
 follow-up slot remains for that same reviewer; any dispatch must pass the gate.
 Trace: one dispatch, COMPLIANT. Measurement preference was already enabled; one
@@ -96,7 +96,7 @@ already ended; do not repeat its end snapshot for this attempt.
 
 The initial working-tree checkpoint was BLOCKED only on additional Git authority;
 no implementation/test changes followed the preliminary independent review.
-The human later selected `授权实现、交接和独立审查提交`. The implementation was
+The subsequent grant covered implementation, handoff and review. The implementation was
 committed as 2a2366dec9a4c88347f85fd8f09129be499db9a4, a direct child of the
 planning baseline, with exactly the three allowed implementation paths. Reviewed
 SHA256 values match the committed files:

@@ -1,5 +1,7 @@
 # Verification evidence
 
+Historical run and session identifiers use consistent local aliases throughout the public records.
+
 ## 2.2.0 workflow evidence — 2026-12-19
 
 **Observed.** The 2.1.1 work combined two bounded fixes with the first npm
@@ -597,7 +599,7 @@ Local validation on 2026-10-02 used Windows, Python 3.13.7 and Codex CLI 0.159.0
 
 GitHub Actions [run 36981531703](https://github.com/EricArcha/Codex-Copilot/actions/runs/36981531703) passed all 12 Windows, Linux and macOS test jobs with Python 3.11–3.14, plus the official Skill validation job. The first run exposed a macOS exited-process-group cleanup error; reaping the leader before signaling and unconditional pipe cleanup fixed it. The Windows runner explicitly enables and probes symlink capability; Linux/macOS additionally run the archived original 0.1.0 installer upgrade regression. Check the PR's latest Actions results for executed platform evidence.
 
-After the user restarted Codex Desktop on 2026-10-02, all six installed role types were dispatched in fresh bounded child sessions and returned successful file-read smoke results: copilot_scout, copilot_investigator, copilot_worker, copilot_reviewer, copilot_final_reviewer and copilot_astra_final_reviewer. The runtime used the role configurations for Luna Low, Sol Medium/High and Astra High. This verifies dispatch and a representative tool read, not a long task for each role. Trace run 40b3363d-4f88-4670-a803-7c984ef5d58c records six successes and explicit user authorization to exceed the default delegation budget. The test used a temporary premium route; the default profile remained balanced. No source or user configuration was changed by the probes. Symlink installation on this local ordinary-user Windows account remains unavailable; default copy mode is verified.
+After the user restarted Codex Desktop on 2026-10-02, all six installed role types were dispatched in fresh bounded child sessions and returned successful file-read smoke results: copilot_scout, copilot_investigator, copilot_worker, copilot_reviewer, copilot_final_reviewer and copilot_astra_final_reviewer. The runtime used the role configurations for Luna Low, Sol Medium/High and Astra High. This verifies dispatch and a representative tool read, not a long task for each role. Trace run record-01 records six successes and explicit user authorization to exceed the default delegation budget. The test used a temporary premium route; the default profile remained balanced. No source or user configuration was changed by the probes. Symlink installation on this local ordinary-user Windows account remains unavailable; default copy mode is verified.
 
 Caught installation failures retain unique backups and a recovery journal. Forced process interruption and external file locks may require manual recovery. The persistent Windows PATH registry operation is opt-in and its lifecycle is tested using a mocked registry; no live user PATH write was performed during validation.
 
@@ -610,7 +612,7 @@ A later macOS CI run revealed the same Darwin EPERM edge on an exited descendant
 - Source baseline: main 8f6e23e, 104 tests passed locally on macOS (7 platform-specific skips); Skill validator passed.
 - Immutable 0.1.1 upgrade fixture is an archive of src, skill, agents, bin, VERSION and LICENSE from 8f6e23e3e2cca89cbcc81278380074c0220f2ebf. The existing 0.1.0 fixture is unchanged.
 - Real restricted-host query returns unknown with state_initialization_failed; no raw stderr is emitted or saved. The same host-approved query returns real windows with source=app-server.
-- The actual L3 balanced final-review gate refreshed live quota with source=app-server and retained its cumulative budget. Trace run 3793b6b4-9036-4488-9bca-f9d0e6f4a5af records the declared review.
+- The actual L3 balanced final-review gate refreshed live quota with source=app-server and retained its cumulative budget. Trace run record-02 records the declared review.
 - User-install dry-run upgrades only managed artifacts; all six managed settings are unchanged. Actual installation is performed only after release verification.
 - Version metadata and v1.0.0 tag checks pass. Cross-platform CI and final review evidence are recorded in the release PR. Restart-dependent fresh-chat role loading requires the user to restart Desktop; this running chat cannot certify a future restart.
 
@@ -709,8 +711,8 @@ missing backups; do not use downgrade installation as destructive recovery.
   plan token. Installed version is 1.0.1; service_tier=default is retained and its
   prior ownership record is retired. Repeat-install preview needs no changes.
 - Pre-upgrade config/manifest/runtime-pointer backups are under the state directory,
-  backups/pre-1.0.1-d744f9d0-ea84-4e02-9654-7f1181d2d785. Transaction backups/recovery
-  mapping are under backups/e59278ccf9904f24a88650669cc6c601. No auth files were copied.
+  backups/pre-1.0.1-record-03. Transaction backups/recovery
+  mapping are under backups/transaction-a. No auth files were copied.
 - Parsed full Codex configuration is identical before/after. Existing installer
   text writing normalized LF to CRLF on Windows; this is the only byte difference.
   Profile and measurement preference presence/content and persistent user PATH
@@ -727,7 +729,7 @@ missing backups; do not use downgrade installation as destructive recovery.
   complete and service_tier is nonblocking. Earlier direct restricted diagnostics
   classified state_initialization_failed. Host-approved success proves the environment
   matters but does not establish the exact low-level cause of every historical exit.
-- Reviewer trace d744f9d0-ea84-4e02-9654-7f1181d2d785 is COMPLIANT: one successful L3
+- Reviewer trace record-03 is COMPLIANT: one successful L3
   final review, one model-capacity failure for the withdrawn optional delta; no override.
 - GitHub connector denied draft-PR creation (403). Automatic approval then rejected
   reusing Git credentials for a direct API write as insufficiently authorized. That
@@ -786,7 +788,7 @@ missing backups; do not use downgrade installation as destructive recovery.
   live quota in host-approved execution. The existing manifest matched this source
   checkout and copy mode. Backups of existing config, manifest, runtime pointer,
   measurement preference and metric history files were retained locally under the state
-  directory at backups/pre-1.0.1-mac-b2a59e7f-891c-4faf-98cb-a2ecb8c917a7.
+  directory at backups/pre-1.0.1-mac-record-04.
   No authentication files were copied or private configuration contents shared.
 - Applied the reviewed copy-upgrade preview through its bound plan token; actual
   setting changes were zero. Installed version is 1.0.1. Full configuration bytes
@@ -797,7 +799,7 @@ missing backups; do not use downgrade installation as destructive recovery.
   measurement remains enabled. Persistent PATH was not changed. Repeat-install
   preview reports `Already installed; no changes.`
 - Transaction originals and recovery mapping remain under state-directory
-  backups/c14708b9ccf24f0f987511ee53d0fe32. No rollback was needed. The rollback
+  backups/transaction-b. No rollback was needed. The rollback
   handoff above continues to apply; backups are retained rather than automatically
   restoring or downgrading the installation.
 - Installed absolute-launcher restricted doctor reports ok=true, complete,
@@ -820,7 +822,7 @@ missing backups; do not use downgrade installation as destructive recovery.
   confirmed matching product trees, sanitized acceptance evidence and retained
   originals for all 12 transaction recovery mappings. A documentation correction
   clarifies the absent profile file rather than claiming it was backed up.
-  Trace run b2a59e7f-891c-4faf-98cb-a2ecb8c917a7 records one successful final review
+  Trace run record-04 records one successful final review
   using live app-server quota and the explicit user-authorized Red-band override;
   compliance is `OVERRIDDEN BY USER`, not a default-budget compliant dispatch.
 
@@ -841,7 +843,7 @@ missing backups; do not use downgrade installation as destructive recovery.
   copilot_scout (Luna Low), copilot_investigator and copilot_worker (Sol Medium),
   copilot_reviewer and copilot_final_reviewer (Sol High), and
   copilot_astra_final_reviewer (Astra High).
-- Trace run 0f554f46-a1ec-4150-88a8-4d203f6d7514 records six dispatches and six
+- Trace run record-05 records six dispatches and six
   successful completions, with compliance OVERRIDDEN BY USER. Model/effort
   entries describe configured roles, not independent backend billing telemetry.
   These bounded probes verify fresh role loading and representative tool access;
@@ -874,7 +876,7 @@ missing backups; do not use downgrade installation as destructive recovery.
   local repetitions. Full suite: 137 tests, 7 Windows-only skips; Skill validator,
   release metadata and whitespace checks pass.
 - Additional independent Sol High final review found no blockers and reran all
-  11 pipe tests successfully. Trace 5f58fc53-423c-42cf-8247-83a98a54799f records
+  11 pipe tests successfully. Trace record-06 records
   one successful review with explicit user-approved override. Its live gate
   observed Green after the natural quota refresh; the override flag remains
   recorded. Cross-platform checks on this repair are required before merge.
@@ -940,7 +942,7 @@ missing backups; do not use downgrade installation as destructive recovery.
 - Final full local suite: 184 discovered, 177 passed, seven platform skips; Skill,
   release metadata and whitespace checks passed. Cross-platform CI and a successful
   corrected live model smoke remain unverified. No user installation was changed.
-- Run 2c307c91-50d4-4ac1-9867-a69d95b33e2c consumed two managed starts (one failed
+- Run record-07 consumed two managed starts (one failed
   model probe, one successful independent review), no route override, total cap 3.
   It is paused as an acceptance checkpoint. Trace records one compliant declared
   reviewer; the failed probe is unchanged. An approval review initially conflated
@@ -971,9 +973,9 @@ missing backups; do not use downgrade installation as destructive recovery.
 - The user confirmed the repository-local EricArcha commit identity and exactly
   one finite evaluation/probe exception. Identity validation now passes; global
   Git identity was not changed.
-- Run 3e789f92-5f4f-40a2-abc0-132e0eb1327e had total/smoke caps of one, no closing
+- Run record-08 had total/smoke caps of one, no closing
   reserve, and one 600-second grant. Its sole request
-  d192335f-15bf-41e6-8b06-f487fd5884a8 started the fixed isolated model command,
+  record-09 started the fixed isolated model command,
   but rejected an unexpected item before completion. It remains unknown/consumed,
   the grant is exhausted, and the run is paused. No retry was started.
 - The observed native session identifier was retained. Its local rollout was
@@ -1007,8 +1009,8 @@ missing backups; do not use downgrade installation as destructive recovery.
   no global config changes. Non-fatal error/Error items are forwarded to callers,
   while actual tool items and top-level error/turn.failed remain rejected. A real
   subprocess regression covers notice followed by success and both terminal errors.
-- Diagnostic run 052758e0-43f9-4480-88d2-85c716542499 preserves its consumed/unknown
-  attempt and is paused. Acceptance run e3c02340-aaea-409c-863e-2390097bb308 imports
+- Diagnostic run record-10 preserves its consumed/unknown
+  attempt and is paused. Acceptance run record-11 imports
   that one consumed attempt explicitly, total cap 4/reserve 1, smoke cap 2. This
   retains cumulative accounting rather than rewriting failure or resetting budget.
 - Two actual managed model calls succeeded: first returned a fresh random token;
@@ -1080,3 +1082,24 @@ missing backups; do not use downgrade installation as destructive recovery.
 - In run 50338152050, the macOS 3.12 job's first three attempts were cancelled
   after 18:59, 15:01 and 15:01 without acquiring a hosted runner (GitHub macOS
   arm64 capacity). The fourth queued for 10:04, then completed its job in 40 seconds.
+
+### Privacy review of 2.2.0 — 2026-12-19
+
+The public tree contained 15 local path references and 42 occurrences of internal
+identifiers. Two PR descriptions repeated identifiers. Two audio comments carried
+creation times and track identifiers. Local task files appeared in untracked files.
+A local doctor JSON report contained 22 home-directory prefixes. The npm registry
+listed a personal contact for all four versions, including versions whose archives
+contained no such address. The audit found no confirmed exposed credentials.
+
+The 2.2.1 candidate replaces internal identifiers with local aliases and records
+the scope of approvals without quoting messages. PRs #1 and #7 use the same
+aliases as this document. The owner confirmed the existing public npm contact.
+The root task directory stays local. The two MP3 files retain the original
+credit and audio, verified by decoding and comparing SHA-256 hashes. Their
+comments and source tags no longer contain generation times or song IDs.
+Older revisions and published archives remain unchanged.
+
+The first privacy review reproduced a traceback containing a local path when a
+shared diagnostic was interrupted. A PATH warning appeared as a failure in the
+summary, and an archive with an email in a filename passed content-only scanning.

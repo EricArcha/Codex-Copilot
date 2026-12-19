@@ -26,5 +26,5 @@ build/
 videos/*/node_modules/
 videos/*/renders/*.mp4
 
-# Local handoff for this checkout only
-/.codex-copilot/handoff.md
+# Local task plans, handoffs and review notes
+/.codex-copilot/*

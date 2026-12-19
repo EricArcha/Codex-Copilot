@@ -26,6 +26,16 @@ Do installation experiments with all five path overrides in temporary
 directories, and never write a developer's persistent PATH or reset account state to pass
 tests. Fix regressions in a new commit.
 
+Run `python3 scripts/check_privacy.py` before committing to scan staged added lines, and
+`python3 scripts/check_privacy.py --package` to scan the actual npm tarball. Findings
+identify only a type, numbered file or package member, and line. Inspect locally to
+resolve them. Binary staged files require manual review. These pattern checks are incomplete and do not replace manual review.
+Review staged binaries separately, including embedded metadata. File numbers follow
+`git diff --cached --no-renames --name-only` order. Before tagging and after publication,
+compare the npm registry's current and historical `maintainers` and `_npmUser` fields
+with the approved public contact or trusted publisher identity in a private terminal.
+Keep addresses out of screenshots and CI logs. Registry records are separate from the tarball.
+
 ## Delivery
 
 The verified commit on `main` is the installation source; identify it by SHA. Push verified

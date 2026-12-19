@@ -34,10 +34,10 @@ AGENTS.md requires L3 independent final review for delegation and installation c
 |---|---|---|---|
 | M-01 | After installing with default `off` and restarting Codex Desktop, typing `$codex-copilot` in a new task loads the skill (D-03 explicit-invocation risk, openai/codex#40600) | repository owner | COMPLETE |
 
-M-01 evidence (2026-10-28): chat `01a1832b-2dff-7013-b540-2c054c288bca`
+M-01 evidence (2026-10-28): chat `record-21`
 records successful `codex-copilot install --implicit-invocation off --yes`
 and the owner's report that Desktop had been restarted. Restart is owner-reported,
-not independently observed. In new chat `01a1832e-a6a4-7ec2-bfbf-e9da31626baf`,
+not independently observed. In new chat `record-14`,
 the owner explicitly selected `$codex-copilot`; Desktop supplied the installed
 SKILL.md content and the workflow loaded successfully. `doctor --json` in that
 chat reports `installation_state: complete`, `implicit_invocation: off`, and

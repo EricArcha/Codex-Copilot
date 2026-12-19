@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-2.2.0-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-2.2.1-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -76,7 +76,7 @@ codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补�
 
 | 命令 | 作用 |
 | --- | --- |
-| `codex-copilot doctor` | 检查安装。Skill 找不到时先跑这个。 |
+| `codex-copilot doctor` | 检查安装。Skill 找不到时先跑这个。用 `doctor --share --json` 输出精简的可分享摘要，不含诊断详情和额度信息。 |
 | `codex-copilot status --json` | 看额度窗口、当前档位，以及谁来审查。 |
 | `codex-copilot set review-model auto\|sol\|astra` | 选审查模型。`auto`：Pro 套餐用 Astra，其他用 Sol。Business Premium 请自己设成 `astra`。 |
 | `codex-copilot install` | 安装或升级。用 `npx codex-copilot@latest install` 运行，或在源码目录里运行。 |
@@ -117,6 +117,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
+| 2026-12-19 | **2.2.1** | 可分享诊断与本地隐私检查。 |
 | 2026-12-19 | **2.2.0** | 精简 L1 计划，按风险独审，交付操作单独核验。 |
 | 2026-12-15 | 2.1.1 | 安装后的 CLI 自动回退到合适的 Python；发布检查覆盖 npm 文件。 |
 | 2026-12-15 | 2.1.0 | 一行 `npx codex-copilot@latest install` 安装；额度库 v2 分开保存重叠的限制。 |

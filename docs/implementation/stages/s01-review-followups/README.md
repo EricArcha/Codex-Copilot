@@ -1,5 +1,7 @@
 # S01 Review follow-ups — stage manifest
 
+This historical record uses local aliases for internal identifiers. In the recorded commands, `VALIDATOR_DIR` denotes the directory holding the external validation scripts.
+
 **Lifecycle:** ACCEPTED
 **Planning suite:** FROZEN
 **Planning depth:** REPAIR_PACKET (S01-R01, F-01; frozen r02 suite retained)
@@ -12,13 +14,13 @@
 **Active packet:** none; [S01-R01 repair contract](repair-contract.md) completed
 **Latest accepted review:** [review-r01.md](review-r01.md), ACCEPT, commit `a15fd386c4bb06d5bc9c865aef8c7cf5ab42a308`
 **Open manual evidence:** none; M-01 COMPLETE on 2026-10-28 (see [validation plan](validation-plan.md))
-**Executor identity:** batch `codex/94b7691f-669a-43cc-8447-0b3c0529a634`; repair `codex/01a17938-a39d-7bb3-8dba-66bf2c51e4bb`
+**Executor identity:** batch `codex/record-12`; repair `codex/record-13`
 
 ## Acceptance closeout (2026-10-28)
 
 **Next legal role:** none for S01; stage acceptance is complete. The repository
 owner authorized this evidence/index closeout, commit and push in chat
-`01a1832e-a6a4-7ec2-bfbf-e9da31626baf` on 2026-10-28.
+`record-14` on 2026-10-28.
 
 Batch r02 was delivered at `4a9f93c733cd9a22b71cee13cdbdb5b174ba8afe`.
 The original [stage review](stage-review.md), committed at
@@ -55,7 +57,7 @@ resolved to the delivered history, rather than the latest edit of this manifest.
 **Batch baseline:** `f9057ce5d021a226b15586aa851eb1544cc8a161` (revision r02); parent `c540061dc989d6fb6f7c906facd218a99195d444`
 **Accepted dirty/untracked manifest:** one entry, see the table under Accepted dirty manifest
 **Current branch:** main
-**Worktree:** /Users/eric/Documents/Vibe Coding/Codex-Copilot
+**Worktree:** repository root
 **Batch units:** U1, U2, U3, U4, U5, U6
 **Internal implementation commits:** U1 `a672dfd`, U2 `b7d1c52`, U3 `aade150`, U4 `ad61c51`, U5 `915c92e`, U6 `06177bd`
 **Handoff/evidence commit:** `4a9f93c733cd9a22b71cee13cdbdb5b174ba8afe`
@@ -75,7 +77,7 @@ Unit commits stay on `main` unless the user grants branch/worktree authority at 
 
 | Git status | Path | Owner/source | Reason | Delivery inclusion | Content digest |
 |---|---|---|---|---|---|
-| M | tests/test_delegation.py | batch r01 executor (codex/a8ed563c-d9c6-4086-afc7-00b4c3052ba4), U1 | S01-REQ-5 consistency test written before the stop | Included in batch r02 U1 | SHA256 of `git diff --binary -- tests/test_delegation.py`: c53a4bbf4c192932d3746411c6d306b14a080f3a24507e5dc4fc088548430098 |
+| M | tests/test_delegation.py | batch r01 executor (codex/record-15), U1 | S01-REQ-5 consistency test written before the stop | Included in batch r02 U1 | SHA256 of `git diff --binary -- tests/test_delegation.py`: c53a4bbf4c192932d3746411c6d306b14a080f3a24507e5dc4fc088548430098 |
 
 This pre-execution digest was verified for batch r02; the patch was included in U1. It is not a current dirty-file allowance.
 
@@ -92,6 +94,6 @@ This pre-execution digest was verified for batch r02; the patch was included in 
 
 ## Historical plan readiness
 
-**Plan readiness check:** `python3 "/Users/eric/Documents/Vibe Coding/Cross-Agent-Delivery/scripts/validate_stage_batch.py" docs/implementation/stages/s01-review-followups/README.md docs/implementation/stages/s01-review-followups/execution-plan.md` -> exit 0 (2026-10-26, revision r02)
+**Plan readiness check:** `python3 "$VALIDATOR_DIR/validate_stage_batch.py" docs/implementation/stages/s01-review-followups/README.md docs/implementation/stages/s01-review-followups/execution-plan.md` -> exit 0 (2026-10-26, revision r02)
 
 Revision r02 checks (2026-10-26): Skill validator, `python3 scripts/check_release.py` and `git diff --check` -> exit 0. `PYTHONPATH=src python3 -m unittest discover -s tests -v` with the accepted pending U1 patch -> exit 1 (186 tests, 2 failing subtests, 7 platform skips): only the two missing literal model IDs recorded in the r01 checkpoint. These are the planned U1 repair, not a passing batch-baseline G1 claim; Execute must still verify G1–G4 at the committed baseline before editing. The pending U1 patch digest remains unchanged.

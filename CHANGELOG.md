@@ -3,6 +3,17 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Older entries also record product versions.
 
+## [2.2.1] - 2026-12-19
+
+### Added
+
+- Add an opt-in shareable doctor summary and privacy scans for staged changes and npm packages.
+
+### Changed
+
+- Remove local paths and internal identifiers from public records, keep task files local,
+  and retain audio credits without generation timestamps or track identifiers.
+
 ## [2.2.0] - 2026-12-19
 
 ### Changed

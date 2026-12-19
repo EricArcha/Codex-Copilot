@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 import builtins
+import contextlib
+import io
 import json
 import os
 import re
@@ -51,6 +53,7 @@ def _parser() -> argparse.ArgumentParser:
 
     doctor_parser = sub.add_parser("doctor", help="Check installation and quota integration")
     doctor_parser.add_argument("--json", action="store_true")
+    doctor_parser.add_argument("--share", action="store_true", help="Output a minimal, shareable diagnostic")
     doctor_parser.add_argument("--skip-quota", action="store_true", help="Check installation without starting the quota reader")
 
     status_parser = sub.add_parser("status", help="Read current ChatGPT rate-limit windows")
@@ -322,6 +325,23 @@ def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
             "quota_status": quota_status}
 
 
+# Only fixed check names and statuses may leave the machine in share mode.
+_SHARE_CHECKS = frozenset({"platform", "python", "codex", "config", "manifest",
+                           "installation_integrity", "managed_config", "skill",
+                           "launcher", "path", "skill_registration", "model_catalog",
+                           "review_model"})
+
+
+def _share_doctor(result: dict[str, Any]) -> dict[str, Any]:
+    state = result.get("installation_state")
+    return {"ok": result.get("ok") is True,
+            "installation_state": state if state in {"complete", "incomplete", "skill-only"} else "unknown",
+            "checks": {c["name"]: ("WARNING" if c.get("severity") == "warning" else
+                                    "OK" if c.get("ok") is True else "FAIL")
+                       for c in result.get("checks", [])
+                       if isinstance(c, dict) and c.get("name") in _SHARE_CHECKS}}
+
+
 def _human_doctor(result: dict[str, Any]) -> None:
     print(f"Runtime {result['runtime_version']}, installed {result['installed_version'] or 'unknown'}, "
           f"source {result['source_revision'] or result['source_state']}")
@@ -379,6 +399,24 @@ def main(argv: list[str] | None = None) -> int:
                 print(args.value)
             return 0
         if args.command == "doctor":
+            if args.share:
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                        result = doctor(skip_quota=args.skip_quota)
+                    shared = _share_doctor(result)
+                    if args.json:
+                        print(json.dumps(shared, indent=2))
+                    else:
+                        print(f"Installation: {shared['installation_state']}; overall: {'OK' if shared['ok'] else 'FAIL'}")
+                        for name, status in shared["checks"].items():
+                            print(f"[{status}] {name}")
+                    return 0 if result["ok"] else 1
+                except KeyboardInterrupt:
+                    print("Diagnostic interrupted.", file=sys.stderr)
+                    return 130
+                except Exception:
+                    print("Diagnostic failed.", file=sys.stderr)
+                    return 1
             result = doctor(skip_quota=args.skip_quota)
             if args.json:
                 print(json.dumps(result, indent=2))

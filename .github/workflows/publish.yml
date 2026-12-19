@@ -28,6 +28,7 @@ jobs:
       - run: node --version && npm --version
       - run: python scripts/check_source.py --committed
       - run: python -m unittest discover -s tests
+      - run: python scripts/check_privacy.py --package
   publish:
     needs: validate
     runs-on: ubuntu-latest

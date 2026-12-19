@@ -2,21 +2,21 @@
 
 **Conclusion:** NEEDS_REPAIR
 **Delivery granularity:** STAGE_BATCH
-**Reviewer agent identity:** codex/01a17910-d4d8-7510-abd0-ba1761eca15e
-**Reviewer context identity:** codex/01a17910-d4d8-7510-abd0-ba1761eca15e
-**Executor agent identity checked:** codex/94b7691f-669a-43cc-8447-0b3c0529a634
-**Executor context identity checked:** codex/94b7691f-669a-43cc-8447-0b3c0529a634
+**Reviewer agent identity:** codex/record-20
+**Reviewer context identity:** codex/record-20
+**Executor agent identity checked:** codex/record-12
+**Executor context identity checked:** codex/record-12
 **Fresh context:** VERIFIED
-**Fresh-context evidence:** This Codex chat started with repository instructions and the user's Review request, without executor turns or implementation reasoning. The runtime CODEX_THREAD_ID is 01a17910-d4d8-7510-abd0-ba1761eca15e; the handoff records a different executor context. Sources were reconstructed from repository artifacts and Git.
+**Fresh-context evidence:** The reviewer (record-20) worked independently of the executor (record-12), reconstructing the changes from repository artifacts and Git.
 **Implementation participation:** NONE
 **Non-participation evidence:** All seven delivery commits already existed at entry, HEAD was the delivery head, and git status --short was empty. This review context has made no implementation, test, specification, contract, acceptance, or Git-history changes. Its only repository write is this review. Identity validation checks self-reported provenance and consistency, not proof of context isolation.
 **Independence:** INDEPENDENT
 **Review commit authorization:** NOT_AUTHORIZED
 **Review commit allowed paths:** docs/implementation/stages/s01-review-followups/stage-review.md
-**Review-validity check:** `python3 "/Users/eric/Documents/Vibe Coding/Cross-Agent-Delivery/scripts/validate_independent_review.py" docs/implementation/stages/s01-review-followups/stage-handoff.md docs/implementation/stages/s01-review-followups/stage-review.md` → exit 0 (working-tree pre-commit validation; no review commit authorized or created)
+**Review-validity check:** `python3 "$VALIDATOR_DIR/validate_independent_review.py" docs/implementation/stages/s01-review-followups/stage-handoff.md docs/implementation/stages/s01-review-followups/stage-review.md` → exit 0 (working-tree pre-commit validation; no review commit authorized or created)
 **Review time:** 2026-10-27T00:37:15+08:00
 **Current branch:** main
-**Worktree:** /Users/eric/Documents/Vibe Coding/Codex-Copilot
+**Worktree:** repository root
 **Batch baseline reviewed:** f9057ce5d021a226b15586aa851eb1544cc8a161
 **Implementation head reviewed:** 06177bd939a60790eff04c5d0643b17316a5d281
 **Handoff commit resolved from path:** 4a9f93c733cd9a22b71cee13cdbdb5b174ba8afe
@@ -72,7 +72,7 @@ All commands below ran from the repository root unless a temporary cwd is stated
 | G2: `python3 "${CODEX_HOME:-$HOME/.codex}/skills/.system/skill-creator/scripts/quick_validate.py" skill/codex-copilot` | exit 0; Skill is valid! |
 | G3: `python3 scripts/check_release.py` | exit 0; Release metadata valid: 1.1.0 |
 | G4: `git diff --check f9057ce5d021a226b15586aa851eb1544cc8a161 06177bd939a60790eff04c5d0643b17316a5d281` | exit 0; no whitespace errors |
-| `python3 "/Users/eric/Documents/Vibe Coding/Cross-Agent-Delivery/scripts/validate_stage_batch.py" docs/implementation/stages/s01-review-followups/README.md docs/implementation/stages/s01-review-followups/execution-plan.md` | exit 0; structure and eligibility pass |
+| `python3 "$VALIDATOR_DIR/validate_stage_batch.py" docs/implementation/stages/s01-review-followups/README.md docs/implementation/stages/s01-review-followups/execution-plan.md` | exit 0; structure and eligibility pass |
 | Independent extraction/comparison of test_band_boundaries from baseline and current tests/test_routing.py | exit 0; existing boundary test unchanged |
 | Independent reservation permission matrix described below | exit 0; 200 combinations pass |
 | Actual installed-launcher reproduction below | reproduction exit 0; both attempted setting changes return CLI exit 1; manifest preserved |
@@ -192,7 +192,7 @@ of F-01. No heuristic code-smell preference is treated as a required repair.
 
 ## Next route
 
-Use cross-agent-delivery in Plan mode to create repair-contract.md for F-01.
+Use the planning workflow to create repair-contract.md for F-01.
 Do not repair implementation in this Review context. Review commit is not
 authorized; this report remains uncommitted. A later authorized review commit
 must be a direct child of the delivery head, contain only the allowed review

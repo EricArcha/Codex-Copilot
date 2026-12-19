@@ -3,7 +3,7 @@
 **Plan · build · review, without burning your allowance.** A small Skill for Codex Desktop that hands the tedious parts to cheap child agents and keeps the thinking with you.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![version](https://img.shields.io/badge/version-2.2.0-blue?style=flat-square)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-2.2.1-blue?style=flat-square)](CHANGELOG.md)
 [![python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![dependencies](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -78,7 +78,7 @@ Five, and that is on purpose.
 
 | Command | What it does |
 | --- | --- |
-| `codex-copilot doctor` | Check the install. Start here if a Skill is missing. |
+| `codex-copilot doctor` | Check the install. Start here if a Skill is missing. Use `doctor --share --json` for a summary that omits paths, details and quota information. |
 | `codex-copilot status --json` | Show quota windows, the current band, and who reviews. |
 | `codex-copilot set review-model auto\|sol\|astra` | Choose the reviewer. `auto` uses Astra on Pro plans, Sol elsewhere. On Business Premium, set `astra` yourself. |
 | `codex-copilot install` | Install or upgrade. Run it as `npx codex-copilot@latest install`, or from a checkout. |
@@ -119,6 +119,7 @@ codex-copilot uninstall
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-19 | **2.2.1** | Shareable diagnostics and local privacy checks. |
 | 2026-12-19 | **2.2.0** | Shorter L1 plans, risk-based review and separate delivery checks. |
 | 2026-12-15 | 2.1.1 | Installed CLI falls back to a suitable Python; release checks cover npm files. |
 | 2026-12-15 | 2.1.0 | One-line install with `npx codex-copilot@latest install`; quota database v2 keeps overlapping limits apart. |
