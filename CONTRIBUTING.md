@@ -18,8 +18,12 @@ Run `python3 scripts/check_source.py` before committing. It verifies the `VERSIO
 After committing and before pushing, run `python3 scripts/check_source.py --committed`. It
 rejects modified, staged, untracked or ignored files in the copied product trees (`src`,
 `skill`, `agents`, `bin`, `npm`, `package.json`, `VERSION`). Only ignored `.pyc` and `.pyo`
-files are exempt. Pushes to main and pull requests run the committed source check
-and validate all three Skills on Ubuntu. Run the full suite locally on macOS with
+files are exempt. Every push and pull request runs the committed source check
+and validates all three Skills on Ubuntu. The same job runs
+`python3 scripts/check_privacy.py --tracked` on the checked-out filenames,
+text and symlink targets. File numbers follow `git ls-files` order.
+Review binary metadata separately. This scan covers the final snapshot only.
+It cannot prevent a push or detect content removed in an intermediate commit. Run the full suite locally on macOS with
 `PYTHONPATH=src python3 -m unittest discover -s tests`.
 
 Do installation experiments with all five path overrides in temporary

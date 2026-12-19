@@ -58,7 +58,7 @@ python3 scripts/check_source.py
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
-Push and PR CI runs `--committed` and validates all three Skills on Ubuntu.
+Push and PR CI scans tracked files for private data, runs `--committed` and validates all three Skills on Ubuntu.
 Tag publishing checks VERSION and main ancestry, then runs the full suite on macOS
 before a separate publish job. Validate edited Skills
 with skill-creator's `quick_validate.py` (PyYAML required). Installation experiments use all five

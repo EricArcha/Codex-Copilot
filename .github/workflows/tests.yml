@@ -1,7 +1,6 @@
 name: Lightweight verification
 on:
   push:
-    branches: [main]
   pull_request:
 permissions:
   contents: read
@@ -14,6 +13,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
+      - name: Scan tracked files for private data
+        run: python scripts/check_privacy.py --tracked
       - run: python scripts/check_source.py --committed
       - uses: actions/checkout@v6
         with:

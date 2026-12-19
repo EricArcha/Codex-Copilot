@@ -86,6 +86,33 @@ class PrivacyTests(unittest.TestCase):
             with patch.object(check_privacy, 'ROOT', root):
                 self.assertEqual(check_privacy.scan_staged(), [])
 
+    def test_tracked_clean_checkout_and_private_names(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+
+            def git(*args):
+                subprocess.run(['git', *args], cwd=root, check=True, capture_output=True)
+
+            git('init', '-q')
+            private = 'private' + '@private.test'
+            (root / 'note').write_text('safe\n' + private)
+            (root / private).write_text('safe')
+            (root / 'image').write_bytes(b'\0' + private.encode())
+            git('add', '.')
+            git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                'commit', '-qm', 'fixture')
+            (root / 'untracked').write_text(private)
+            with patch.object(check_privacy, 'ROOT', root), patch('sys.argv', ['scan', '--tracked']), \
+                 contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(check_privacy.scan_staged(), [])
+                self.assertEqual(check_privacy.main(), 1)
+                self.assertEqual(out.getvalue().count('email:'), 2)
+                self.assertIn('name, line 1', out.getvalue())
+                self.assertIn('line 2', out.getvalue())
+                self.assertNotIn(private, out.getvalue())
+                git('rm', '-q', private, 'note')
+                self.assertEqual(check_privacy.main(), 0)
+
     def test_package_and_failure_are_safe(self):
         with patch.object(check_privacy, 'scan_package', side_effect=OSError('private detail')), \
              patch('sys.argv', ['check_privacy.py', '--package']), contextlib.redirect_stdout(io.StringIO()) as out:

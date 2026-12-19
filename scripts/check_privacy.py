@@ -1,4 +1,4 @@
-"""Scan staged added lines or the actual npm package for common private data."""
+"""Scan staged additions, a tracked checkout or the actual npm package for common private data."""
 from __future__ import annotations
 
 import argparse
@@ -58,6 +58,31 @@ def scan_staged() -> list[str]:
     return findings
 
 
+def scan_tracked() -> list[str]:
+    names = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
+    findings = []
+    binaries = 0
+    for index, raw in enumerate(names.split(b"\0"), 1):
+        if not raw:
+            continue
+        location = f"tracked file {index}"
+        name = os.fsdecode(raw)
+        findings.extend(scan_line(name, f"{location} name", 1))
+        path = ROOT / name
+        if path.is_symlink():
+            findings.extend(scan_line(os.readlink(path), location, 1))
+            continue
+        with path.open("rb") as stream:
+            if b"\0" in stream.peek(8192)[:8192]:
+                binaries += 1
+                continue
+            for number, line in enumerate(stream, 1):
+                findings.extend(scan_line(line.decode("utf-8", "replace"), location, number))
+    if binaries:
+        print(f"Skipped binary contents: {binaries}. Review changed binaries manually.")
+    return findings
+
+
 def scan_package() -> list[str]:
     findings = []
     with tempfile.TemporaryDirectory() as directory:
@@ -81,10 +106,13 @@ def scan_package() -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--package", action="store_true", help="Pack and scan the npm package")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--tracked", action="store_true", help="Scan tracked names and text in this checkout")
+    mode.add_argument("--package", action="store_true", help="Pack and scan the npm package")
     args = parser.parse_args()
     try:
-        findings = scan_package() if args.package else scan_staged()
+        scan = scan_package if args.package else scan_tracked if args.tracked else scan_staged
+        findings = scan()
     except (OSError, subprocess.SubprocessError, tarfile.TarError, ValueError):
         print("Privacy scan failed to complete.")
         return 1

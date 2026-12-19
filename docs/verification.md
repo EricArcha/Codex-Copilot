@@ -1103,3 +1103,10 @@ Older revisions and published archives remain unchanged.
 The first privacy review reproduced a traceback containing a local path when a
 shared diagnostic was interrupted. A PATH warning appeared as a failure in the
 summary, and an archive with an email in a filename passed content-only scanning.
+
+### Privacy checks on push and pull requests — 2026-12-19
+
+The earlier public records and package filename findings also apply to repository
+checkouts. A clean checkout has no staged additions, so the default staged scan
+would miss a private value already committed. Daily CI checks tracked names and
+text in the checked-out snapshot, including the first push of a branch.
