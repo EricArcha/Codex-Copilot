@@ -17,8 +17,12 @@ Run `python3 scripts/check_source.py` before committing. It verifies the `VERSIO
 
 After committing and before pushing, run `python3 scripts/check_source.py --committed`. It
 rejects modified, staged, untracked or ignored files in the copied product trees (`src`,
-`skill`, `agents`, `bin`, `npm`, `package.json`, `VERSION`); only ignored `.pyc` and `.pyo` files are exempt. CI
-runs the same checks. Do installation experiments with all five path overrides in temporary
+`skill`, `agents`, `bin`, `npm`, `package.json`, `VERSION`). Only ignored `.pyc` and `.pyo`
+files are exempt. Pushes to main and pull requests run the committed source check
+and validate all three Skills on Ubuntu. Run the full suite locally on macOS with
+`PYTHONPATH=src python3 -m unittest discover -s tests`.
+
+Do installation experiments with all five path overrides in temporary
 directories, and never write a developer's persistent PATH or reset account state to pass
 tests. Fix regressions in a new commit.
 
@@ -32,7 +36,29 @@ npm releases: bump `VERSION`, `pyproject.toml`, `package.json` and `CHANGELOG.md
 then push the tag `v<VERSION>` from a verified `main` commit. `.github/workflows/publish.yml`
 publishes through npm trusted publishing. The publisher is configured for
 `EricArcha/Codex-Copilot` and `publish.yml` with publish and stage publish permissions.
-Verify the workflow result after the push. If
+The tag workflow checks VERSION and main ancestry and runs the full suite on macOS
+before publishing from a separate job.
+
+For both CI and releases, limit foreground waiting to five minutes. Replace
+`RUN_ID` with the numeric run ID in this example.
+
+```python
+import subprocess
+run_id = "RUN_ID"
+url = f"https://github.com/EricArcha/Codex-Copilot/actions/runs/{run_id}"
+try:
+    subprocess.run(["gh", "run", "watch", run_id, "--exit-status", "--compact"],
+                   timeout=300, check=True)
+except subprocess.TimeoutExpired:
+    print(f"Pending. Check {url}")
+    raise SystemExit(124)
+except subprocess.CalledProcessError as error:
+    print(f"Watch failed. Check {url}")
+    raise SystemExit(error.returncode)
+```
+
+A timeout leaves the remote run pending. Report the run link and observed outcome.
+Only a successful run counts as passed. Avoid automatic retries or cancellations. If
 publishing manually, use a clean clone of the verified commit and run
 `python3 scripts/check_source.py --committed` first, because `npm publish` packs the files
 on disk. Follow npm's current authentication and confirmation requirements.

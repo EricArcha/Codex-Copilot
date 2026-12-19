@@ -1074,3 +1074,9 @@ missing backups; do not use downgrade installation as destructive recovery.
   The user-confirmed restart and doctor checks do not claim an additional native
   agent dispatch from a fresh chat. Prior paused/unknown records remain preserved.
   Public tagging/release is outside this completed scope.
+
+### GitHub hosted runner capacity — 2026-12-19
+
+- In run 50338152050, the macOS 3.12 job's first three attempts were cancelled
+  after 18:59, 15:01 and 15:01 without acquiring a hosted runner (GitHub macOS
+  arm64 capacity). The fourth queued for 10:04, then completed its job in 40 seconds.

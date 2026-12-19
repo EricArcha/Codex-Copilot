@@ -58,8 +58,9 @@ python3 scripts/check_source.py
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
-CI runs the same check with `--committed`. The existing matrix still includes
-Windows and Linux for regression visibility. Validate edited Skills
+Push and PR CI runs `--committed` and validates all three Skills on Ubuntu.
+Tag publishing checks VERSION and main ancestry, then runs the full suite on macOS
+before a separate publish job. Validate edited Skills
 with skill-creator's `quick_validate.py` (PyYAML required). Installation experiments use all five
 path overrides in temporary directories; never change a persistent user PATH. Fix
 regressions in a new commit.
