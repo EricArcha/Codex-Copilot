@@ -32,6 +32,20 @@ Use the actual level and cap. For L2/L3 link the frozen spec and add a file anch
 - **Surprises and findings** — failed checks, stop and resume conditions. Include failure and recovery checks for L3.
 - **Delivery** — authorization, target, relevant checks and outcomes from the main Skill.
 
+## Partial delivery example
+
+Excerpt from one plan after review. Keep existing dispatch and review records.
+
+```markdown
+## Steps
+- [x] S1a terra src/export.py — python3 -m unittest tests.test_export passed (format).
+- [x] S1b main src/send.py — python3 -m unittest tests.test_send passed (simulated transfer).
+- [ ] S1c main src/send.py — when the device reconnects, deny access and retry. Expect zero bytes sent.
+
+## Decision log
+- 2026-12-19: Only the format and its test came back. Main finished the small transfer change to reserve the last call for review. Review passed. Device acceptance remains open.
+```
+
 ## Candidate snapshot
 
 From the project root run `python3 "<skill dir>/tools/snapshot.py"` (Windows: `py -3` instead of `python3`). It uses a temporary Git index, includes new non-ignored files and excludes the root `.codex-copilot/`. It writes Git objects, never the real index. Require exit 0 and a tree hash. The reviewer recomputes it at the start and immediately before returning a verdict. Any failure or mismatch means no verdict. Report the error or drift and keep the task open.

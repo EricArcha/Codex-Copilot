@@ -38,6 +38,7 @@ When a hard limit is reached, say so and stop. If the reviewer in `review_roles`
 Plan in main. Read affected callers, tests, configuration and exports. Transcribe existing Plan-mode work without repeating research. Ask only about material unresolved decisions, scope expansion or missing authorization for risky actions.
 
 - L1 needs only `plan.md`. For L2/L3 write `spec.md` first. When the user already confirmed the goal, scope, approach and risks, transcribe and freeze those decisions directly. Otherwise resolve material gaps with the user before freezing. Then write `plan.md`.
+- Cite existing requirements by path and section. Keep decisive constraints in the frozen spec when required. Log later deviations and affected checks in the plan.
 - Use task-files.md. Give steps runnable acceptance checks. Summarize steps and call cap in chat and proceed within authorization. For planning only, skip quota and stop after the files.
 
 ## 4. Dispatch
@@ -50,7 +51,7 @@ Use roles by exact name. Read-only children return summaries and never write.
 
 Before counting or dispatching, verify the selected role is loaded and the executing client lists its exact model and effort. Use that client's role list and catalog (`codex debug models` for the matching CLI). Reuse evidence while client and role stay unchanged. PATH-only doctor results cannot establish Desktop support. If unverified, pause the affected call and explain the gap. Missing unrelated models do not block it. Never silently substitute.
 
-Give each child only its own steps and acceptance commands. The reviewer also gets the candidate hash, frozen spec and decision log where present. Scouts and writers never get the spec.
+Give each child only its own steps and acceptance commands. Include relevant constraints, dependencies and scope limits in each independently testable step. One call can cover several steps in order. The reviewer also gets the candidate hash, frozen spec and decision log where present. Scouts and writers never get the spec.
 
 Compare `git status --porcelain` before and after every read-only child. Stop and report changes. This cannot detect edits within an already modified file or prove sandbox enforcement. For reviews also compare the candidate trees.
 
@@ -71,6 +72,10 @@ For a fix round continue the original writer session if delegated and the origin
 Log quota band and role pins at dispatch in plan.md. Increment only for a call actually made and add its session reference when returned. Record stops without charging a call. At the cap stop before any extra call and ask the user. Only explicit approval may extend the default budget, up to three fix rounds total.
 
 ## 6. Accept
+
+Compare returns with planned behavior and checks. For partial work, keep completed steps and evidence. Name the owner and next check for missing work, unverified changes and external blockers. Main may finish outstanding implementation after the writer stops. Record why. Takeover preserves calls, fix counts and original session requirements (§5).
+
+Continue independent work within scope and budget. Report review separately from acceptance. Keep the task open until required checks pass. On resume, recheck evidence against the criteria below.
 
 Run the current step's check. L1 verifies affected behavior, L2 adds integration and the full suite, L3 also exercises failure and recovery. Repository and release requirements always apply. Reuse passing evidence only for the same candidate, environment and scope. Repeat affected checks when any differs, including after fixes.
 

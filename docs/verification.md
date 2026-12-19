@@ -2,6 +2,23 @@
 
 Historical run and session identifiers use consistent local aliases throughout the public records.
 
+## Partial delivery and handoff — 2026-12-19
+
+**Reported in one L3 task.** A worker delivered an interface and a test.
+Main finished the implementation. The plan still showed only setup complete
+even after local builds, tests and review were recorded elsewhere. A single
+checkbox covered both local work and outstanding device and service checks.
+The next reader had to reconstruct ownership and the first unfinished check.
+
+One writer call and three calls to the same reviewer used all four calls.
+A second fix round had separate approval. Closing the review findings left
+external acceptance open. This account does not establish why the worker
+stopped, whether the handoff changes prevent recurrence or any cost savings.
+
+Checked the [Skill format](https://developers.openai.com/codex/skills/)
+and [subagent configuration](https://developers.openai.com/codex/subagents/)
+on 2026-12-19. The workflow uses existing instructions and roles.
+
 ## 2.2.0 workflow evidence — 2026-12-19
 
 **Observed.** The 2.1.1 work combined two bounded fixes with the first npm
