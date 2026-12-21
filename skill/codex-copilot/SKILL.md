@@ -20,6 +20,10 @@ Classify development by the behavior at stake. Check delivery separately (§7). 
 - **L2** — material trade-offs, changed contract semantics or behaviors that need coordinated design. Require independent review.
 - **L3** — significant changes to trust or permissions, risk of data loss, destructive overwrite or deletion, irreversible migration, or changes to rollback or quota hard-stop mechanisms. Require failure and recovery checks and `final_review`.
 
+Shared logic includes behavior used by multiple features within one module, such as a transcript reader used by search and transcription or playback state shared by several controls.
+
+When scope expands, callers change or new risks emerge, reassess the level and review obligations before continuing. Even at the same level, recheck all six L1 reasons where applicable, update the plan and reconcile the cap under §5, preserving spent calls and reserving required review.
+
 Keep one goal, plan, cumulative budget and candidate, with one review covering the highest actual risk when required. Never split work to evade a review or cap. Never downgrade for quota. If evidence changes the level, log why, retain calls, fixes, evidence and review obligations, and add missing spec, authorizations and capability checks before continuing. Reconcile the cap with calls already spent. Pause if the original sessions cannot meet the new requirements.
 
 ## 2. Read quota
@@ -72,6 +76,8 @@ For a fix round continue the original writer session if delegated and the origin
 Log quota band and role pins at dispatch in plan.md. Increment only for a call actually made and add its session reference when returned. Record stops without charging a call. At the cap stop before any extra call and ask the user. Only explicit approval may extend the default budget, up to three fix rounds total.
 
 ## 6. Accept
+
+Before marking ACCEPTED, check the actual changes and callers against §1. For every L1 task, recheck all six reasons and update the Review line. If review is newly required, reconcile the budget and keep the task open. Passing tests cannot replace required independent review of the final candidate.
 
 Compare returns with planned behavior and checks. For partial work, keep completed steps and evidence. Name the owner and next check for missing work, unverified changes and external blockers. Main may finish outstanding implementation after the writer stops. Record why. Takeover preserves calls, fix counts and original session requirements (§5).
 

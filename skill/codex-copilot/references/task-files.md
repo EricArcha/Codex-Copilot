@@ -17,6 +17,7 @@ Follow the [main Skill](../SKILL.md) for levels, review, call caps and delivery.
 Level: L1
 Status: PLANNED | EXECUTING | NEEDS_FIX | PAUSED | ACCEPTED
 Calls: used 0 / cap <n>
+Review: <self | required> — <brief reason based on affected behavior and callers> (L1 only)
 
 ## Steps
 - [ ] S1 <main | terra> <path and concrete change> — <acceptance command and expected result>

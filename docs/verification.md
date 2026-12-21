@@ -2,6 +2,19 @@
 
 Historical run and session identifiers use consistent local aliases throughout the public records.
 
+## Missed L1 review — 2026-12-21
+
+An archived phone playback plan started with a local change and no shared
+logic. It later added transcript search and playback controls. The plan still
+recorded main self-check, 0/0 calls and ACCEPTED. The reported extraction
+shared transcript access between search and existing transcription. The
+current callers confirm that overlap. The exact intermediate revision was
+unavailable. Passing local tests left the independent review outstanding.
+
+Replay: keep the work at L1 and introduce the shared reader. Expect main
+to switch from self-check to required review (0/2 before dispatch), retain
+prior evidence where applicable and withhold acceptance pending review.
+
 ## Partial delivery and handoff — 2026-12-19
 
 **Reported in one L3 task.** A worker delivered an interface and a test.

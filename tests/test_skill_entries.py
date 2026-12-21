@@ -253,6 +253,11 @@ class SkillEntryTests(unittest.TestCase):
         for reason in ("shared logic", "released regression", "compatibility risk", "startup",
                        "installation path", "user requirement", "repository requirement"):
             self.assertIn(reason, levels["L1"])
+        for rule in ("within one module", "Even at the same level", "Before marking ACCEPTED",
+                     "recheck all six reasons", "required independent review of the final candidate"):
+            self.assertIn(rule, main)
+        template = (self.helper.parents[1] / "references/task-files.md").read_text(encoding="utf-8")
+        self.assertIn("Review: <self | required>", template)
         self.assertIn("contract semantics", levels["L2"])
         for key in ("trust", "permissions", "rollback", "quota hard-stop", "recovery", "final_review"):
             self.assertIn(key, levels["L3"])
