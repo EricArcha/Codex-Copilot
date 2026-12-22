@@ -72,8 +72,8 @@ earlier versions of this file.
 `settings.json` holds `review_model` (`auto`, `sol` or `astra`; default
 `auto`). Reading a legacy `profile.json` migrates it once: `premium` → astra,
 `conservative` → sol, `balanced` → auto. The legacy file is kept and is never
-written again. `auto` selects the Astra reviewer roles on Pro plans (including
-Pro variants such as Pro Lite) and Sol elsewhere. `status --json` reports the
+written again. `auto` selects the Astra reviewer roles for Plus, Pro variants and Business
+(`business`) and Sol elsewhere. `status --json` reports the
 roles the workflow must use.
 
 Automatic migration only creates a missing settings file. Unrecognized files
@@ -98,10 +98,10 @@ manifest and the retired execution ledger.
 ## Quota thresholds
 
 Each usage window is classified by its own duration: a five-hour window uses
-50/30, a weekly window uses 35/20, and a window below 10 stops. An unknown
-duration is read as five hours. The user-facing label is `enough`, `tight` or
-`stop`; red keeps its previous runtime behavior. A single reported window uses
-its own thresholds.
+50/30, a weekly window uses 35/20, and below 10 is critical. Unknown durations use five hours.
+The JSON label `stop` covers red and critical. First check hard limits and
+`ordinary_usage_blocked`, which always stop work. Otherwise the Skill uses
+`band` for task consent in red and separate critical consent (Skill §2).
 
 ## Trust and data boundaries
 

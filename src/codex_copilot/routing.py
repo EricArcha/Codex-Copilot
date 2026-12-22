@@ -18,7 +18,7 @@ SECONDARY_WINDOW_MINUTES = 10080
 WINDOW_THRESHOLDS = {PRIMARY_WINDOW_MINUTES: (50, 30), SECONDARY_WINDOW_MINUTES: (35, 20)}
 DEFAULT_WINDOW_MINUTES = PRIMARY_WINDOW_MINUTES
 
-# The user-facing outcome. Red keeps its own runtime behavior but reads as stop.
+# Preserve the wire label. The Skill distinguishes consent from a hard stop.
 BAND_LABELS = {
     "green": "enough",
     "yellow": "tight",
@@ -28,12 +28,11 @@ BAND_LABELS = {
 }
 
 
-# Plan classes decide which review roles a plan may use. A Pro plan (including
-# variants such as Pro Lite) gets the full-Astra path; every other plan uses Sol.
+# Automatic review selection. Explicit model preferences take precedence.
 FULL_ASTRA = "full_astra"
 STANDARD = "standard"
-# Values from openai/codex app-server-protocol PlanType (checked 2026-12-15).
-FULL_ASTRA_PLAN_TYPES = {"pro", "prolite", "promax"}
+# Values from openai/codex app-server-protocol PlanType (checked 2026-12-22).
+FULL_ASTRA_PLAN_TYPES = {"plus", "pro", "prolite", "promax", "business"}
 ASTRA_REVIEW_ROLES = {"review": "copilot_astra_reviewer", "final_review": "copilot_astra_final_reviewer"}
 SOL_REVIEW_ROLES = {"review": "copilot_reviewer", "final_review": "copilot_reviewer"}
 
@@ -80,8 +79,6 @@ def band_for_windows(
     if primary_remaining is None:
         return QuotaBand.UNKNOWN
     primary_green, primary_yellow = _window_thresholds(primary_minutes)
-    # Under 10 is stop, and a window under its yellow line is red. Red keeps its
-    # existing runtime behavior; only the thresholds are per window.
     if primary_remaining < 10:
         return QuotaBand.CRITICAL
     if secondary_remaining is None:
@@ -94,8 +91,6 @@ def band_for_windows(
         return QuotaBand.CRITICAL
     if primary_remaining < primary_yellow or secondary_remaining < secondary_yellow:
         return QuotaBand.RED
-    # Green is the standard two-read-only-child budget. Yellow is guarded and
-    # reserves its single slot for review.
     if primary_remaining >= primary_green and secondary_remaining >= secondary_green:
         return QuotaBand.GREEN
     return QuotaBand.YELLOW

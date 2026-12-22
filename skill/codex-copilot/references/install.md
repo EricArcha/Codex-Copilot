@@ -18,7 +18,7 @@ On Windows PowerShell the installed launcher is `& "$HOME\.local\bin\codex-copil
 
 Upgrading from 1.x: finish or abandon old managed 1.x runs first. They cannot continue under 2.0. `execution.sqlite3` stays on disk, untouched. Retired roles are removed unless you edited them; edited files are kept with a notice. Unknown Skill content or duplicate registrations block installation: examine and back up, never delete blindly.
 
-Review model: `codex-copilot set review-model auto|sol|astra`. `auto` uses Astra on Pro plans and Sol elsewhere. Business Standard and Premium both report `business`, so they get Sol; a Business Premium seat can turn Astra on with `set review-model astra`. Astra needs Codex CLI 0.177.1 or newer.
+Review model: `codex-copilot set review-model auto|sol|astra`. With `auto`, Plus, Pro variants and Business (`business`) use Astra. Other or unknown plans use Sol. Explicit choices take precedence. Astra needs Codex CLI 0.177.1 or newer.
 
 ## Diagnose
 

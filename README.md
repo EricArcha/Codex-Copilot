@@ -29,7 +29,7 @@ A cat learns to spam the feeder button. Codex-Copilot checks the quota, gives Te
 
 - **A plan before the code.** A bounded fix gets a short plan. Design and high-risk work also get a frozen spec. Copilot reuses decisions you already confirmed.
 - **One writer at a time.** Your main chat handles small fixes. Luna can explore and Terra can implement. When independent review is required, one reviewer checks the combined change against a frozen snapshot.
-- **Honest about allowance.** Before every dispatch it reads your quota. On tight quota, started tasks can continue within budget. New heavy tasks wait. Hard limits stop work with a checkpoint.
+- **Quota checks before dispatch.** Tight budgets skip optional calls. Red prompts for task approval, with a narrow exception for local fixes. Below 10% requires separate consent. Hard limits always stop work.
 - **Progress lives in your repo.** Specs and plans sit in `.codex-copilot/tasks/`, so a new chat can pick up where you left off.
 
 ## Install
@@ -80,7 +80,7 @@ Five, and that is on purpose.
 | --- | --- |
 | `codex-copilot doctor` | Check the install. Start here if a Skill is missing. Use `doctor --share --json` for a summary that omits paths, details and quota information. |
 | `codex-copilot status --json` | Show quota windows, the current band, and who reviews. |
-| `codex-copilot set review-model auto\|sol\|astra` | Choose the reviewer. `auto` uses Astra on Pro plans, Sol elsewhere. On Business Premium, set `astra` yourself. |
+| `codex-copilot set review-model auto\|sol\|astra` | With `auto`, Plus, Pro variants and Business (`business`) use Astra. Other or unknown plans use Sol. Manual choices take precedence. |
 | `codex-copilot install` | Install or upgrade. Run it as `npx codex-copilot@latest install`, or from a checkout. |
 | `codex-copilot uninstall` | Remove managed files and restore settings you did not change. |
 

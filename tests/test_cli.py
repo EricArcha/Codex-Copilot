@@ -4,13 +4,14 @@ import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from tests.platform_support import require_symlinks
 
-from codex_copilot.cli import doctor, main
+from codex_copilot.cli import _status_text, doctor, main
 from codex_copilot.installer import (
     CONFIG_UPDATES,
     IMPLICIT_INVOCATION_RELOAD_NOTICE,
@@ -230,6 +231,14 @@ class CliTests(unittest.TestCase):
                 result = doctor()
             self.assertTrue(any("installation residue" in warning for warning in result["warnings"]))
 
+    def test_low_allowance_never_offers_consent_for_blocked_usage(self):
+        for band in ("red", "critical"):
+            low = replace(unknown_snapshot(""), band=band, permission="allowed")
+            self.assertIn("task consent", _status_text(low))
+            blocked = replace(low, spend_control_reached=True, restriction="spend_control")
+            self.assertNotIn("task consent", _status_text(blocked))
+            self.assertIn("Ordinary usage paused", _status_text(blocked))
+
     def test_status_json_with_fixture(self):
         fixture = Path(__file__).parent / "fixtures" / "quota-green.json"
         with tempfile.TemporaryDirectory() as temp:
@@ -241,10 +250,10 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(code, 0)
                 payload = json.loads(output.getvalue())
                 self.assertEqual(payload["band"], "green")
-                self.assertEqual(payload["plan_class"], "standard")
+                self.assertEqual(payload["plan_class"], "full_astra")
                 self.assertEqual(payload["review_model"], "auto")
                 self.assertEqual(payload["review_roles"],
-                                 {"review": "copilot_reviewer", "final_review": "copilot_reviewer"})
+                                 {"review": "copilot_astra_reviewer", "final_review": "copilot_astra_final_reviewer"})
 
     def test_set_review_model_updates_settings_and_status(self):
         fixture = Path(__file__).parent / "fixtures" / "quota-green.json"

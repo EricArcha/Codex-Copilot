@@ -128,6 +128,8 @@ def _status_text(snapshot: QuotaSnapshot) -> str:
     lines = [f"Quota band: {snapshot.band} ({_BAND_WORDS.get(label, '未知')})"]
     if snapshot.blocked:
         lines.append(f"Ordinary usage paused: {snapshot.restriction or snapshot.permission}")
+    elif label == "stop":
+        lines.append("Low allowance: check task consent under Skill §2 (critical needs separate approval).")
     lines.append(f"Quota source: {snapshot.source}")
     if snapshot.effective_remaining_percent is not None:
         lines.append(f"Effective remaining: {snapshot.effective_remaining_percent:g}%")

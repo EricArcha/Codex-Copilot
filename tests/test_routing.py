@@ -69,13 +69,13 @@ class RoutingTests(unittest.TestCase):
 
 
 class PlanClassTests(unittest.TestCase):
-    def test_pro_plans_are_full_astra(self):
-        for plan_type in ("pro", "Pro", "PRO", "pro_lite", "pro-lite", "prolite", "Pro_Max"):
+    def test_auto_astra_plans(self):
+        for plan_type in ("plus", "Plus", "Business", "pro", "Pro", "PRO", "pro_lite", "pro-lite", "prolite", "Pro_Max"):
             with self.subTest(plan_type=plan_type):
                 self.assertEqual(plan_class(plan_type), "full_astra")
 
     def test_other_and_missing_plans_are_standard(self):
-        for plan_type in ("plus", "Plus", "team", "enterprise", "free", "impro", "", None):
+        for plan_type in ("team", "self_serve_business_usage_based", "enterprise", "free", "impro", "", None):
             with self.subTest(plan_type=plan_type):
                 self.assertEqual(plan_class(plan_type), "standard")
 
@@ -86,15 +86,15 @@ class PlanClassTests(unittest.TestCase):
 
 
 class ReviewRoleTests(unittest.TestCase):
-    def test_auto_uses_astra_roles_for_pro_plans(self):
-        for plan_type in ("pro", "pro_lite", "pro-lite", "PRO"):
+    def test_auto_uses_astra_roles_for_eligible_plans(self):
+        for plan_type in ("plus", "business", "pro", "pro_lite", "pro-lite", "PRO"):
             with self.subTest(plan_type=plan_type):
                 self.assertEqual(review_roles(plan_type, "auto"),
                                  {"review": "copilot_astra_reviewer",
                                   "final_review": "copilot_astra_final_reviewer"})
 
     def test_auto_uses_sol_reviewers_for_other_and_missing_plans(self):
-        for plan_type in ("plus", "team", "", None):
+        for plan_type in ("free", "team", "", None):
             with self.subTest(plan_type=plan_type):
                 self.assertEqual(review_roles(plan_type, "auto"),
                                  {"review": "copilot_reviewer",

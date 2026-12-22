@@ -29,7 +29,7 @@
 
 - **先有计划，再动手。** 范围明确的小修复只写一份短计划。涉及设计取舍或高风险的改动，还要写规格并冻结已确认的决定。
 - **一次只让一个人写代码。** 小修复默认由主对话完成，也可以让 Luna 做调查、Terra 做实现。需要独立审查时，由一位审查者对照冻结的快照检查整组改动。
-- **对额度诚实。** 每次派子代理前都看一眼额度。额度变紧时，已开工任务可在原预算内继续，暂不开新重任务。达到硬限制时停止并记录进度。
+- **每次派单前检查额度。** 额度紧张时省去可选调用。红档下，除符合条件的局部小修外，按任务申请一次授权。低于 10% 单独询问。遇到硬限制立即暂停。
 - **进度留在你的仓库里。** 规格和计划都在 `.codex-copilot/tasks/`，新开对话也能接着做。
 
 ## 安装
@@ -78,7 +78,7 @@ codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补�
 | --- | --- |
 | `codex-copilot doctor` | 检查安装。Skill 找不到时先跑这个。用 `doctor --share --json` 输出精简的可分享摘要，不含诊断详情和额度信息。 |
 | `codex-copilot status --json` | 看额度窗口、当前档位，以及谁来审查。 |
-| `codex-copilot set review-model auto\|sol\|astra` | 选审查模型。`auto`：Pro 套餐用 Astra，其他用 Sol。Business Premium 请自己设成 `astra`。 |
+| `codex-copilot set review-model auto\|sol\|astra` | 默认 `auto` 在 Plus、Pro 系列和 Business（`business`）用 Astra，其他或未知套餐用 Sol。手动选择优先。 |
 | `codex-copilot install` | 安装或升级。用 `npx codex-copilot@latest install` 运行，或在源码目录里运行。 |
 | `codex-copilot uninstall` | 移除受管文件，并还原你没改过的设置。 |
 

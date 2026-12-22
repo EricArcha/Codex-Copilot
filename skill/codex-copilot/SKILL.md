@@ -28,14 +28,15 @@ Keep one goal, plan, cumulative budget and candidate, with one review covering t
 
 ## 2. Read quota
 
-For a plan-only request skip quota and proceed to §3. For L1–L3 execution, including main-only work, run `codex-copilot status --json` at kickoff and before every child dispatch (cached for 60 seconds). A hard limit or `ordinary_usage_blocked` always takes precedence. Missing JSON is a failed check, not a quota band. Use `band_label`:
+For a plan-only request skip quota and proceed to §3. For L1–L3 execution, including main-only work, run `codex-copilot status --json` at kickoff and before every child dispatch (cached for 60 seconds). Missing JSON is a failed check. Apply these rules in order at every check, including resume:
 
-- `enough`: proceed.
-- `tight`: a task already started (L2/L3 with confirmed spec, L1 with existing plan.md) may finish within the caps in plan.md, fixes and review included. Start no new L2/L3 task.
-- `stop`, or `ordinary_usage_blocked` true: dispatch no child at all, not even an approved review. Only in unblocked `red` may main make a local L1 fix eligible for self-check, preserving contracts and shared paths, with tests that run. Never waive required review. With `band` `critical` or a hard limit, change no code. Record the stop in plan.md, then tell the user what is left and when the window resets.
-- `unknown`: if the sandbox blocked the refresh, retry once with host permission. If it is still unknown, treat it as `tight` and record that; do not keep rereading.
+1. A hard limit or `ordinary_usage_blocked` true always stops code changes and all dispatches, including review. No approval overrides it. Report the restriction and require a fresh clear check before resuming.
+2. Use `band` even when `band_label` is `stop`. In green proceed. In yellow start or continue within budget, skip optional calls and reserve required review. For unknown retry a sandbox-blocked refresh once with host permission, then record unresolved unknown as yellow. Never use unknown to clear a restriction.
+3. In unblocked red ask before starting or continuing, except when main alone makes a local L1 self-check fix with zero child calls, preserving contracts and shared paths with runnable tests. Every red dispatch requires consent. In unblocked critical always require separate explicit critical consent, warning that work may be interrupted. Never waive required review.
 
-When a hard limit is reached, say so and stop. If the reviewer in `review_roles` is an Astra role, add that paid credits cost about four times as much per token for Astra as for Sol, and that `codex-copilot set review-model sol` switches.
+Ask directly in chat with remaining percentages, known reset times, next work and calls left. Offer to continue this task within budget or pause. Without explicit consent pause the affected work. Record the user's decision and covered band in plan.md (at creation if needed). Reuse consent through fixes, review and resume for this task at the approved or safer band. Ask again only for a worse band, increased risk or extra budget. Never extend consent to another task or delivery.
+
+Record stops in plan.md when present. Tell the user what remains and when the affected windows reset if known. If a hard limit applies and the reviewer in `review_roles` is an Astra role, add that paid credits cost about four times as much per token for Astra as for Sol, and that `codex-copilot set review-model sol` switches.
 
 ## 3. Plan in the main thread
 

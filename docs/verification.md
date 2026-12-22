@@ -1,5 +1,24 @@
 # Verification evidence
 
+## 2026-12-22 — Low quota and reviewer selection
+
+Users reported repeated interruptions without an actionable choice. Two Dec 19
+reviews paused at 14% and 26% five-hour allowance. The latter needed explicit
+one-task permission to finish a re-review. On Dec 22, 20% weekly blocked a new
+L3 start under the previous Skill despite ordinary usage being available.
+Use task consent for low allowance only. Preserve denial and recovery checks.
+
+Checked [pricing](https://learn.chatgpt.com/codex/pricing),
+[agent usage](https://help.openai.com/en/articles/20001275),
+[Astra usage](https://help.openai.com/en/articles/20001516),
+[launch](https://openai.com/index/introducing-gpt-6-3-astra/),
+[plan identifiers](https://github.com/openai/codex/blob/main/codex-rs/app-server-protocol/schema/typescript/PlanType.ts)
+and [subagents](https://developers.openai.com/codex/subagents) on 2026-12-22.
+Plus, Pro and Business Standard/Premium have about 3× the included usage of
+6.2 Astra at Standard speed, not a comparison with Sol or paid credits.
+Local `codex debug models` lists gpt-6.3-astra medium and high. Keep existing
+role pins and avoid guessing the seat behind other plan identifiers.
+
 Historical run and session identifiers use consistent local aliases throughout the public records.
 
 ## Missed L1 review — 2026-12-21

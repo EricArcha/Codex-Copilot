@@ -313,16 +313,19 @@ class InstallationDiagnosticsTests(unittest.TestCase):
                 return next(c for c in cli.doctor()["checks"] if c["name"] == "review_model")
 
         plus = review_check("plus")
-        self.assertTrue(plus["ok"])
-        self.assertEqual(plus["severity"], "ok")
+        self.assertFalse(plus["ok"])
+        self.assertEqual(plus["severity"], "warning")
+        self.assertTrue(review_check("free")["ok"])
         pro = review_check("pro")
         self.assertFalse(pro["ok"])
         self.assertEqual(pro["severity"], "warning")
         self.assertIn("copilot-astra-reviewer.toml", pro["detail"])
         settings.set_review_model("astra")
-        selected = review_check("plus")
+        selected = review_check("free")
         self.assertFalse(selected["ok"])
         self.assertEqual(selected["severity"], "warning")
+        settings.set_review_model("sol")
+        self.assertTrue(review_check("plus")["ok"])
 
     def test_agent_missing_and_content_changes_are_identified(self):
         installer.install()
