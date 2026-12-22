@@ -49,6 +49,13 @@ official sources first: learn.chatgpt.com/codex/pricing, Help Center articles 20
 and community posts are leads only. Record the URLs and fetch date in `docs/verification.md`.
 Likewise record the URL and date for every Codex behavior in rule 4.
 
+## Version decisions
+
+Before committing, installing or pushing a delivery, apply CONTRIBUTING.md § Product versions.
+Record the previous and new version or why it stays unchanged in the task plan.
+Version each product delivery even when npm publication was never requested.
+Only explicit npm authorization permits pushing a release tag.
+
 ## Verification
 
 Run both before considering a change complete:

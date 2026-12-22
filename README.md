@@ -3,7 +3,7 @@
 **Plan · build · review, without burning your allowance.** A small Skill for Codex Desktop that hands the tedious parts to cheap child agents and keeps the thinking with you.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![version](https://img.shields.io/badge/version-2.2.1-blue?style=flat-square)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-2.3.0-blue?style=flat-square)](CHANGELOG.md)
 [![python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![dependencies](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -119,8 +119,7 @@ codex-copilot uninstall
 
 | Date | Version | What changed |
 | --- | --- | --- |
-| 2026-12-23 | main | Live quota checks prevent stale account reuse. Review preferences are now separate for each account. |
-| 2026-12-22 | main | Low-quota consent applies to one task. Plus and Business join Pro in defaulting to Astra reviews. |
+| 2026-12-23 | **2.3.0** | Live quota checks, account-specific review preferences, task-scoped low-quota consent and default Astra reviews for Plus and Business. |
 | 2026-12-19 | **2.2.1** | Shareable diagnostics and local privacy checks. |
 | 2026-12-19 | **2.2.0** | Shorter L1 plans, risk-based review and separate delivery checks. |
 | 2026-12-15 | 2.1.1 | Installed CLI falls back to a suitable Python; release checks cover npm files. |

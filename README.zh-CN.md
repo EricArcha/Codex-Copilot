@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-2.2.1-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-2.3.0-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -117,8 +117,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
-| 2026-12-23 | main | 实时核验额度，避免切换账号后沿用旧额度。审查模型偏好按账号保存。 |
-| 2026-12-22 | main | 低额度授权仅对当前任务有效。Plus 和 Business 与 Pro 一样默认使用 Astra 审查。 |
+| 2026-12-23 | **2.3.0** | 实时核验额度，按账号保存审查偏好。低额度授权仅限当前任务，Plus 和 Business 默认使用 Astra 审查。 |
 | 2026-12-19 | **2.2.1** | 可分享诊断与本地隐私检查。 |
 | 2026-12-19 | **2.2.0** | 精简 L1 计划，按风险独审，交付操作单独核验。 |
 | 2026-12-15 | 2.1.1 | 安装后的 CLI 自动回退到合适的 Python；发布检查覆盖 npm 文件。 |

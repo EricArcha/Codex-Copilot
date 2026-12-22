@@ -40,14 +40,29 @@ compare the npm registry's current and historical `maintainers` and `_npmUser` f
 with the approved public contact or trusted publisher identity in a private terminal.
 Keep addresses out of screenshots and CI logs. Registry records are separate from the tarball.
 
+## Product versions
+
+Compare the complete delivery with the last versioned product, including Skill
+behavior and defaults. Choose the highest applicable change once per delivery.
+Use PATCH for compatible fixes, MINOR for compatible features and MAJOR for
+breaking changes to supported interfaces. Document migration steps for changed
+settings. Documentation-only, test-only and repository maintenance changes
+can keep the current version when installed behavior is unchanged.
+
+Before committing a product delivery, update VERSION, pyproject.toml, package.json,
+the dated CHANGELOG.md entry and both README badges and milestones together.
+Do this even for a local install or a main-only push. Record the decision in
+the task plan and verify the installed version when installing.
+
 ## Delivery
 
 The verified commit on `main` is the installation source; identify it by SHA. Push verified
 source without force when the applicable checks pass, then confirm the pushed commit and its
 CI result. Keep global Git settings and existing tags intact.
 
-npm releases: bump `VERSION`, `pyproject.toml`, `package.json` and `CHANGELOG.md` together,
-then push the tag `v<VERSION>` from a verified `main` commit. `.github/workflows/publish.yml`
+Publish to npm only with explicit authorization. Verify the existing product
+version is unpublished and matches the intended commit. Push `v<VERSION>`
+from that verified `main` commit without another bump. `.github/workflows/publish.yml`
 publishes through npm trusted publishing. The publisher is configured for
 `EricArcha/Codex-Copilot` and `publish.yml` with publish and stage publish permissions.
 The tag workflow checks VERSION and main ancestry and runs the full suite on macOS

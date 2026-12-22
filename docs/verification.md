@@ -1,5 +1,12 @@
 # Verification evidence
 
+## 2026-12-23 — Product version lagged behind delivery
+
+The installed copy of 8233294 still reported 2.2.1 after account-specific
+review settings shipped on main. Metadata alignment alone passed. Record the
+version decision before each delivery independently of registry publication.
+The 2.3.0 entry documents the new account requirement and inactive global values.
+
 ## 2026-12-23 — Account switch within the cache lifetime
 
 Reproduced on 1fd5f54 with a temporary state directory and simulated RPC.
