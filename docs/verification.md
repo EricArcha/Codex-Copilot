@@ -1,5 +1,29 @@
 # Verification evidence
 
+## 2026-12-23 — Account switch within the cache lifetime
+
+Reproduced on 1fd5f54 with a temporary state directory and simulated RPC.
+After an allowed Pro read and a manual Sol choice, switching to a denied
+Plus account within 60 seconds returned Pro/allowed on both normal status
+and a refresh timeout. A successful refresh showed Plus/denied but still
+selected Sol. The [response schema](https://github.com/openai/codex/blob/main/codex-rs/app-server-protocol/schema/typescript/v2/GetAccountRateLimitsResponse.ts)
+and [app-server docs](https://developers.openai.com/codex/app-server)
+checked 2026-12-23 tie optional accountId to the observation. Cache age
+and integrity alone cannot identify the currently active account.
+A simulated denial started at 10 arriving after a success started at 20
+still returned the earlier account scope and passed the proposed preference
+write check. Retain the denial but never select settings from that late result.
+Review reproduced the same stale identity with an access database write
+failure for both allowed and denied responses. Neither may expose prior
+account windows or select its review preference.
+
+For future policy reviews, compare official sources below with the evolving
+[ModelDial subscription measurements](https://modeldial.com/subscriptions?provider=OpenAI).
+Record the observation date, tier, model and whether figures were measured
+or extrapolated. On 2026-12-23 the site distinguished measured Pro 200/500
+from inferred Pro 100. Investigate discrepancies against official sources
+before changing routing. No runtime fetch or fixed conversion factor.
+
 ## 2026-12-22 — Low quota and reviewer selection
 
 Users reported repeated interruptions without an actionable choice. Two Dec 19

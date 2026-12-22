@@ -77,8 +77,8 @@ codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补�
 | 命令 | 作用 |
 | --- | --- |
 | `codex-copilot doctor` | 检查安装。Skill 找不到时先跑这个。用 `doctor --share --json` 输出精简的可分享摘要，不含诊断详情和额度信息。 |
-| `codex-copilot status --json` | 看额度窗口、当前档位，以及谁来审查。 |
-| `codex-copilot set review-model auto\|sol\|astra` | 默认 `auto` 在 Plus、Pro 系列和 Business（`business`）用 Astra，其他或未知套餐用 Sol。手动选择优先。 |
+| `codex-copilot status --json` | 实时读取当前账号，查看额度窗口、当前档位，以及谁来审查。 |
+| `codex-copilot set review-model auto\|sol\|astra` | 默认 `auto` 在 Plus、Pro 系列和 Business（`business`）用 Astra，其他或未知套餐用 Sol。手动选择仅对当前账号生效，读写时需实时确认账号。旧全局设置保留但不再生效，请按账号重新设置。用 `auto` 清除当前账号的选择。 |
 | `codex-copilot install` | 安装或升级。用 `npx codex-copilot@latest install` 运行，或在源码目录里运行。 |
 | `codex-copilot uninstall` | 移除受管文件，并还原你没改过的设置。 |
 
@@ -117,6 +117,8 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
+| 2026-12-23 | main | 实时核验额度，避免切换账号后沿用旧额度。审查模型偏好按账号保存。 |
+| 2026-12-22 | main | 低额度授权仅对当前任务有效。Plus 和 Business 与 Pro 一样默认使用 Astra 审查。 |
 | 2026-12-19 | **2.2.1** | 可分享诊断与本地隐私检查。 |
 | 2026-12-19 | **2.2.0** | 精简 L1 计划，按风险独审，交付操作单独核验。 |
 | 2026-12-15 | 2.1.1 | 安装后的 CLI 自动回退到合适的 Python；发布检查覆盖 npm 文件。 |

@@ -138,7 +138,7 @@ class QuotaTests(unittest.TestCase):
             raw = json.loads(path.read_text())
             raw.pop("error_category"); raw.pop("retryable")
             path.write_text(json.dumps(raw))
-            snapshot = get_quota()
+            snapshot = q.cached_quota()
         self.assertEqual(snapshot.source, "cache")
         self.assertIsNone(snapshot.error_category)
 
@@ -163,7 +163,7 @@ class QuotaTests(unittest.TestCase):
                 self.assertEqual(snapshot.reset_credits_available, 2)
                 self.assertTrue((Path(temp) / "quota-cache.json").exists())
 
-    def test_refresh_failure_uses_recent_successful_cache(self):
+    def test_refresh_failure_cannot_reuse_recent_success(self):
         fixture = Path(__file__).parent / "fixtures" / "quota-green.json"
         with tempfile.TemporaryDirectory() as temp:
             with patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": temp}), patch(
@@ -173,8 +173,8 @@ class QuotaTests(unittest.TestCase):
                 "codex_copilot.quota._read_rpc_result", side_effect=TimeoutError("timed out")
             ):
                 snapshot = get_quota(refresh=True)
-        self.assertEqual(snapshot.band, "green")
-        self.assertEqual(snapshot.source, "cache-fallback")
+        self.assertEqual(snapshot.band, "unknown")
+        self.assertEqual(snapshot.source, "unavailable")
         self.assertEqual(snapshot.error_category, "timeout")
 
     def test_refresh_failure_rejects_stale_or_non_successful_cache(self):
@@ -199,24 +199,36 @@ class QuotaTests(unittest.TestCase):
                 self.assertEqual(snapshot.band, "unknown")
                 self.assertEqual(snapshot.source, "unavailable")
 
-    def test_non_refresh_cache_is_labeled_as_cached(self):
-        fixture = Path(__file__).parent / "fixtures" / "quota-green.json"
-        with tempfile.TemporaryDirectory() as temp:
-            with patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": temp}), patch(
-                    "codex_copilot.quota._read_rpc_result", return_value=json.loads(fixture.read_text())["result"]):
-                get_quota(refresh=True)
-            with patch.dict(os.environ, {"CODEX_COPILOT_STATE_DIR": temp}, clear=False), patch(
-                "codex_copilot.quota._read_rpc_result", side_effect=AssertionError("must not refresh")
-            ):
-                snapshot = get_quota()
-        self.assertEqual(snapshot.source, "cache")
-
 
 class OrdinaryUsageTests(unittest.TestCase):
     def result(self, permission=True, account="synthetic-A"):
         return dict(ordinaryUsageAllowed=permission, accountId=account, rateLimits=dict(
             limitId="codex", planType="pro", primary=dict(usedPercent=5, windowDurationMins=300, resetsAt=int(time.time())+300),
             secondary=dict(usedPercent=6, windowDurationMins=10080, resetsAt=int(time.time())+3600)))
+
+    def test_switch_during_cache_lifetime_and_offline_return(self):
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, CODEX_COPILOT_STATE_DIR=td), patch(
+                "codex_copilot.quota._read_rpc_result") as rpc:
+            rpc.return_value = self.result()
+            self.assertFalse(get_quota().blocked)
+            rpc.side_effect = TimeoutError()
+            offline = get_quota(refresh=True)
+            self.assertIsNone(offline.scope)
+            self.assertIsNone(offline.plan_type)
+            self.assertIsNone(offline.primary)
+            rpc.side_effect = None
+            rpc.return_value = self.result(False, "B")
+            rpc.return_value["rateLimits"]["planType"] = "plus"
+            denied = get_quota()
+            self.assertTrue(denied.blocked)
+            self.assertEqual(denied.plan_type, "plus")
+            rpc.return_value = self.result()
+            self.assertFalse(get_quota().blocked)
+            rpc.side_effect = TimeoutError()
+            self.assertTrue(get_quota().blocked)
+            rpc.side_effect = None
+            rpc.return_value = self.result(True, "B")
+            self.assertFalse(get_quota().blocked)
 
     def test_permission_and_limits_precede_percentage(self):
         for value, band in [(False, "critical"), (True, "green"), (None, "unknown"),
@@ -279,6 +291,32 @@ class OrdinaryUsageTests(unittest.TestCase):
             self.assertTrue(get_quota(refresh=True).blocked)
             rpc.return_value["rateLimits"]["secondary"] = secondary
             self.assertFalse(get_quota(refresh=True).blocked)
+
+    def test_late_denial_retains_hold_without_selecting_the_old_account(self):
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, CODEX_COPILOT_STATE_DIR=td):
+            q._record_access(snapshot_from_result(self.result(account="B")), 20)
+            late = q._record_access(snapshot_from_result(self.result(False)), 10)
+            self.assertTrue(late.blocked)
+            self.assertIsNone(late.scope)
+            self.assertTrue(q.cached_quota().blocked)
+            self.assertFalse(q._record_access(snapshot_from_result(self.result()), 30).blocked)
+
+    def test_late_observation_during_access_write_failure(self):
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, CODEX_COPILOT_STATE_DIR=td):
+            q._record_access(snapshot_from_result(self.result(account="B")), 20)
+            for allowed in (True, False):
+                with self.subTest(allowed=allowed), patch.object(q.time, "time_ns", return_value=10), patch.object(
+                        q, "_read_rpc_result", return_value=self.result(allowed)), patch.object(
+                        q, "_record_access", side_effect=sqlite3.OperationalError("locked")):
+                    late = get_quota()
+                    self.assertEqual(late.error_category, "state_write_failed")
+                    self.assertTrue(late.blocked)
+                    self.assertIsNone(late.scope)
+                    self.assertIsNone(late.plan_type)
+                    self.assertIsNone(late.primary)
+                    self.assertIsNone(late.secondary)
+                    if not allowed:
+                        self.assertEqual(late.restriction, "ordinary_denied")
 
     def test_ordered_access_ignores_old_success_and_rejects_unknown_state(self):
         from codex_copilot.quota import _record_access, cached_quota
@@ -550,7 +588,7 @@ class AccessRecordTests(unittest.TestCase):
     def test_empty_v0_migrates(self):
         self.legacy_database(empty=True)
         self.assertFalse(self.read(account()).blocked)
-        self.assertEqual(q.get_quota().source, "cache")
+        self.assertEqual(q.cached_quota().source, "cache")
 
     def test_migration_failure_rolls_back_ddl_and_keeps_original(self):
         self.legacy_database()

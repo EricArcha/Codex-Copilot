@@ -34,7 +34,9 @@ earlier versions of this file.
 - Quota diagnostics keep `error_category` and `retryable`. `retryable` means
   retry after resolving the condition, never permission to poll. A successful
   live observation stays `source=app-server` even when the cache cannot be
-  written. Cached observations are labelled and bound to 60 seconds.
+  written. Status always checks live, including with `--refresh`. A recent
+  cached success cannot identify the active account or authorize work.
+  Known restrictions survive offline reads.
 - Diagnostic prose is not a parsing interface.
 - Source verification compares product blobs with the checkout, accounting for
   the declared CRLF conversion of the Windows launcher. The copied distribution
@@ -67,18 +69,19 @@ earlier versions of this file.
   `retired_config_changes` in the manifest and are restored on uninstall
   unless the user changed them afterwards.
 
-## Settings migration
+## Review settings on upgrade
 
-`settings.json` holds `review_model` (`auto`, `sol` or `astra`; default
-`auto`). Reading a legacy `profile.json` migrates it once: `premium` → astra,
-`conservative` → sol, `balanced` → auto. The legacy file is kept and is never
-written again. `auto` selects the Astra reviewer roles for Plus, Pro variants and Business
-(`business`) and Sol elsewhere. `status --json` reports the
-roles the workflow must use.
+Old `profile.json` and global `review_model` values remain on disk but
+are inactive. Reapply a choice with `codex-copilot set review-model sol`
+or `astra` for each account. Both showing and changing the choice require
+live account verification. If verification fails, retry after signing in.
+No account preference is written on failure.
 
-Automatic migration only creates a missing settings file. Unrecognized files
-are preserved. A migration warning goes to stderr and the in-memory preference
-still applies. Explicit changes preserve other fields of a valid JSON object.
+`settings.json` stores explicit choices in `review_models_by_account` keyed
+by account hash. Other fields are preserved. `auto` clears only the current
+override. By default Plus, Pro variants and Business (`business`) select
+Astra, other plans select Sol. Use `status --json` for the actual roles.
+Offline diagnostics cannot select an account override.
 
 ## Quota database upgrade
 

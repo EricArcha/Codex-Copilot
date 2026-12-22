@@ -79,8 +79,8 @@ Five, and that is on purpose.
 | Command | What it does |
 | --- | --- |
 | `codex-copilot doctor` | Check the install. Start here if a Skill is missing. Use `doctor --share --json` for a summary that omits paths, details and quota information. |
-| `codex-copilot status --json` | Show quota windows, the current band, and who reviews. |
-| `codex-copilot set review-model auto\|sol\|astra` | With `auto`, Plus, Pro variants and Business (`business`) use Astra. Other or unknown plans use Sol. Manual choices take precedence. |
+| `codex-copilot status --json` | Read the active account live. Show quota windows, the current band, and who reviews. |
+| `codex-copilot set review-model auto\|sol\|astra` | With `auto`, Plus, Pro variants and Business (`business`) use Astra. Other or unknown plans use Sol. Manual choices apply to the current account. This command requires live account verification. Old global choices stay on disk but are ignored. Set them again per account. Use `auto` to clear one override. |
 | `codex-copilot install` | Install or upgrade. Run it as `npx codex-copilot@latest install`, or from a checkout. |
 | `codex-copilot uninstall` | Remove managed files and restore settings you did not change. |
 
@@ -119,6 +119,8 @@ codex-copilot uninstall
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-23 | main | Live quota checks prevent stale account reuse. Review preferences are now separate for each account. |
+| 2026-12-22 | main | Low-quota consent applies to one task. Plus and Business join Pro in defaulting to Astra reviews. |
 | 2026-12-19 | **2.2.1** | Shareable diagnostics and local privacy checks. |
 | 2026-12-19 | **2.2.0** | Shorter L1 plans, risk-based review and separate delivery checks. |
 | 2026-12-15 | 2.1.1 | Installed CLI falls back to a suitable Python; release checks cover npm files. |

@@ -1,103 +1,77 @@
-"""Local Codex-Copilot preferences. Reading a legacy profile migrates it once."""
+"""Account-scoped review preferences. Leave unowned legacy values untouched."""
 from __future__ import annotations
 
 import json
 import os
 from pathlib import Path
 import stat
-import sys
 import tempfile
 
 from .paths import state_dir
 
 REVIEW_MODELS = ("auto", "sol", "astra")
 DEFAULT_REVIEW_MODEL = "auto"
-LEGACY_PROFILE_MAP = {"premium": "astra", "conservative": "sol", "balanced": "auto"}
 
 
 def settings_path() -> Path:
     return state_dir() / "settings.json"
 
 
-def legacy_profile_path() -> Path:
-    return state_dir() / "profile.json"
-
-
-def _stored_review_model() -> str | None:
-    try:
-        path = settings_path()
-        if not stat.S_ISREG(path.lstat().st_mode):
-            return None
-        value = json.loads(path.read_text(encoding="utf-8"))["review_model"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    return value if value in REVIEW_MODELS else None
-
-
-def _legacy_review_model() -> str | None:
-    try:
-        value = json.loads(legacy_profile_path().read_text(encoding="utf-8"))["profile"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    return LEGACY_PROFILE_MAP.get(value) if isinstance(value, str) else None
-
-
-def active_review_model() -> str:
-    """The selected review model; the legacy profile file is migrated and kept."""
-    stored = _stored_review_model()
-    if stored:
-        return stored
-    legacy = _legacy_review_model()
-    path = settings_path()
-    try:
-        path.lstat()
-    except FileNotFoundError:
-        if legacy:
-            try:
-                _write_settings(path, {"review_model": legacy}, create_only=True)
-            except FileExistsError:
-                return _stored_review_model() or legacy
-            except OSError:
-                print("warning: could not migrate review model settings", file=sys.stderr)
-    except OSError:
-        print("warning: cannot inspect review model settings", file=sys.stderr)
-    else:
-        print("warning: preserved unrecognized review model settings", file=sys.stderr)
-    return legacy or DEFAULT_REVIEW_MODEL
-
-
-def set_review_model(value: str) -> None:
-    if value not in REVIEW_MODELS:
-        raise ValueError(f"review model must be one of: {', '.join(REVIEW_MODELS)}")
-    path = settings_path()
+def _read(path: Path) -> dict:
     try:
         mode = path.lstat().st_mode
     except FileNotFoundError:
-        data = {}
-    else:
-        if not stat.S_ISREG(mode):
-            raise ValueError("settings file is not a regular file")
+        return {}
+    if not stat.S_ISREG(mode):
+        raise ValueError("settings file is not a regular file")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("review_models_by_account", {}), dict):
+        raise ValueError("unrecognized review model settings")
+    return data
+
+
+def active_review_model(scope: str | None) -> str:
+    if scope:
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (ValueError, UnicodeError) as exc:
-            raise ValueError("settings file is not a JSON object") from exc
-        if not isinstance(data, dict):
-            raise ValueError("settings file is not a JSON object")
-    data["review_model"] = value
-    _write_settings(path, data)
+            value = _read(settings_path()).get("review_models_by_account", {}).get(scope)
+            if value in REVIEW_MODELS:
+                return value
+        except (OSError, ValueError):
+            pass
+    return DEFAULT_REVIEW_MODEL
 
 
-def _write_settings(path: Path, data: dict, *, create_only: bool = False) -> None:
+def set_review_model(value: str, scope: str) -> None:
+    if not scope or value not in REVIEW_MODELS:
+        raise ValueError("a verified account and valid review model are required")
+    import fcntl
+
+    path = settings_path()
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Lock the stable parent across read/modify/replace, not the replaced inode.
+    directory = os.open(path.parent, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        data = _read(path)
+        models = data.setdefault("review_models_by_account", {})
+        if value == DEFAULT_REVIEW_MODEL:
+            if scope not in models:
+                return
+            del models[scope]
+        else:
+            models[scope] = value
+        _write_settings(path, data)
+    finally:
+        os.close(directory)
+
+
+def _write_settings(path: Path, data: dict) -> None:
     fd, name = tempfile.mkstemp(prefix=".settings-", suffix=".tmp", dir=path.parent)
     temporary = Path(name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(data, stream, indent=2)
             stream.write("\n")
-        if create_only:
-            os.link(temporary, path)
-        else:
-            temporary.replace(path)
+        temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)

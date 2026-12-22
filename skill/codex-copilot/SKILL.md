@@ -28,7 +28,7 @@ Keep one goal, plan, cumulative budget and candidate, with one review covering t
 
 ## 2. Read quota
 
-For a plan-only request skip quota and proceed to §3. For L1–L3 execution, including main-only work, run `codex-copilot status --json` at kickoff and before every child dispatch (cached for 60 seconds). Missing JSON is a failed check. Apply these rules in order at every check, including resume:
+For a plan-only request skip quota and proceed to §3. For L1–L3 execution, including main-only work, run `codex-copilot status --json` at kickoff and before every child dispatch (live account check). Missing JSON is a failed check. Apply these rules in order at every check, including resume:
 
 1. A hard limit or `ordinary_usage_blocked` true always stops code changes and all dispatches, including review. No approval overrides it. Report the restriction and require a fresh clear check before resuming.
 2. Use `band` even when `band_label` is `stop`. In green proceed. In yellow start or continue within budget, skip optional calls and reserve required review. For unknown retry a sandbox-blocked refresh once with host permission, then record unresolved unknown as yellow. Never use unknown to clear a restriction.

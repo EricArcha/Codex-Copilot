@@ -257,30 +257,37 @@ class CliTests(unittest.TestCase):
 
     def test_set_review_model_updates_settings_and_status(self):
         fixture = Path(__file__).parent / "fixtures" / "quota-green.json"
+        result = dict(json.loads(fixture.read_text())["result"], accountId="test-account-A")
         with tempfile.TemporaryDirectory() as temp:
             env = self.environment(temp)
             with patch.dict(os.environ, env, clear=False), patch(
-                    "codex_copilot.quota._read_rpc_result", return_value=json.loads(fixture.read_text())["result"]):
+                    "codex_copilot.quota._read_rpc_result", return_value=result):
                 output = StringIO()
                 with redirect_stdout(output):
-                    self.assertEqual(main(["set", "review-model", "astra"]), 0)
-                self.assertEqual(output.getvalue().strip(), "astra")
-                self.assertEqual(json.loads((Path(env["CODEX_COPILOT_STATE_DIR"]) / "settings.json").read_text(
-                    encoding="utf-8")), {"review_model": "astra"})
+                    self.assertEqual(main(["set", "review-model", "sol"]), 0)
+                self.assertEqual(output.getvalue().strip(), "sol")
+                raw = (Path(env["CODEX_COPILOT_STATE_DIR"]) / "settings.json").read_text()
+                self.assertNotIn("test-account-A", raw)
+                self.assertEqual(list(json.loads(raw)["review_models_by_account"].values()), ["sol"])
+                result["accountId"] = "test-account-B"
+                with redirect_stdout(StringIO()) as other:
+                    self.assertEqual(main(["status", "--json"]), 0)
+                self.assertEqual(json.loads(other.getvalue())["review_model"], "auto")
+                result["accountId"] = "test-account-A"
 
                 output = StringIO()
                 with redirect_stdout(output):
                     self.assertEqual(main(["set", "review-model"]), 0)
-                self.assertEqual(output.getvalue().strip(), "astra")
+                self.assertEqual(output.getvalue().strip(), "sol")
 
                 output = StringIO()
                 with redirect_stdout(output):
                     self.assertEqual(main(["status", "--json", "--refresh"]), 0)
                 payload = json.loads(output.getvalue())
-                self.assertEqual(payload["review_model"], "astra")
+                self.assertEqual(payload["review_model"], "sol")
                 self.assertEqual(payload["review_roles"],
-                                 {"review": "copilot_astra_reviewer",
-                                  "final_review": "copilot_astra_final_reviewer"})
+                                 {"review": "copilot_reviewer",
+                                  "final_review": "copilot_reviewer"})
 
 if __name__ == "__main__":
     unittest.main()

@@ -272,7 +272,7 @@ def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
         "PATH CLI missing required model or effort for: " + ", ".join(missing) if missing else
         "PATH CLI lists all managed role pins. Verify Desktop roles separately",
         severity="warning" if missing else "ok")
-    review_model = active_review_model()
+    review_model = active_review_model(quota.scope)
     classification = plan_class(quota.plan_type)
     astra_agents = ("copilot-astra-reviewer.toml", "copilot-astra-final-reviewer.toml")
     astra_missing = [name for name in astra_agents if not (codex_home() / "agents" / name).exists()]
@@ -382,7 +382,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "status":
             snapshot = get_quota(refresh=args.refresh)
             if args.json:
-                review_model = active_review_model()
+                review_model = active_review_model(snapshot.scope)
                 payload = dict(snapshot.to_dict(), band_label=band_label(snapshot.band),
                                plan_class=plan_class(snapshot.plan_type), review_model=review_model,
                                review_roles=review_roles(snapshot.plan_type, review_model))
@@ -394,10 +394,13 @@ def main(argv: list[str] | None = None) -> int:
                              and snapshot.restriction in {None, "permission_unavailable"})
             return 0 if capacity_read or snapshot.band != QuotaBand.UNKNOWN.value else 1
         if args.command == "set":
+            snapshot = get_quota(refresh=True)
+            if not snapshot.scope or not snapshot.comparable or snapshot.observation is None:
+                raise ValueError("Cannot confirm the active account. Check sign-in and retry.")
             if args.value is None:
-                print(active_review_model())
+                print(active_review_model(snapshot.scope))
             else:
-                set_review_model(args.value)
+                set_review_model(args.value, snapshot.scope)
                 print(args.value)
             return 0
         if args.command == "doctor":

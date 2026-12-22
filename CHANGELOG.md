@@ -3,6 +3,19 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Older entries also record product versions.
 
+## 2026-12-23 — Account switching on main
+
+- Check quota live so a recent success from another account cannot authorize work.
+  Keep known restrictions when a refresh fails.
+- Save review choices per account. Old global choices remain on disk but no longer
+  apply. Run `codex-copilot set review-model sol` or `astra` again for each account
+  that needs an override. The command requires a live identity check.
+
+## 2026-12-22 — Low quota and review defaults on main
+
+- Scope low-quota consent to the current task and preserve hard stops.
+- Default Plus and Business to Astra reviews alongside Pro.
+
 ## [2.2.1] - 2026-12-19
 
 ### Added

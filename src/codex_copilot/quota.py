@@ -550,6 +550,9 @@ def _access_state() -> tuple[int, str | None, str | None]:
                 return 0, "access_unavailable", None
             observed, hold, digest = db.execute("SELECT observed, hold, digest FROM access WHERE id=1").fetchone()
             if type(observed) is int and (hold is None or isinstance(hold, str) and hold):
+                # Without a live identity we cannot exclude a prior restricted account.
+                if not hold and db.execute("SELECT 1 FROM restrictions LIMIT 1").fetchone():
+                    hold = "account_unverified"
                 return observed, hold, digest
             return 0, "access_unavailable", None
     except (OSError, sqlite3.Error, TypeError, ValueError):
@@ -616,7 +619,7 @@ def _record_access(snapshot: QuotaSnapshot, started: int) -> QuotaSnapshot:
             raise OSError("Invalid quota observation")
         prior, hold = row
         if started <= prior and not snapshot.blocked:
-            return _held(hold or "observation_order", snapshot)
+            return _held(hold or "observation_order")
         key = snapshot.scope or ""
         shape = snapshot.verified_shape() if started > prior else ()
         clear = {"ordinary_denied": snapshot.permission == "allowed",
@@ -650,6 +653,9 @@ def _record_access(snapshot: QuotaSnapshot, started: int) -> QuotaSnapshot:
         if hold is None and not shape and db.execute("SELECT 1 FROM restrictions").fetchone():
             hold = "account_unverified"
         result = _held(hold, snapshot) if hold and hold != snapshot.restriction else snapshot
+        if started <= prior:
+            # Persist the late denial under its own key, never use it for settings.
+            result = _held(result.restriction or "observation_order")
         result = replace(result, observation=started)
         db.execute("INSERT OR REPLACE INTO access VALUES (1, ?, ?, ?)",
                    (max(prior, started), hold, _fingerprint(_cache_payload(result, started))))
@@ -657,7 +663,7 @@ def _record_access(snapshot: QuotaSnapshot, started: int) -> QuotaSnapshot:
 
 
 def cached_quota(*, ttl: int = 60) -> QuotaSnapshot | None:
-    """Reuse a recent live quota result without starting another app server."""
+    """Inspect the last observation for diagnostics only. Never authorize work from it."""
     return _cached_snapshot(cache_path(), ttl, source="cache")
 
 
@@ -705,10 +711,7 @@ def _inspect_cache(cache: Path, ttl: int, *, source: str) -> tuple[QuotaSnapshot
 
 def get_quota(*, refresh: bool = False, timeout: float = 20.0, ttl: int = 60) -> QuotaSnapshot:
     cache = cache_path()
-    if not refresh:
-        cached, _ = _inspect_cache(cache, ttl, source="cache")
-        if cached and not cached.blocked:
-            return cached
+    # Keep --refresh compatible. Only a live read identifies the active account.
     try:
         started = time.time_ns()
         snapshot = snapshot_from_result(_read_rpc_result(timeout))
@@ -719,19 +722,21 @@ def get_quota(*, refresh: bool = False, timeout: float = 20.0, ttl: int = 60) ->
         except (OSError, sqlite3.Error):
             # A successful live observation remains authoritative even if caching fails.
             observed, hold, _ = _access_state()
-            if observed != started and not snapshot.blocked:
+            if observed > started or (observed == started and snapshot.observation is None):
+                reason = snapshot.restriction if snapshot.restriction in HARD_LIMITS else hold
+                snapshot = _held(reason or snapshot.restriction or "observation_order")
+            elif observed != started and not snapshot.blocked:
                 snapshot = _held(hold or "access_unavailable", snapshot)
             snapshot = replace(snapshot, error=_DIAGNOSTICS["state_write_failed"][0],
                                error_category="state_write_failed", retryable=True)
             return replace(snapshot, quota_status=_status(snapshot, cache_status="write_failed", phase="cache_write"))
         return replace(snapshot, quota_status=_status(snapshot, cache_status="valid"))
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, TimeoutError, subprocess.SubprocessError) as exc:
-        # A live read remains authoritative. A transient failure may reuse only
-        # the tool's own very recent successful result, never caller-provided
-        # quota input. The source and error make the degraded mode explicit.
         category = _failure_category(exc)
         message, retryable = _DIAGNOSTICS[category]
-        cached, cache_state = _inspect_cache(cache, ttl, source="cache-fallback")
+        cached, cache_state = _inspect_cache(cache, ttl, source="cache")
+        if cached and not cached.blocked:
+            cached = None
         if category in {"authentication_failed", "protocol_error"} and not (cached and cached.blocked):
             cached = _held("access_unavailable")
         if cached:

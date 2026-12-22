@@ -306,8 +306,8 @@ class InstallationDiagnosticsTests(unittest.TestCase):
         for name in ("copilot-astra-reviewer.toml", "copilot-astra-final-reviewer.toml"):
             (agents / name).unlink()
 
-        def review_check(plan_type):
-            snapshot = replace(quota.unknown_snapshot("unavailable"), plan_type=plan_type)
+        def review_check(plan_type, scope="A"):
+            snapshot = replace(quota.unknown_snapshot("unavailable"), plan_type=plan_type, scope=scope)
             with patch.object(cli, "get_quota", return_value=snapshot), patch.object(
                     cli.shutil, "which", return_value=None):
                 return next(c for c in cli.doctor()["checks"] if c["name"] == "review_model")
@@ -320,12 +320,13 @@ class InstallationDiagnosticsTests(unittest.TestCase):
         self.assertFalse(pro["ok"])
         self.assertEqual(pro["severity"], "warning")
         self.assertIn("copilot-astra-reviewer.toml", pro["detail"])
-        settings.set_review_model("astra")
+        settings.set_review_model("astra", "A")
         selected = review_check("free")
         self.assertFalse(selected["ok"])
         self.assertEqual(selected["severity"], "warning")
-        settings.set_review_model("sol")
+        settings.set_review_model("sol", "A")
         self.assertTrue(review_check("plus")["ok"])
+        self.assertFalse(review_check("plus", None)["ok"])
 
     def test_agent_missing_and_content_changes_are_identified(self):
         installer.install()
@@ -416,7 +417,7 @@ time.sleep(10)
             with patch.object(quota, "_read_rpc_result", side_effect=quota.QuotaReadError("process_exit", phase="initialize", exit_code=17)):
                 fallback = quota.get_quota(refresh=True)
                 self.assertFalse(fallback.quota_status["read_success"])
-                self.assertTrue(fallback.quota_status["available"])
+                self.assertFalse(fallback.quota_status["available"])
                 self.assertEqual(fallback.quota_status["process_exit_code"], 17)
                 for content, state in [(json.dumps({**json.loads(cache.read_text(encoding="utf-8")), "fetched_at":time.time()-61}), "expired"), ("bad", "invalid")]:
                     cache.write_text(content, encoding="utf-8")
