@@ -17,7 +17,24 @@ def snapshot() -> str:
 
         if git("rev-parse", "--show-prefix").strip():
             raise ValueError("Run from the project root")
-        git("read-tree", "HEAD")
+        try:
+            subprocess.run(["git", "read-tree", "HEAD"], env=env, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+        except subprocess.CalledProcessError:
+            ref = git("symbolic-ref", "-q", "HEAD").strip()
+            try:
+                refs = git("show-ref").splitlines()
+            except subprocess.CalledProcessError as error:
+                if error.returncode != 1:
+                    raise
+                refs = []
+            if any(line.split(b" ", 1)[-1] == ref for line in refs):
+                raise
+            git("read-tree", "--empty")
+            entries = subprocess.check_output(["git", "ls-files", "--stage", "-z"],
+                                              stdin=subprocess.DEVNULL)
+            subprocess.run(["git", "update-index", "-z", "--index-info"], env=env,
+                           input=entries, check=True)
         git("rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--", ".codex-copilot")
         git("add", "-A", "--", ".", ":(exclude).codex-copilot")
         return git("write-tree").decode("ascii").strip()

@@ -1,5 +1,18 @@
 # Verification evidence
 
+## 2026-12-24 — Missing initial checkpoints
+
+A project reached multiple milestones before its first commit bundled 177 files
+and 22,187 insertions. Earlier units had no individual rollback points. The
+workflow checked scope only when committing. In a fresh Git repository the
+review helper also failed at `git read-tree HEAD` (exit 128), preventing
+required review before the first commit. These issues were observed separately.
+
+Review reproduced another gap with an empty temporary index. A force-staged
+ignored file on an unborn branch was absent from the tree even after edits.
+Include paths already staged for the first commit and verify that edits change
+the snapshot while the real index stays byte-identical.
+
 ## 2026-12-23 — Product version lagged behind delivery
 
 The installed copy of 8233294 still reported 2.2.1 after account-specific

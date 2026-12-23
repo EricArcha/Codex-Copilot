@@ -3,6 +3,13 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [2.3.1] - 2026-12-24
+
+- Check Git history and pending work at kickoff. Plan local commits alongside
+  acceptance checks, ask once when permission is missing and report outstanding
+  changes at handoff. Push and release still require separate authorization.
+- Allow review snapshots before the first commit without changing the real index.
+
 ## [2.3.0] - 2026-12-23
 
 ### Account switching

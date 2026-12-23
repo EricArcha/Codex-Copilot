@@ -13,6 +13,8 @@ On first use in a project chat, run the handoff check in task-files.md. A record
 
 ## 1. Classify
 
+At development kickoff in a Git repository, check recent commits (or no initial commit), staged, unstaged and untracked changes. Identify pre-existing work.
+
 Classify development by the behavior at stake. Check delivery separately (§7). File, module and solution counts, interface changes and installation mentions prompt investigation only. Choose the highest applicable level.
 
 - **L0** — questions or deterministic edits preserving behavior, contracts, permissions and persistence. Check the relevant result directly. No quota read, child or task files unless the user wants a written plan (plan only, zero calls). Any behavior change starts at L1 or higher.
@@ -44,7 +46,7 @@ Plan in main. Read affected callers, tests, configuration and exports. Transcrib
 
 - L1 needs only `plan.md`. For L2/L3 write `spec.md` first. When the user already confirmed the goal, scope, approach and risks, transcribe and freeze those decisions directly. Otherwise resolve material gaps with the user before freezing. Then write `plan.md`.
 - Cite existing requirements by path and section. Keep decisive constraints in the frozen spec when required. Log later deviations and affected checks in the plan.
-- Use task-files.md. Give steps runnable acceptance checks. Summarize steps and call cap in chat and proceed within authorization. For planning only, skip quota and stop after the files.
+- Use task-files.md. Give steps runnable acceptance checks. Mark natural commit points in those steps (§7), including the first baseline when applicable. Summarize steps and call cap in chat and proceed within authorization. For planning only, skip quota and stop after the files.
 
 ## 4. Dispatch
 
@@ -84,7 +86,7 @@ Compare returns with planned behavior and checks. For partial work, keep complet
 
 Continue independent work within scope and budget. Report review separately from acceptance. Keep the task open until required checks pass. On resume, recheck evidence against the criteria below.
 
-Run the current step's check. L1 verifies affected behavior, L2 adds integration and the full suite, L3 also exercises failure and recovery. Repository and release requirements always apply. Reuse passing evidence only for the same candidate, environment and scope. Repeat affected checks when any differs, including after fixes.
+Run the current step's check. At planned commit points apply §7 after required checks and review. L1 verifies affected behavior, L2 adds integration and the full suite, L3 also exercises failure and recovery. Repository and release requirements always apply. Reuse passing evidence only for the same candidate, environment and scope. Repeat affected checks when any differs, including after fixes.
 
 Freeze an independently reviewed candidate with `tools/snapshot.py` per task-files.md. Give the reviewer the hash and command to recompute at review start and end. On failure or drift, record the gap and withhold the verdict. Log the verdict in plan.md. P0/P1 block acceptance and become fix steps within budget. Record P2 only.
 
@@ -92,7 +94,10 @@ Freeze an independently reviewed candidate with `tools/snapshot.py` per task-fil
 
 Append related delivery checks to the same plan when present. Planning or development never authorizes delivery. Check the user’s authorization for each action. Permission for one action never implies permission for another. For delivery alone reuse the identical verified candidate and applicable evidence without manufacturing a development task or repeating unchanged review. Revalidate differences under §6.
 
-- Before staging or committing inspect the diff and intended scope.
+- Commit independent, verified, revertible units within authorization after §6. Group steps sharing a review. Never split for commit count, add model calls or repeat review for checkpoints.
+- At the first ready unit without commit permission, ask once per task for local commits (this unit or all eligible units in this task). Record the request and decision in the existing plan if present. Never re-ask after refusal. Without permission, preserve staging and continue allowed development.
+- Before staging or committing inspect the diff, new files and index. Preserve unrelated staging and changes. Clarify inseparable scope first. Verify the commit and remaining changes. Local commit, push and release each need separate permission.
+- Before handoff, recheck Git status. Report the latest commit or lack of one, pending changes, reasons and risks.
 - Before installing preview changes and protect existing user files. Verify with `doctor` or equivalent.
 - For push verify target and remote result.
 - For release check authorization, version, CI, target and recovery plan, then verify the public result.

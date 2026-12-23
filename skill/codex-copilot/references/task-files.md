@@ -49,7 +49,7 @@ Excerpt from one plan after review. Keep existing dispatch and review records.
 
 ## Candidate snapshot
 
-From the project root run `python3 "<skill dir>/tools/snapshot.py"` (Windows: `py -3` instead of `python3`). It uses a temporary Git index, includes new non-ignored files and excludes the root `.codex-copilot/`. It writes Git objects, never the real index. Require exit 0 and a tree hash. The reviewer recomputes it at the start and immediately before returning a verdict. Any failure or mismatch means no verdict. Report the error or drift and keep the task open.
+From the project root run `python3 "<skill dir>/tools/snapshot.py"` (Windows: `py -3` instead of `python3`). It uses a temporary Git index (seeded from staging before the first commit), includes new non-ignored files and excludes the root `.codex-copilot/`. It writes Git objects, never the real index. Require exit 0 and a tree hash. The reviewer recomputes it at the start and immediately before returning a verdict. Any failure or mismatch means no verdict. Report the error or drift and keep the task open.
 
 ## spec.md (L2/L3)
 
