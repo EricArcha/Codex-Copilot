@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -210,7 +211,8 @@ class SkillEntryTests(unittest.TestCase):
     def test_all_entries_share_task_file_rules(self):
         installer.install()
         base = self.helper.parents[1]
-        self.assertEqual(sorted(p.name for p in (base / "references").iterdir()), ["install.md", "task-files.md"])
+        self.assertEqual(sorted(p.name for p in (base / "references").iterdir()),
+                         ["design-review.md", "install.md", "task-files.md"])
         rules = (base / "references/task-files.md").read_text(encoding="utf-8")
         for text in ("spec.md", "plan.md", "archive", "find_handoff.py", "Decision log"):
             self.assertIn(text, rules)
@@ -265,6 +267,45 @@ class SkillEntryTests(unittest.TestCase):
                     "cumulative budget", "review obligations", "same candidate", "environment",
                     "doctor", "remote result", "public result", "grantee", "least privilege"):
             self.assertIn(key, main)
+
+    def test_design_review_is_opt_in_and_separate(self):
+        installer.install()
+        base = self.helper.parents[1]
+        main = (base / "SKILL.md").read_text(encoding="utf-8")
+        link = "references/design-review.md"
+        self.assertIn(f"]({link})", main)
+        self.assertIn("explicit user or project requirement", main)
+        design = (base / link).read_text(encoding="utf-8")
+        for term in ("review_roles.review", "fresh", "same session", "engineering budget",
+                     "actual rendering", "authorized safe test environments", "interaction gap",
+                     "Never change live data", "Static", "no verdict", "taste"):
+            self.assertIn(term, design)
+        agents = Path(os.environ["CODEX_HOME"]) / "agents"
+        design_roles = set()
+        for path in agents.glob("copilot-*.toml"):
+            role = tomllib.loads(path.read_text(encoding="utf-8"))
+            instructions = role["developer_instructions"]
+            if "Design Review" in instructions:
+                design_roles.add(role["name"])
+                self.assertEqual(role["sandbox_mode"], "read-only")
+                self.assertIn("engineering by default", instructions)
+                self.assertIn("Avoid style-only", instructions)
+                self.assertIn("follow the supplied design-review.md", instructions)
+                self.assertIn("If unavailable, return the gap without a verdict", instructions)
+        self.assertEqual(design_roles, {"copilot_reviewer", "copilot_astra_reviewer"})
+        self.assertEqual(len(list(agents.glob("copilot-*.toml"))), 5)
+
+    def test_planning_summary_keeps_checks_in_files_and_fallback_in_chat(self):
+        installer.install()
+        base = self.helper.parents[1]
+        main = (base / "SKILL.md").read_text(encoding="utf-8")
+        entry = (base.parent / "codex-copilot-plan/SKILL.md").read_text(encoding="utf-8")
+        for text in (main, entry):
+            for term in ("runnable", "call cap", "unless", "requested"):
+                self.assertIn(term, text)
+        self.assertIn("briefly summarize", main)
+        for term in ("file links", "first unfinished check", "test matrices", "plan in chat"):
+            self.assertIn(term, entry)
 
     def test_installed_child_call_caps(self):
         installer.install()

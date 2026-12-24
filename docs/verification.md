@@ -1,5 +1,21 @@
 # Verification evidence
 
+## 2026-12-25 — Design evidence and duplicate planning output
+
+A user reported that engineering approval missed problems in rendered typography,
+interaction and fidelity. Both ordinary 2.3.1 reviewers discourage style-only
+comments. The Git snapshot identifies source, but cannot establish which build
+produced a screenshot. No independent visual run was performed during planning.
+In the same task the planning reply repeated steps, commands and the regression
+matrix already saved in task files, obscuring the decision awaiting confirmation.
+
+Checked 2026-12-25: [subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+supports follow-up instructions and describes inherited permissions. A read-only
+instruction does not guarantee isolation. [Skills](https://learn.chatgpt.com/docs/build-skills)
+supports bundled references. This client exposes a fresh context option and
+follow-ups by agent ID. Verify availability per client. Neither source establishes
+visual access, interactive coverage or session recovery across restarts.
+
 ## 2026-12-24 — Missing initial checkpoints
 
 A project reached multiple milestones before its first commit bundled 177 files

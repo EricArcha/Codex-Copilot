@@ -28,24 +28,10 @@ Review: <self | required> — <brief reason based on affected behavior and calle
 Use the actual level and cap. For L2/L3 link the frozen spec and add a file anchor per step. Add only the applicable details below.
 
 - **Dispatch and quota log** — time, dispatch or stop, quota band, result and, for actual children, role, model, effort and session reference. Main needs no child session. Track used and allowed fixes when applicable.
-- **Review result** — candidate, review start and end hashes, verdict or gap, findings and fixes. Skip snapshots without independent review unless required by the repository.
+- **Review result** — candidate, review start and end hashes, verdict or gap, findings and fixes. Skip snapshots without independent review unless required by the repository. For design checkpoints keep separate sessions, evidence version, coverage, gaps and verdicts through handoff.
 - **Decision log** — date, change, reason and impact on outstanding obligations.
 - **Surprises and findings** — failed checks, stop and resume conditions. Include failure and recovery checks for L3.
 - **Delivery** — authorization, target, relevant checks and outcomes from the main Skill.
-
-## Partial delivery example
-
-Excerpt from one plan after review. Keep existing dispatch and review records.
-
-```markdown
-## Steps
-- [x] S1a terra src/export.py — python3 -m unittest tests.test_export passed (format).
-- [x] S1b main src/send.py — python3 -m unittest tests.test_send passed (simulated transfer).
-- [ ] S1c main src/send.py — when the device reconnects, deny access and retry. Expect zero bytes sent.
-
-## Decision log
-- 2026-12-19: Only the format and its test came back. Main finished the small transfer change to reserve the last call for review. Review passed. Device acceptance remains open.
-```
 
 ## Candidate snapshot
 

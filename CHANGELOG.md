@@ -3,6 +3,13 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [2.4.0] - 2026-12-25
+
+- Add optional independent design review with separate evidence, verdicts and
+  calls. Default engineering review and its call limits stay unchanged.
+- Keep detailed plans and checks in task files. Summarize them in chat unless
+  the user asks for details.
+
 ## [2.3.1] - 2026-12-24
 
 - Check Git history and pending work at kickoff. Plan local commits alongside

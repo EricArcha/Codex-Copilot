@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-2.3.1-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-2.4.0-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -28,7 +28,7 @@
 ## 它能给你什么
 
 - **先有计划，再动手。** 范围明确的小修复只写一份短计划。涉及设计取舍或高风险的改动，还要写规格并冻结已确认的决定。
-- **一次只让一个人写代码。** 小修复默认由主对话完成，也可以让 Luna 做调查、Terra 做实现。需要独立审查时，由一位审查者对照冻结的快照检查整组改动。
+- **一次只让一个人写代码。** 小修复默认由主对话完成，也可以让 Luna 做调查、Terra 做实现。需要工程独审时，由一位审查者对照冻结的快照检查整组改动。
 - **每次派单前检查额度。** 额度紧张时省去可选调用。红档下，除符合条件的局部小修外，按任务申请一次授权。低于 10% 单独询问。遇到硬限制立即暂停。
 - **进度留在你的仓库里。** 规格和计划都在 `.codex-copilot/tasks/`，新开对话也能接着做。
 
@@ -93,6 +93,8 @@ codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补�
 
 局部 L1 修复没有触发独审条件时，主对话可以**零次调用子代理**。只要涉及共享逻辑、已发布版本回归、兼容性风险、关键启动或安装路径，或用户、仓库要求独审，就必须独审。主对话可修复一轮再交原审查者复审，合计最多两次调用。重复性 L1 工作可交给 Terra，用一次调用，含独审时共两次。L2/L3 最多四次，含原写入者和原审查者的一轮修复。同一步验收连续失败两次会暂停。
 
+**可选的独立设计评审。** 你可以直接要求，也可以在项目规则中指定节点。例如，要求独立对照结账页实际渲染和确认稿。评审者须亲自查看成果，仅凭截图无法验证交互。每个节点增加一次调用，必要时在原会话复审一次。工程独审保留原预算和独立结论。单纯修改界面不会增加调用。
+
 **交付操作要分别获得授权。** 例如发布启动器修复时，在同一计划中追加发布检查。首次授予发布权限要单独核对授权对象和权限范围。修改代码里的信任机制属于 L3。详见[工作流程与调用上限](skill/codex-copilot/SKILL.md)。
 
 ## 小是有意的
@@ -117,6 +119,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
+| 2026-12-25 | **2.4.0** | 支持按需独立设计评审，详细计划保留在任务文件中。 |
 | 2026-12-24 | **2.3.1** | 规划本地提交节点，交接时说明未提交成果，支持首次提交前的审查快照。 |
 | 2026-12-23 | **2.3.0** | 实时核验额度，按账号保存审查偏好。低额度授权仅限当前任务，Plus 和 Business 默认使用 Astra 审查。 |
 | 2026-12-19 | **2.2.1** | 可分享诊断与本地隐私检查。 |

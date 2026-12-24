@@ -3,7 +3,7 @@
 **Plan · build · review, without burning your allowance.** A small Skill for Codex Desktop that hands the tedious parts to cheap child agents and keeps the thinking with you.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![version](https://img.shields.io/badge/version-2.3.1-blue?style=flat-square)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-2.4.0-blue?style=flat-square)](CHANGELOG.md)
 [![python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![dependencies](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -28,7 +28,7 @@ A cat learns to spam the feeder button. Codex-Copilot checks the quota, gives Te
 ## What it gives you
 
 - **A plan before the code.** A bounded fix gets a short plan. Design and high-risk work also get a frozen spec. Copilot reuses decisions you already confirmed.
-- **One writer at a time.** Your main chat handles small fixes. Luna can explore and Terra can implement. When independent review is required, one reviewer checks the combined change against a frozen snapshot.
+- **One writer at a time.** Your main chat handles small fixes. Luna can explore and Terra can implement. When engineering review is required, one reviewer checks the combined change against a frozen snapshot.
 - **Quota checks before dispatch.** Tight budgets skip optional calls. Red prompts for task approval, with a narrow exception for local fixes. Below 10% requires separate consent. Hard limits always stop work.
 - **Progress lives in your repo.** Specs and plans sit in `.codex-copilot/tasks/`, so a new chat can pick up where you left off.
 
@@ -95,6 +95,8 @@ Five, and that is on purpose.
 
 A local L1 fix with no review trigger can take **zero child calls**. Shared logic, released regressions, compatibility risk, critical startup or installation paths, and user or repository requirements each trigger review. Main can fix a finding once and return to the same reviewer (two calls total). Repetitive L1 work can go to Terra (one call, two with review). L2/L3 allow four calls including one fix round by the original pair. Two consecutive acceptance failures on a step pause the task.
 
+**Optional independent design review.** Request it explicitly or specify checkpoints in project rules. For example, ask for a comparison of the rendered checkout with the approved design. A separate reviewer examines the actual result. Screenshots alone cannot verify interaction. Each checkpoint adds one call and, if needed, one recheck in that session. Engineering review keeps its own budget and verdict. UI edits alone add no calls.
+
 **Delivery needs its own authorization.** For example, publishing the launcher fix adds release checks to the same plan. A first publisher grant requires checking the grantee and permissions. Changing the code that enforces trust is L3. See the [workflow and call limits](skill/codex-copilot/SKILL.md).
 
 ## Small on purpose
@@ -119,6 +121,7 @@ codex-copilot uninstall
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-25 | **2.4.0** | Opt into independent design review and keep detailed plans in task files. |
 | 2026-12-24 | **2.3.1** | Plan local commits, report pending work at handoff and review before the first commit. |
 | 2026-12-23 | **2.3.0** | Live quota checks, account-specific review preferences, task-scoped low-quota consent and default Astra reviews for Plus and Business. |
 | 2026-12-19 | **2.2.1** | Shareable diagnostics and local privacy checks. |

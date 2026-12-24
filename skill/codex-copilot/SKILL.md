@@ -15,6 +15,8 @@ On first use in a project chat, run the handoff check in task-files.md. A record
 
 At development kickoff in a Git repository, check recent commits (or no initial commit), staged, unstaged and untracked changes. Identify pre-existing work.
 
+Load [Design Review](references/design-review.md) only for an explicit user or project requirement for independent design review. UI work alone never triggers it. Design requests neither trigger nor replace engineering review. Below, review means engineering review.
+
 Classify development by the behavior at stake. Check delivery separately (§7). File, module and solution counts, interface changes and installation mentions prompt investigation only. Choose the highest applicable level.
 
 - **L0** — questions or deterministic edits preserving behavior, contracts, permissions and persistence. Check the relevant result directly. No quota read, child or task files unless the user wants a written plan (plan only, zero calls). Any behavior change starts at L1 or higher.
@@ -24,9 +26,9 @@ Classify development by the behavior at stake. Check delivery separately (§7). 
 
 Shared logic includes behavior used by multiple features within one module, such as a transcript reader used by search and transcription or playback state shared by several controls.
 
-When scope expands, callers change or new risks emerge, reassess the level and review obligations before continuing. Even at the same level, recheck all six L1 reasons where applicable, update the plan and reconcile the cap under §5, preserving spent calls and reserving required review.
+Reassess level and review obligations when scope, callers or risk change and before acceptance. Even at the same level, recheck all six reasons for L1, update the plan and reconcile the cumulative budget (§5), reserving required review.
 
-Keep one goal, plan, cumulative budget and candidate, with one review covering the highest actual risk when required. Never split work to evade a review or cap. Never downgrade for quota. If evidence changes the level, log why, retain calls, fixes, evidence and review obligations, and add missing spec, authorizations and capability checks before continuing. Reconcile the cap with calls already spent. Pause if the original sessions cannot meet the new requirements.
+Keep one goal, plan and candidate. One engineering review covers the highest actual risk when required. Never split to evade review or caps, or downgrade for quota. Log level changes and reasons. Preserve calls, fixes, evidence and obligations. Add missing spec, authorizations and capability checks before continuing. Pause if original sessions cannot meet new requirements.
 
 ## 2. Read quota
 
@@ -46,7 +48,7 @@ Plan in main. Read affected callers, tests, configuration and exports. Transcrib
 
 - L1 needs only `plan.md`. For L2/L3 write `spec.md` first. When the user already confirmed the goal, scope, approach and risks, transcribe and freeze those decisions directly. Otherwise resolve material gaps with the user before freezing. Then write `plan.md`.
 - Cite existing requirements by path and section. Keep decisive constraints in the frozen spec when required. Log later deviations and affected checks in the plan.
-- Use task-files.md. Give steps runnable acceptance checks. Mark natural commit points in those steps (§7), including the first baseline when applicable. Summarize steps and call cap in chat and proceed within authorization. For planning only, skip quota and stop after the files.
+- Use task-files.md. Keep detailed plans, runnable acceptance checks and commit points (including initial baseline, §7) in task files. In chat, briefly summarize steps and call cap. Include links, material open decisions and first unfinished check. Never repeat file contents unless explicitly requested. Proceed within authorization. Planning only: skip quota and stop after writing.
 
 ## 4. Dispatch
 
@@ -82,7 +84,7 @@ Log quota band and role pins at dispatch in plan.md. Increment only for a call a
 
 Before marking ACCEPTED, check the actual changes and callers against §1. For every L1 task, recheck all six reasons and update the Review line. If review is newly required, reconcile the budget and keep the task open. Passing tests cannot replace required independent review of the final candidate.
 
-Compare returns with planned behavior and checks. For partial work, keep completed steps and evidence. Name the owner and next check for missing work, unverified changes and external blockers. Main may finish outstanding implementation after the writer stops. Record why. Takeover preserves calls, fix counts and original session requirements (§5).
+Check returns against the plan. Retain completed steps and evidence. Name the owner and next check for missing work, unverified changes and external blockers. Main may finish outstanding implementation after the writer stops. Record why. Takeover preserves calls, fix counts and original session requirements (§5).
 
 Continue independent work within scope and budget. Report review separately from acceptance. Keep the task open until required checks pass. On resume, recheck evidence against the criteria below.
 
