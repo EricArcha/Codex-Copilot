@@ -15,7 +15,7 @@ On first use in a project chat, run the handoff check in task-files.md. A record
 
 At development kickoff in a Git repository, check recent commits (or no initial commit), staged, unstaged and untracked changes. Identify pre-existing work.
 
-Load [Design Review](references/design-review.md) only for an explicit user or project requirement for independent design review. UI work alone never triggers it. Design requests neither trigger nor replace engineering review. Below, review means engineering review.
+Check design obligations at kickoff, scope changes and before acceptance. Load [Design Review](references/design-review.md) only for an explicit user or project requirement for independent design review. UI work alone never triggers it. Design requests neither trigger nor replace engineering review. Below, review means engineering review.
 
 Classify development by the behavior at stake. Check delivery separately (§7). File, module and solution counts, interface changes and installation mentions prompt investigation only. Choose the highest applicable level.
 
@@ -89,6 +89,8 @@ Check returns against the plan. Retain completed steps and evidence. Name the ow
 Continue independent work within scope and budget. Report review separately from acceptance. Keep the task open until required checks pass. On resume, recheck evidence against the criteria below.
 
 Run the current step's check. At planned commit points apply §7 after required checks and review. L1 verifies affected behavior, L2 adds integration and the full suite, L3 also exercises failure and recovery. Repository and release requirements always apply. Reuse passing evidence only for the same candidate, environment and scope. Repeat affected checks when any differs, including after fixes.
+
+Without a design checkpoint, main checks the rendered UI changes and affected interactions against requirements and references. For small edits check only the affected area. Reuse valid evidence. Use authorized safe test environments and synthetic or redacted data only. Never change live data. Report gaps, never assume approval.
 
 Freeze an independently reviewed candidate with `tools/snapshot.py` per task-files.md. Give the reviewer the hash and command to recompute at review start and end. On failure or drift, record the gap and withhold the verdict. Log the verdict in plan.md. P0/P1 block acceptance and become fix steps within budget. Record P2 only.
 

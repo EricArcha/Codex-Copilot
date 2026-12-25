@@ -1,5 +1,33 @@
 # Verification evidence
 
+## 2026-12-26 — Missed design defects and reference gaps
+
+Across two projects the user reported missed visual imbalance, internal geometry
+and expanded states despite passing layout checks, unapproved asset drift,
+repeated defects, lost context on return or refresh, redundant controls and
+summaries treating plans as facts. Engineering approval sometimes preceded
+delivery without design review. Implementations lost functions, first-view
+information or efficiency against references. Some defects were caught by review.
+Individual runs and their original instructions were not available for attribution.
+
+Two npm pack tests failed with EPERM writing the user cache in the sandbox.
+Use temporary test caches. A literal lowercase taste assertion also rejected
+the same instruction at sentence start. Check its meaning across case changes.
+
+2.4.0 requires explicit design checkpoints and actual rendering there. It leaves
+ordinary UI evidence implicit and gives little guidance on independent sampling,
+benchmark trade-offs, severity or distinguishing preference from demonstrated harm.
+Its installation tests check instructions and role separation, not visual judgment.
+Use scoped checks, reuse valid evidence and leave live behavior for an authorized task.
+
+Checked 2026-12-26: [Skills](https://learn.chatgpt.com/docs/build-skills) and
+[subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) support
+the existing bundled references and delegation model. Neither guarantees rendered access.
+[W3C](https://www.w3.org/WAI/test-evaluate/tools/) cautions against relying on tools alone.
+[NN/g](https://www.nngroup.com/articles/ten-usability-heuristics/) and
+[GOV.UK](https://www.gov.uk/service-manual/user-research/using-moderated-usability-testing)
+inform relevance, recovery and realistic tasks.
+
 ## 2026-12-25 — Design evidence and duplicate planning output
 
 A user reported that engineering approval missed problems in rendered typography,

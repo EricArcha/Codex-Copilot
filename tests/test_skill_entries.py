@@ -278,7 +278,7 @@ class SkillEntryTests(unittest.TestCase):
         design = (base / link).read_text(encoding="utf-8")
         for term in ("review_roles.review", "fresh", "same session", "engineering budget",
                      "actual rendering", "authorized safe test environments", "interaction gap",
-                     "Never change live data", "Static", "no verdict", "taste"):
+                     "Never change live data", "Static", "no verdict"):
             self.assertIn(term, design)
         agents = Path(os.environ["CODEX_HOME"]) / "agents"
         design_roles = set()
@@ -294,6 +294,23 @@ class SkillEntryTests(unittest.TestCase):
                 self.assertIn("If unavailable, return the gap without a verdict", instructions)
         self.assertEqual(design_roles, {"copilot_reviewer", "copilot_astra_reviewer"})
         self.assertEqual(len(list(agents.glob("copilot-*.toml"))), 5)
+
+    def test_installed_proportional_ui_and_design_evidence_contract(self):
+        installer.install()
+        base = self.helper.parents[1]
+        main = (base / "SKILL.md").read_text(encoding="utf-8")
+        design = (base / "references/design-review.md").read_text(encoding="utf-8")
+        records = (base / "references/task-files.md").read_text(encoding="utf-8")
+        for term in ("obligations at kickoff, scope changes and before acceptance",
+                     "main checks the rendered UI changes", "Report gaps, never assume approval"):
+            self.assertIn(term, main)
+        for term in ("approved sources, relevant history", "Choose evidence independently",
+                     "Measurements cannot establish visual quality", "without cloning flaws",
+                     "claims against sources", "Inspect relevant controls expanded",
+                     "block even when functional", "Record P2 only"):
+            self.assertIn(term, design)
+        self.assertIn("taste is not a defect", design.casefold())
+        self.assertIn("evidence mode", records)
 
     def test_planning_summary_keeps_checks_in_files_and_fallback_in_chat(self):
         installer.install()

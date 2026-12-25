@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-2.4.0-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-2.4.1-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -95,6 +95,8 @@ codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补�
 
 **可选的独立设计评审。** 你可以直接要求，也可以在项目规则中指定节点。例如，要求独立对照结账页实际渲染和确认稿。评审者须亲自查看成果，仅凭截图无法验证交互。每个节点增加一次调用，必要时在原会话复审一次。工程独审保留原预算和独立结论。单纯修改界面不会增加调用。
 
+未要求独审时，主线程按改动范围查看实际界面，小改只查受影响的部分。独审时，评审者自主选择风险状态，对照确认稿和用户目标检查呈现与操作效率。关键证据不足的部分保留待验。
+
 **交付操作要分别获得授权。** 例如发布启动器修复时，在同一计划中追加发布检查。首次授予发布权限要单独核对授权对象和权限范围。修改代码里的信任机制属于 L3。详见[工作流程与调用上限](skill/codex-copilot/SKILL.md)。
 
 ## 小是有意的
@@ -119,6 +121,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
+| 2026-12-26 | **2.4.1** | 按改动范围核对实际界面，强化设计独审的对标和缺证判断。 |
 | 2026-12-25 | **2.4.0** | 支持按需独立设计评审，详细计划保留在任务文件中。 |
 | 2026-12-24 | **2.3.1** | 规划本地提交节点，交接时说明未提交成果，支持首次提交前的审查快照。 |
 | 2026-12-23 | **2.3.0** | 实时核验额度，按账号保存审查偏好。低额度授权仅限当前任务，Plus 和 Business 默认使用 Astra 审查。 |

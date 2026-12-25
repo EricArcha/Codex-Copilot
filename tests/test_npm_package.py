@@ -41,7 +41,8 @@ class PackageMetadata(unittest.TestCase):
 
     @unittest.skipUnless(NPM, "npm is not installed")
     def test_packed_files_cover_every_tracked_product_file(self):
-        packed = run([NPM, "pack", "--dry-run", "--json"], {}, ROOT)
+        with tempfile.TemporaryDirectory() as cache:
+            packed = run([NPM, "pack", "--dry-run", "--json"], {"npm_config_cache": cache}, ROOT)
         self.assertEqual(packed.returncode, 0, packed.stderr)
         files = {item["path"] for item in json.loads(packed.stdout)[0]["files"]}
         tracked = subprocess.run(["git", "ls-files", "src", "skill", "agents", "bin", "VERSION"], cwd=ROOT,
@@ -75,7 +76,8 @@ class NodeLauncher(unittest.TestCase):
 
     @unittest.skipUnless(NPM, "npm is not installed")
     def test_install_from_packed_tarball_outlives_the_package(self):
-        packed = run([NPM, "pack", "--pack-destination", self.temp.name, "--json"], {}, ROOT)
+        packed = run([NPM, "pack", "--pack-destination", self.temp.name, "--json"],
+                     {"npm_config_cache": str(Path(self.temp.name) / "npm-cache")}, ROOT)
         self.assertEqual(packed.returncode, 0, packed.stderr)
         tarball = Path(self.temp.name) / json.loads(packed.stdout)[0]["filename"]
         cache = Path(self.temp.name) / "npx cache"

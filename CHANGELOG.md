@@ -3,6 +3,13 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [2.4.1] - 2026-12-26
+
+- Check affected UI in the rendered result even without a design checkpoint.
+  Keep independent review opt-in and preserve existing call limits.
+- Compare key tasks with approved designs and reference products. Reviewers
+  select risky states, flag material visual defects and report evidence gaps.
+
 ## [2.4.0] - 2026-12-25
 
 - Add optional independent design review with separate evidence, verdicts and
