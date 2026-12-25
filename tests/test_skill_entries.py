@@ -295,6 +295,23 @@ class SkillEntryTests(unittest.TestCase):
         self.assertEqual(design_roles, {"copilot_reviewer", "copilot_astra_reviewer"})
         self.assertEqual(len(list(agents.glob("copilot-*.toml"))), 5)
 
+    def test_installed_dual_design_review_contract(self):
+        installer.install()
+        base = self.helper.parents[1]
+        main = (base / "SKILL.md").read_text(encoding="utf-8")
+        suggestion, _, _ = main.partition("[Design Review](references/design-review.md)")
+        for clause in ("ask once per checkpoint", "incremental calls", "Without approval keep the agreed path"):
+            with self.subTest(clause=clause):
+                self.assertIn(clause, suggestion)
+        design = (base / "references/design-review.md").read_text(encoding="utf-8")
+        for clause in ("Standard: one", "Dual: two", "only when explicitly requested",
+                       "Audits without fixes: initial calls only", "Visual:", "Experience:",
+                       "Share evidence, never verdicts, peer analysis or author opinions",
+                       "only neutral excerpts from mixed records", "Merge by cause and remedy",
+                       "only affected scopes in original sessions", "both recheck any changed shared candidate"):
+            with self.subTest(clause=clause):
+                self.assertIn(clause, design)
+
     def test_installed_proportional_ui_and_design_evidence_contract(self):
         installer.install()
         base = self.helper.parents[1]
@@ -307,6 +324,8 @@ class SkillEntryTests(unittest.TestCase):
         for term in ("approved sources, relevant history", "Choose evidence independently",
                      "Measurements cannot establish visual quality", "without cloning flaws",
                      "claims against sources", "Inspect relevant controls expanded",
+                     "suspect internal geometry and alignment", "accessibility, brand, copy, platform conventions",
+                     "related regressions", "redundancy", "returns, interruptions and refreshes",
                      "block even when functional", "Record P2 only"):
             self.assertIn(term, design)
         self.assertIn("taste is not a defect", design.casefold())

@@ -3,6 +3,13 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [2.5.0] - 2026-12-26
+
+- Offer dual design review for substantial visual and user-task risks. Require
+  explicit selection and explain added calls. Default budgets stay unchanged.
+- Separate visual and experience judgments, merge related findings and recheck
+  affected scopes in the original sessions.
+
 ## [2.4.1] - 2026-12-26
 
 - Check affected UI in the rendered result even without a design checkpoint.

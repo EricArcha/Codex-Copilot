@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-2.4.1-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-2.5.0-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -93,7 +93,11 @@ codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补�
 
 局部 L1 修复没有触发独审条件时，主对话可以**零次调用子代理**。只要涉及共享逻辑、已发布版本回归、兼容性风险、关键启动或安装路径，或用户、仓库要求独审，就必须独审。主对话可修复一轮再交原审查者复审，合计最多两次调用。重复性 L1 工作可交给 Terra，用一次调用，含独审时共两次。L2/L3 最多四次，含原写入者和原审查者的一轮修复。同一步验收连续失败两次会暂停。
 
-**可选的独立设计评审。** 你可以直接要求，也可以在项目规则中指定节点。例如，要求独立对照结账页实际渲染和确认稿。评审者须亲自查看成果，仅凭截图无法验证交互。每个节点增加一次调用，必要时在原会话复审一次。工程独审保留原预算和独立结论。单纯修改界面不会增加调用。
+**独立设计评审按需启用。** 由你明确要求，或在项目规则中指定节点。标准独审由一名评审者兼顾视觉和体验。单纯修改界面不会增加调用。工程审查保留独立的预算与结论，静态截图无法证明交互。
+
+**双角色独审。** 例如，“核心流程交付前，请做双角色设计独审。”视觉和体验各用一个独立会话，共享原始证据，各自判断。主线程合并同因且修复方式相同的问题，保留分歧和阻塞项。当两方面风险都高时，Copilot 可以说明收益和新增调用，向你建议一次。未获批准就沿用原安排。
+
+每个节点标准首审 1 次，双角色首审 2 次。只读审计到此为止。含修复时每位评审者最多在原会话复审一次。仅补一方证据可只续接该方，共同候选变化时双方都要复核受影响的范围。
 
 未要求独审时，主线程按改动范围查看实际界面，小改只查受影响的部分。独审时，评审者自主选择风险状态，对照确认稿和用户目标检查呈现与操作效率。关键证据不足的部分保留待验。
 
@@ -121,6 +125,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
+| 2026-12-26 | **2.5.0** | 可选双角色设计独审，分别判断视觉品质与产品体验。 |
 | 2026-12-26 | **2.4.1** | 按改动范围核对实际界面，强化设计独审的对标和缺证判断。 |
 | 2026-12-25 | **2.4.0** | 支持按需独立设计评审，详细计划保留在任务文件中。 |
 | 2026-12-24 | **2.3.1** | 规划本地提交节点，交接时说明未提交成果，支持首次提交前的审查快照。 |

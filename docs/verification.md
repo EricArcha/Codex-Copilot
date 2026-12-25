@@ -1,5 +1,18 @@
 # Verification evidence
 
+## 2026-12-26 — Optional dual design review
+
+The missed visual defects and task regressions below motivate separate
+attention when both risks matter. The user requested an optional recommendation
+with explicit approval, preserving ordinary review budgets. No live comparison
+yet establishes that two sessions outperform one. Reuse the existing reviewer
+route and independent contexts. Verify each client's actual isolation and
+continuation support before dispatch.
+
+Checked 2026-12-26: [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+describes spawning and follow-ups. [Skills](https://learn.chatgpt.com/docs/build-skills)
+documents bundled references. Neither guarantees two independent judgments.
+
 ## 2026-12-26 — Missed design defects and reference gaps
 
 Across two projects the user reported missed visual imbalance, internal geometry

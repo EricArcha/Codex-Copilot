@@ -3,7 +3,7 @@
 **Plan · build · review, without burning your allowance.** A small Skill for Codex Desktop that hands the tedious parts to cheap child agents and keeps the thinking with you.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![version](https://img.shields.io/badge/version-2.4.1-blue?style=flat-square)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-2.5.0-blue?style=flat-square)](CHANGELOG.md)
 [![python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![dependencies](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -95,7 +95,11 @@ Five, and that is on purpose.
 
 A local L1 fix with no review trigger can take **zero child calls**. Shared logic, released regressions, compatibility risk, critical startup or installation paths, and user or repository requirements each trigger review. Main can fix a finding once and return to the same reviewer (two calls total). Repetitive L1 work can go to Terra (one call, two with review). L2/L3 allow four calls including one fix round by the original pair. Two consecutive acceptance failures on a step pause the task.
 
-**Optional independent design review.** Request it explicitly or specify checkpoints in project rules. For example, ask for a comparison of the rendered checkout with the approved design. A separate reviewer examines the actual result. Screenshots alone cannot verify interaction. Each checkpoint adds one call and, if needed, one recheck in that session. Engineering review keeps its own budget and verdict. UI edits alone add no calls.
+**Optional independent design review.** Request it or specify checkpoints in project rules. One standard reviewer covers visual quality and user experience. UI edits alone add no calls. Engineering review keeps its own budget and verdict. Screenshots alone cannot verify interactions.
+
+**Dual design review.** For example, “Use dual design review before delivering the core flow.” Two independent sessions share evidence and judge visuals and experience separately. The main agent merges findings with the same cause and remedy, retaining disagreements and blockers. When both risks are substantial, Copilot may recommend dual review once per checkpoint and explain the extra calls. Without approval the agreed path stands.
+
+Standard review takes one initial call per checkpoint, dual review two. Read-only audits end there. With fixes, each reviewer can recheck once in the original session. New evidence for one reviewer may require only that reviewer. Both recheck affected scopes when the shared candidate changes.
 
 Without a design checkpoint, the main agent checks the affected UI in the rendered result. Small edits get a focused check. Independent reviewers choose risky states and compare appearance and task efficiency against approved designs and user goals. Missing evidence leaves the affected scope open.
 
@@ -123,6 +127,7 @@ codex-copilot uninstall
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-26 | **2.5.0** | Opt into separate visual and experience reviews at selected checkpoints. |
 | 2026-12-26 | **2.4.1** | Check the rendered UI in scope and clarify reference comparisons and evidence gaps. |
 | 2026-12-25 | **2.4.0** | Opt into independent design review and keep detailed plans in task files. |
 | 2026-12-24 | **2.3.1** | Plan local commits, report pending work at handoff and review before the first commit. |

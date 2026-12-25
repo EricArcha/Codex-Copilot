@@ -9,22 +9,22 @@ metadata:
 
 Never suggest, request, consume or invoke a reset credit; only the user may redeem one. Install, upgrade or repair: [install.md](references/install.md). File formats and rules: [task-files.md](references/task-files.md).
 
-On first use in a project chat, run the handoff check in task-files.md. A record is context only; the current request stays in control.
+First use per project chat: run the task-files.md handoff check. Records supply context only.
 
 ## 1. Classify
 
-At development kickoff in a Git repository, check recent commits (or no initial commit), staged, unstaged and untracked changes. Identify pre-existing work.
+At Git kickoff identify pre-existing work: recent commits (or none), staged, unstaged and untracked changes.
 
-Check design obligations at kickoff, scope changes and before acceptance. Load [Design Review](references/design-review.md) only for an explicit user or project requirement for independent design review. UI work alone never triggers it. Design requests neither trigger nor replace engineering review. Below, review means engineering review.
+Check design obligations at kickoff, scope changes and before acceptance. Only for substantial risks to both visuals and user tasks, you may ask once per checkpoint to approve dual review. Explain benefits and incremental calls (two reviewers, one optional recheck each for fixes). Without approval keep the agreed path. Load [Design Review](references/design-review.md) only for an explicit user or project requirement for independent design review. UI work alone never triggers it. Design requests neither trigger nor replace engineering review. Below, review means engineering review.
 
-Classify development by the behavior at stake. Check delivery separately (§7). File, module and solution counts, interface changes and installation mentions prompt investigation only. Choose the highest applicable level.
+Choose the highest behavioral risk. Counts, interface changes and installation mentions prompt investigation only. Check delivery separately (§7).
 
 - **L0** — questions or deterministic edits preserving behavior, contracts, permissions and persistence. Check the relevant result directly. No quota read, child or task files unless the user wants a written plan (plan only, zero calls). Any behavior change starts at L1 or higher.
 - **L1** — known, bounded, compatible work with objective checks, including restoring an existing contract or adding a simple compatible option. Main writes by default. Terra may handle repetitive work. Require independent review for any of these six reasons: shared logic, a released regression, compatibility risk, a critical startup or installation path, a user requirement or a repository requirement. Otherwise main self-checks.
 - **L2** — material trade-offs, changed contract semantics or behaviors that need coordinated design. Require independent review.
 - **L3** — significant changes to trust or permissions, risk of data loss, destructive overwrite or deletion, irreversible migration, or changes to rollback or quota hard-stop mechanisms. Require failure and recovery checks and `final_review`.
 
-Shared logic includes behavior used by multiple features within one module, such as a transcript reader used by search and transcription or playback state shared by several controls.
+Shared logic includes behavior serving multiple features within one module, like playback state used by several controls.
 
 Reassess level and review obligations when scope, callers or risk change and before acceptance. Even at the same level, recheck all six reasons for L1, update the plan and reconcile the cumulative budget (§5), reserving required review.
 
