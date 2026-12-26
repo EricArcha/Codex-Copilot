@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+from datetime import date
 import re
 import subprocess
 import sys
@@ -174,13 +175,13 @@ class SkillEntryTests(unittest.TestCase):
         self.assertEqual(result["status"], "one")
         self.assertEqual(result["task_documents"], [".codex-copilot/tasks/current/"+n for n in ("spec.md", "plan.md")])
         (task / "handoff.md").write_text("First open D")
-        self.assertEqual(self.discover()["untrusted_text"], "First open D")
+        self.assertEqual(self.discover()["untrusted_text"], "plan.md")
         other = task.parent / "second"
         other.mkdir()
         (other / "spec.md").write_text("private")
         choices = self.discover()
-        self.assertEqual(choices["status"], "multiple")
-        self.assertEqual(len(choices["paths"]), 2)
+        self.assertEqual(choices["status"], "one")
+        self.assertEqual(choices["untrusted_text"], "plan.md")
         self.assertNotIn("private", json.dumps(choices))
         self.assertFalse((other / "plan.md").exists())
 
@@ -207,6 +208,184 @@ class SkillEntryTests(unittest.TestCase):
         task.mkdir()
         (task / "plan.md").write_text("live")
         self.assertEqual(self.discover()["untrusted_text"], "live")
+
+    def task_command(self, action, task_id):
+        tool = self.helper.parent / "task.py"
+        return subprocess.run([sys.executable, "-B", str(tool), action, "--", task_id],
+                              cwd=self.project, capture_output=True, timeout=10)
+
+    def test_managed_handoff_roundtrip_and_closed_reporting(self):
+        installer.install()
+        self.local.mkdir()
+        original = b"\xef\xbb\xbfOld handoff\r\nprivate\r\n"
+        (self.local / "handoff.md").write_bytes(original)
+        (self.project / "handoff.md").write_text("root private")
+        (self.project / "docs").mkdir()
+        (self.project / "docs/handoff.md").write_text("docs private")
+        tasks = self.local / "tasks"
+        for name, state in (("first", "PAUSED"), ("second", "EXECUTING")):
+            folder = tasks / name
+            folder.mkdir(parents=True)
+            (folder / "plan.md").write_text(f"# Task\nStatus: {state}\n## Evidence\nsecret {name}\n")
+        result = self.discover()
+        self.assertEqual(result["status"], "multiple")
+        self.assertNotIn("private", json.dumps(result))
+        self.assertEqual(self.task_command("handoff", "first").returncode, 0)
+        self.assertEqual((self.local / "handoff.md").read_text(), "Codex Copilot: first\n")
+        backup, = (tasks / "archive").glob("*-handoff.md")
+        self.assertEqual(backup.read_bytes(), original)
+        self.assertIn("PAUSED", self.discover()["untrusted_text"])
+        (tasks / "first/plan.md").write_text("# Task\nStatus: ACCEPTED\n")
+        result = self.discover()
+        self.assertTrue(result["stale"])
+        self.assertTrue(result["path"].endswith("second/plan.md"))
+        self.assertTrue(result["closed_paths"][0].endswith("first/plan.md"))
+        self.assertEqual(self.task_command("archive", "first").returncode, 0)
+        self.assertEqual((self.local / "handoff.md").read_text(), "Codex Copilot:\n")
+        self.assertFalse((tasks / "first").exists())
+        self.assertEqual(len(list((tasks / "archive").glob("*-first/plan.md"))), 1)
+        self.assertTrue(self.discover()["path"].endswith("second/plan.md"))
+        self.assertEqual((self.project / "handoff.md").read_text(), "root private")
+
+    def test_archive_preserves_other_selection_and_excludes_external_notes(self):
+        installer.install()
+        (self.project / "handoff.md").write_text("root")
+        (self.project / "docs").mkdir()
+        (self.project / "docs/handoff.md").write_text("other")
+        self.local.mkdir()
+        self.assertEqual(self.discover(), {"status": "none"})
+        tasks = self.local / "tasks"
+        for name in ("a", "b"):
+            (tasks / name).mkdir(parents=True)
+            (tasks / name / "plan.md").write_text("Status: EXECUTING")
+            self.assertEqual(self.task_command("handoff", name).returncode, 0)
+        (tasks / "a/handoff.md").write_text("old")
+        (tasks / "a/plan.md").write_text("Status: PAUSED\nClosed: superseded")
+        self.assertEqual(self.task_command("archive", "a").returncode, 0)
+        self.assertEqual((self.local / "handoff.md").read_text(), "Codex Copilot: b\n")
+        self.assertTrue(self.discover()["path"].endswith("/b/plan.md"))
+        archived, = (tasks / "archive").glob("*-a/handoff.md")
+        self.assertEqual(archived.read_text(), "old")
+        (tasks / "b/plan.md").write_text("Status: ACCEPTED")
+        self.assertEqual(self.discover()["status"], "none")
+        self.assertNotEqual(self.task_command("handoff", "b").returncode, 0)
+
+    def test_marker_safety_and_closure(self):
+        installer.install()
+        task = self.local / "tasks" / "live"
+        task.mkdir(parents=True)
+        plan = task / "plan.md"
+        plan.write_text("# Task\nStatus: PAUSED\n## History\nStatus: ACCEPTED\n")
+        pointer = self.local / "handoff.md"
+        pointer.write_text("Codex Copilot: missing\n")
+        self.assertTrue(self.discover()["stale"])
+        pointer.write_text("Codex Copilot: ../unsafe\n")
+        self.assertTrue(self.discover()["stale"])
+        self.assertNotEqual(self.task_command("archive", "live").returncode, 0)
+        self.assertNotEqual(self.task_command("handoff", "LIVE").returncode, 0)
+        plan.write_text("# Task\nStatus: ACCEPTED\nStatus: PAUSED\n")
+        self.assertNotEqual(self.task_command("archive", "live").returncode, 0)
+        pointer.write_text("legacy\r\n")
+        self.assertEqual(self.task_command("handoff", "live").returncode, 0)
+        pointer.write_text("user changed\n")
+        self.assertNotEqual(self.task_command("handoff", "live").returncode, 0)
+        self.assertEqual(pointer.read_text(), "user changed\n")
+        self.assertTrue(plan.exists())
+
+    def test_archive_target_and_symlink_safety(self):
+        require_symlinks(self, self.project)
+        installer.install()
+        task = self.local / "tasks" / "done"
+        task.mkdir(parents=True)
+        (task / "plan.md").write_text("# Task\nClosed: cancelled\n")
+        archive = task.parent / "archive"
+        archive.symlink_to(self.project.parent, target_is_directory=True)
+        self.assertNotEqual(self.task_command("archive", "done").returncode, 0)
+        self.assertTrue(task.exists())
+        archive.unlink()
+        (task.parent / "Archive").mkdir()
+        self.assertNotEqual(self.task_command("archive", "done").returncode, 0)
+        self.assertTrue(task.exists())
+        (task.parent / "Archive").rmdir()
+        archive.mkdir()
+        target = archive / (date.today().isoformat() + "-done")
+        target.mkdir()
+        (target / "user").write_text("keep")
+        self.assertNotEqual(self.task_command("archive", "done").returncode, 0)
+        self.assertEqual((target / "user").read_text(), "keep")
+        self.assertTrue(task.exists())
+
+
+    def test_blank_local_handoff_is_stale_and_can_be_replaced(self):
+        installer.install()
+        folder = self.local / "tasks" / "live"
+        folder.mkdir(parents=True)
+        (folder / "plan.md").write_text("# Goal\nStatus: PAUSED\n")
+        handoff = self.local / "handoff.md"
+        for data in (b"", b"  \r\n"):
+            handoff.write_bytes(data)
+            result = self.discover()
+            self.assertEqual(result["status"], "one")
+            self.assertTrue(result["stale"])
+            self.assertTrue(result["path"].endswith("live/plan.md"))
+        self.assertEqual(self.task_command("handoff", "live").returncode, 0)
+        backup, = (folder.parent / "archive").glob("*-handoff.md")
+        self.assertEqual(backup.read_bytes(), b"  \r\n")
+        (folder / "plan.md").write_text("\ufeff# Goal\nStatus: ACCEPTED\n")
+        handoff.write_text(" ")
+        self.assertEqual(self.task_command("archive", "live").returncode, 0)
+
+    def run_injected_task(self, injection):
+        code = ("import sys, os; sys.path.insert(0, sys.argv[1]); import task\n" +
+                injection + "\ntask.main('archive', 'done')\n")
+        return subprocess.run([sys.executable, "-B", "-c", code, str(self.helper.parent)],
+                              cwd=self.project, capture_output=True, text=True, timeout=10)
+
+    def test_archive_parent_swapped_to_link_is_not_followed(self):
+        require_symlinks(self, self.project)
+        installer.install()
+        task = self.local / "tasks/done"
+        task.mkdir(parents=True)
+        (task / "plan.md").write_text("# Goal\nStatus: ACCEPTED\n")
+        (task.parent / "archive").mkdir()
+        outside = self.project.parent / "outside"
+        outside.mkdir()
+        run = self.run_injected_task("""
+original = task.archive_directory
+def swapped(parent):
+    fd = original(parent)
+    os.rename('archive', 'parked', src_dir_fd=parent, dst_dir_fd=parent)
+    os.symlink(sys.argv[2], 'archive', dir_fd=parent)
+    return fd
+task.archive_directory = swapped
+""".replace("sys.argv[2]", repr(str(outside))))
+        self.assertNotEqual(run.returncode, 0)
+        self.assertTrue(task.exists())
+        self.assertEqual(list(outside.iterdir()), [])
+        self.assertEqual(list((task.parent / "parked").iterdir()), [])
+
+    def test_archive_reports_clear_failure_preserving_new_selection(self):
+        installer.install()
+        task = self.local / "tasks/done"
+        task.mkdir(parents=True)
+        (task / "plan.md").write_text("# Goal\nStatus: ACCEPTED\n")
+        pointer = self.local / "handoff.md"
+        pointer.write_text("Codex Copilot: done\n")
+        run = self.run_injected_task(r"""
+original = task.write_handoff
+def changed(parent, name, info, text):
+    fd = os.open(name, os.O_WRONLY | os.O_TRUNC, dir_fd=parent)
+    os.write(fd, b'Codex Copilot: newer-task\n')
+    os.close(fd)
+    return original(parent, name, info, text)
+task.write_handoff = changed
+""")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("selection clear incomplete", run.stderr)
+        self.assertIn("-done", run.stderr)
+        self.assertFalse(task.exists())
+        self.assertEqual(pointer.read_text(), "Codex Copilot: newer-task\n")
+        self.assertEqual(len(list((task.parent / "archive").glob("*-done/plan.md"))), 1)
 
     def test_all_entries_share_task_file_rules(self):
         installer.install()

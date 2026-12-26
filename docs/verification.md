@@ -1,5 +1,33 @@
 # Verification evidence
 
+## 2026-12-27 — Explicit handoff and task closure
+
+In 2.5.0 a project note reporting no active work competed with three paused
+plans awaiting field observations. An older paused task also competed with a
+current plan that explicitly excluded restarting it. One plan header still
+described delivery as unauthorized after its log recorded approval and delivery.
+Temporary projects reproduced an ACCEPTED plan offered for resume, a task
+handoff masking newer plan text and an orphaned handoff after moving only
+the plan. Archived records also included unfinished work. Archive location
+alone cannot establish acceptance.
+
+In a temporary checkout, inserting an empty destination between the initial
+existence check and rename let the first implementation replace that directory.
+Reserve the destination with exclusive directory creation. A five-path upgrade
+from 2.5.0 exercised switching tasks, closing an unrelated task, and preserving
+the original note. This does not establish real chat behavior.
+
+Checked 2026-12-27: [Skills](https://learn.chatgpt.com/docs/build-skills)
+supports bundled scripts and references. [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+describes spawning and follow-ups. Neither guarantees correct task selection
+in a new conversation.
+
+Candidate review found that replacing the archive parent with a link between
+validation and rename could redirect a task outside the project. An empty
+local handoff also blocked a valid plan, and a failed selection clear after
+a successful move did not identify the new location. Cover these transitions
+in isolated tests.
+
 ## 2026-12-26 — Optional dual design review
 
 The missed visual defects and task regressions below motivate separate

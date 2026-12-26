@@ -9,7 +9,7 @@ metadata:
 
 Never suggest, request, consume or invoke a reset credit; only the user may redeem one. Install, upgrade or repair: [install.md](references/install.md). File formats and rules: [task-files.md](references/task-files.md).
 
-First use per project chat: run the task-files.md handoff check. Records supply context only.
+Run the first-use check in task-files.md. Records give context only.
 
 ## 1. Classify
 
@@ -20,7 +20,7 @@ Check design obligations at kickoff, scope changes and before acceptance. Only f
 Choose the highest behavioral risk. Counts, interface changes and installation mentions prompt investigation only. Check delivery separately (§7).
 
 - **L0** — questions or deterministic edits preserving behavior, contracts, permissions and persistence. Check the relevant result directly. No quota read, child or task files unless the user wants a written plan (plan only, zero calls). Any behavior change starts at L1 or higher.
-- **L1** — known, bounded, compatible work with objective checks, including restoring an existing contract or adding a simple compatible option. Main writes by default. Terra may handle repetitive work. Require independent review for any of these six reasons: shared logic, a released regression, compatibility risk, a critical startup or installation path, a user requirement or a repository requirement. Otherwise main self-checks.
+- **L1** — known, bounded, compatible work with objective checks. Main writes by default. Terra may handle repetition. Require independent review for shared logic, a released regression, compatibility risk, a critical startup or installation path, a user requirement or a repository requirement. Otherwise main self-checks.
 - **L2** — material trade-offs, changed contract semantics or behaviors that need coordinated design. Require independent review.
 - **L3** — significant changes to trust or permissions, risk of data loss, destructive overwrite or deletion, irreversible migration, or changes to rollback or quota hard-stop mechanisms. Require failure and recovery checks and `final_review`.
 
@@ -44,11 +44,11 @@ Record stops in plan.md when present. Tell the user what remains and when the af
 
 ## 3. Plan in the main thread
 
-Plan in main. Read affected callers, tests, configuration and exports. Transcribe existing Plan-mode work without repeating research. Ask only about material unresolved decisions, scope expansion or missing authorization for risky actions.
+Read callers, tests, configuration and exports. Reuse matching plans and Plan-mode research. Ask only about material gaps, scope expansion or missing authorization for risky actions.
 
-- L1 needs only `plan.md`. For L2/L3 write `spec.md` first. When the user already confirmed the goal, scope, approach and risks, transcribe and freeze those decisions directly. Otherwise resolve material gaps with the user before freezing. Then write `plan.md`.
+- L1 needs only `plan.md`. For L2/L3 resolve outstanding goal, scope, approach and risk decisions with the user, freeze confirmed decisions in `spec.md`, then write `plan.md`.
 - Cite existing requirements by path and section. Keep decisive constraints in the frozen spec when required. Log later deviations and affected checks in the plan.
-- Use task-files.md. Keep detailed plans, runnable acceptance checks and commit points (including initial baseline, §7) in task files. In chat, briefly summarize steps and call cap. Include links, material open decisions and first unfinished check. Never repeat file contents unless explicitly requested. Proceed within authorization. Planning only: skip quota and stop after writing.
+- Keep details, runnable checks and commit points (including initial baseline, §7) in task files. In chat, briefly summarize steps and call cap. Include links, material open decisions and first unfinished check. Omit file contents unless requested. Proceed within authorization. Planning only: stop after writing.
 
 ## 4. Dispatch
 
@@ -60,7 +60,7 @@ Use roles by exact name. Read-only children return summaries and never write.
 
 Before counting or dispatching, verify the selected role is loaded and the executing client lists its exact model and effort. Use that client's role list and catalog (`codex debug models` for the matching CLI). Reuse evidence while client and role stay unchanged. PATH-only doctor results cannot establish Desktop support. If unverified, pause the affected call and explain the gap. Missing unrelated models do not block it. Never silently substitute.
 
-Give each child only its own steps and acceptance commands. Include relevant constraints, dependencies and scope limits in each independently testable step. One call can cover several steps in order. The reviewer also gets the candidate hash, frozen spec and decision log where present. Scouts and writers never get the spec.
+Give children only assigned steps with checks, constraints, dependencies and scope. Batch sequential steps when useful. Reviewers alone also receive the candidate hash, frozen spec and decision log where present.
 
 Compare `git status --porcelain` before and after every read-only child. Stop and report changes. This cannot detect edits within an already modified file or prove sandbox enforcement. For reviews also compare the candidate trees.
 
@@ -84,9 +84,9 @@ Log quota band and role pins at dispatch in plan.md. Increment only for a call a
 
 Before marking ACCEPTED, check the actual changes and callers against §1. For every L1 task, recheck all six reasons and update the Review line. If review is newly required, reconcile the budget and keep the task open. Passing tests cannot replace required independent review of the final candidate.
 
-Check returns against the plan. Retain completed steps and evidence. Name the owner and next check for missing work, unverified changes and external blockers. Main may finish outstanding implementation after the writer stops. Record why. Takeover preserves calls, fix counts and original session requirements (§5).
+Reconcile plan header and steps with evidence. Retain history. Assign owners and next checks for gaps and blockers. Main may finish outstanding implementation after the writer stops. Record why. Takeover preserves calls, fix counts and original session requirements (§5).
 
-Continue independent work within scope and budget. Report review separately from acceptance. Keep the task open until required checks pass. On resume, recheck evidence against the criteria below.
+Continue authorized independent work within budget. Report review separately. Required gaps keep tasks open. Record optional field observations separately. Revalidate on resume.
 
 Run the current step's check. At planned commit points apply §7 after required checks and review. L1 verifies affected behavior, L2 adds integration and the full suite, L3 also exercises failure and recovery. Repository and release requirements always apply. Reuse passing evidence only for the same candidate, environment and scope. Repeat affected checks when any differs, including after fixes.
 
@@ -96,7 +96,7 @@ Freeze an independently reviewed candidate with `tools/snapshot.py` per task-fil
 
 ## 7. Deliver and archive
 
-Append related delivery checks to the same plan when present. Planning or development never authorizes delivery. Check the user’s authorization for each action. Permission for one action never implies permission for another. For delivery alone reuse the identical verified candidate and applicable evidence without manufacturing a development task or repeating unchanged review. Revalidate differences under §6.
+Update the same plan for delivery. Require separate user authorization per action. For delivery alone reuse identical verified work and applicable evidence without new tasks or duplicate review. Revalidate differences under §6.
 
 - Commit independent, verified, revertible units within authorization after §6. Group steps sharing a review. Never split for commit count, add model calls or repeat review for checkpoints.
 - At the first ready unit without commit permission, ask once per task for local commits (this unit or all eligible units in this task). Record the request and decision in the existing plan if present. Never re-ask after refusal. Without permission, preserve staging and continue allowed development.
@@ -107,7 +107,7 @@ Append related delivery checks to the same plan when present. Planning or develo
 - For release check authorization, version, CI, target and recovery plan, then verify the public result.
 - Separately verify authorization, grantee and least privilege before a first trust grant. Changes to code enforcing trust are L3.
 
-Archive existing task files together on acceptance per task-files.md.
+On acceptance archive the task per task-files.md.
 
 ## 8. Persistent
 

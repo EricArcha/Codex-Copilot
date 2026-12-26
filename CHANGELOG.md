@@ -3,6 +3,13 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [2.6.0] - 2026-12-27
+
+- Let an explicit handoff select the next task across chats. Keep progress
+  in its plan and prefer current plans over older handoff notes.
+- Skip closed plans during discovery and archive the whole task directory.
+  Preserve unrelated handoffs and distinguish cancellation from acceptance.
+
 ## [2.5.0] - 2026-12-26
 
 - Offer dual design review for substantial visual and user-task risks. Require
