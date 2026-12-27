@@ -8,7 +8,6 @@ from .model_policy import ROLE_CONFIGURATION
 
 
 REQUIRED_CONFIG: dict[str, Any] = {
-    "agents.max_concurrent_threads_per_session": 3,
     "agents.default_subagent_model": ROLE_CONFIGURATION["copilot_scout"][0],
     "agents.default_subagent_reasoning_effort": ROLE_CONFIGURATION["copilot_scout"][1],
     "features.fast_mode": False,

@@ -106,7 +106,7 @@ class CliTests(unittest.TestCase):
                 code = main(["install", "--dry-run"])
             self.assertEqual(code, 0)
             self.assertIn("Managed settings", stdout.getvalue())
-            self.assertIn("agents.max_concurrent_threads_per_session: <unset> -> 3", stdout.getvalue())
+            self.assertNotIn("max_concurrent_threads_per_session", stdout.getvalue())
             self.assertNotIn("features.multi_agent", stdout.getvalue())
             self.assertIn("Configuration backup directory", stdout.getvalue())
             for path in CONFIG_UPDATES:

@@ -48,9 +48,9 @@ earlier versions of this file.
 - The manifest uses schema 2; schema 1 manifests remain readable. Installation
   is transactional. Failed upgrades roll back and keep recovery evidence.
 - The installer never overwrites unknown files or replaces a whole Codex
-  configuration. Uninstall restores every setting Copilot changed, including
-  retired 1.x keys, only if it still holds the installed value. The user's
-  `service_tier` is never restored or changed; files the user
+  configuration. Uninstall restores managed settings only if they still
+  hold the installed value. Copilot leaves `service_tier` and the user's
+  subagent concurrency limit untouched, even with old install records. Files the user
   modified are kept with a recovery manifest in `~/.codex-copilot` (or
   `CODEX_COPILOT_STATE_DIR`).
 - The installer manages three Skill entries and five roles
@@ -59,15 +59,15 @@ earlier versions of this file.
   modes and the Skill-only install remain available. Installing through npx
   always copies, because the npm cache is temporary; symlink mode needs a
   checkout.
-- Required settings remain `agents.max_concurrent_threads_per_session = 3`,
-  the Luna High subagent defaults and `features.fast_mode = false`.
+- Required settings are the Luna High subagent defaults and `features.fast_mode = false`.
+  From 2.8.1, leave `agents.max_concurrent_threads_per_session` unset or choose
+  any supported value. If an older install set 3, you can change or remove it.
   `features.multi_agent` is no longer managed: Codex deprecates it, so an
   upgrade leaves the key as it is until uninstall restores what Copilot
   changed.
 - On upgrade, a retired role file the user edited is kept with a notice
   instead of aborting the upgrade. Retired config keys move to
-  `retired_config_changes` in the manifest and are restored on uninstall
-  unless the user changed them afterwards.
+  `retired_config_changes` in the manifest. The same uninstall rules apply.
 
 ## Review settings on upgrade
 

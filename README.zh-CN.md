@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-2.8.0-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-2.8.1-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -138,6 +138,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
+| 2026-12-28 | **2.8.1** | 由用户决定 Codex 子代理并发上限。安装、升级和卸载均保留当前设置，任务调用预算不变。 |
 | 2026-12-28 | **2.8.0** | 批量开发前先验高风险用户路径。支持长计划、显式跨工作树接续和归档前验收一致性检查。 |
 | 2026-12-27 | **2.7.1** | 仅在清理本次任务的临时文件确有价值时，收尾提醒一次。移动或删除仍需另行授权。 |
 | 2026-12-27 | **2.7.0** | 核对需求遗漏和多余设计，适时建议交接，保留复验资料。 |

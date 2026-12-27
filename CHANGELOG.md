@@ -3,6 +3,13 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [2.8.1] - 2026-12-28
+
+- Leave Codex subagent concurrency to the user. Installation and upgrade
+  preserve the current limit or its absence. Doctor no longer requires 3.
+  Uninstall ignores historical values for this setting. Task budgets,
+  model routing and review rules are unchanged.
+
 ## [2.8.0] - 2026-12-28
 
 - Test an uncertain user path before broad work. Reconsider repeated fixes

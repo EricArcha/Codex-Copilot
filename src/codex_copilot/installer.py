@@ -754,7 +754,8 @@ def uninstall(*, dry_run: bool = False) -> dict[str, Any]:
     original_config = config_path.read_text(encoding="utf-8") if config_path.exists() else None
     config_text = original_config or ""
     history = [*manifest.get("retired_config_changes", []), *manifest["config_changes"]]
-    restorable = [c for c in history if c["path"] != "service_tier"]
+    user_settings = {"service_tier", "agents.max_concurrent_threads_per_session", "agents.max_threads"}
+    restorable = [c for c in history if c["path"] not in user_settings]
     restored, config_warnings = restore_updates(config_text, restorable)
     warnings.extend(config_warnings)
     actions.append(f"restore managed settings: {config_path}")

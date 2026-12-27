@@ -1,5 +1,18 @@
 # Verification evidence
 
+## 2026-12-28 — User-controlled subagent concurrency
+
+The 2.8.0 preview proposed changing a user's limit from 6 to 3, blocking
+the automatic upgrade. Isolated tests reproduced the overwrite, insertion
+of 3 when unset, and legacy uninstall reverting 3 to an earlier value.
+Exercise install, subsequent user edits, doctor, repeat install and uninstall
+with active and retired records. Keep the other required settings intact.
+
+Checked 2026-12-28 in the [Codex configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference)
+and [subagent guide](https://learn.chatgpt.com/docs/agent-configuration/subagents).
+The concurrency setting is optional and has a legacy alias. It limits open
+child threads independently of Copilot's per-task call budget.
+
 ## 2026-12-28 — Audit and early correction
 
 On 2.7.1, the installed discovery tool lost an explicitly selected short

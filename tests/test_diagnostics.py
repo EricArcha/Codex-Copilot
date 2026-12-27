@@ -45,10 +45,41 @@ class InstallationDiagnosticsTests(unittest.TestCase):
         installer.uninstall()
         self.assertIn('service_tier = "default"', self.config.read_text(encoding="utf-8"))
 
-    def test_unset_tier_is_not_created(self):
+    def test_unset_user_settings_are_not_created(self):
         self.config.write_text("", encoding="utf-8")
         installer.install()
         self.assertNotIn("service_tier", self.config.read_text(encoding="utf-8"))
+        self.assertNotIn("max_concurrent_threads_per_session", self.config.read_text(encoding="utf-8"))
+
+    def test_concurrency_is_user_owned_through_install_and_uninstall(self):
+        key = "agents.max_concurrent_threads_per_session"
+        self.config.write_text(f"{key} = 6 # user\n")
+        installer.install()
+        self.assertIn(f"{key} = 6 # user\n", self.config.read_text())
+        self.assertNotIn(key, [c["path"] for c in installer.load_manifest()["config_changes"]])
+        self.config.write_text(self.config.read_text().replace("6 # user", "8 # user"))
+        result = self.doctor()
+        self.assertEqual(result["installation_state"], "complete")
+        self.assertNotIn(key, [c["key"] for c in result["config_checks"]])
+        self.assertFalse(installer.install()["changed"])
+        installer.uninstall()
+        self.assertIn(f"{key} = 8 # user\n", self.config.read_text())
+
+    def test_old_concurrency_records_never_restore_an_earlier_value(self):
+        for key, upgrade in (("max_concurrent_threads_per_session", False),
+                             ("max_concurrent_threads_per_session", True), ("max_threads", True)):
+            with self.subTest(key=key, upgrade=upgrade):
+                self.config.write_text(f"[agents]\n{key} = 3\n")
+                installer.install()
+                manifest = installer.load_manifest()
+                manifest["config_changes"].append(dict(path=f"agents.{key}", previous_present=True,
+                                                       previous_value=2, installed_value=3))
+                installer.manifest_path().write_text(json.dumps(manifest))
+                if upgrade:
+                    self.assertTrue(installer.install()["changed"])
+                    self.assertFalse(installer.install()["changed"])
+                installer.uninstall()
+                self.assertIn(f"{key} = 3\n", self.config.read_text())
 
     def test_doctor_can_verify_installation_without_live_quota(self):
         installer.install()
