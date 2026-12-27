@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-2.7.0-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-2.7.1-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -136,6 +136,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
+| 2026-12-27 | **2.7.1** | 仅在清理本次任务的临时文件确有价值时，收尾提醒一次。移动或删除仍需另行授权。 |
 | 2026-12-27 | **2.7.0** | 核对需求遗漏和多余设计，适时建议交接，保留复验资料。 |
 | 2026-12-27 | **2.6.0** | 主动交接指定续接任务，任务结束后整目录归档。 |
 | 2026-12-26 | **2.5.0** | 可选双角色设计独审，分别判断视觉品质与产品体验。 |

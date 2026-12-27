@@ -61,10 +61,12 @@ New goals and named tasks override discovery. For “continue”, prefer the man
 
 ## Temporary files
 
-Reuse suitable outputs. Keep needed evidence in durable locations. Only private single-use scratch may use existing automatic disposal. Consider only known current-task outputs. Keep rollback copies, failure logs, retest and review inputs in place. Leave shared, user-owned or uncertain material untouched. When relevant, note path, purpose, recheck condition and volatile storage risk in Evidence. Never scan for leftovers. Moving or deleting leftovers requires separate user approval, even after delivery or archive.
+Reuse suitable outputs. Store evidence durably. Limit existing automatic disposal to private single-use scratch. Consider only known current-task outputs. Never scan for leftovers. Keep rollback copies, failure logs, retest and review inputs in place. Leave shared, user-owned or uncertain material untouched. Record relevant paths, purposes, recheck conditions and volatile storage risks in Evidence.
+
+Suggest cleanup once in the closeout report only when clearly worthwhile. Explain location, purpose, removal impact and rebuild requirements. Moving or deleting requires separate user approval, even after delivery or archive.
 
 ## Archive
 
-Keep header status current, with next check and resume condition. On acceptance set exactly `Status: ACCEPTED`. For explicit cancellation or replacement instead record why and any successor, adding `Closed: cancelled` or `Closed: superseded` above Steps. Never close by age.
+Keep header status, next check and resume condition current. On acceptance set exactly `Status: ACCEPTED`. For explicit cancellation/replacement, record why and any successor. Add `Closed: cancelled` or `Closed: superseded` above Steps. Never close by age.
 
-From root run `python3 -B "<skill dir>/tools/task.py" archive -- "<id>"` to move the entire task under `tasks/archive/` and release its selection. Verify the move. Report failures without overwriting. During authorized maintenance verify evidence for reported `closed_paths` and archive confirmed omissions.
+At root, `python3 -B "<skill dir>/tools/task.py" archive -- "<id>"` moves the entire task under `tasks/archive/` and clears its selection. Verify the move. Report failures without overwriting. During authorized maintenance verify `closed_paths` evidence and archive confirmed omissions.

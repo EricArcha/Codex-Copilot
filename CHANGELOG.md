@@ -3,6 +3,13 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [2.7.1] - 2026-12-27
+
+- Restore a single closeout suggestion when cleaning up known temporary
+  files from this task would help. Explain their location, purpose, the
+  impact of removal and what rebuilding would require. Moving or deleting
+  files still requires separate approval.
+
 ## [2.7.0] - 2026-12-27
 
 - Check plans and delivered work against the original request and approved

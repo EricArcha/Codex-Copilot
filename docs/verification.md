@@ -1,5 +1,14 @@
 # Verification evidence
 
+## 2026-12-27 — Cleanup advice at closeout
+
+The 2.7.0 closeout reported a retained validation copy and logs. Only
+after the user asked did the follow-up identify a reproducible patch and
+two logs differing only in timing. The original requirement covered
+worthwhile cleanup suggestions, but the installed instructions only
+required preservation and notes. This exposed a reporting gap. It did
+not establish that those files warranted removal or authorize cleanup.
+
 ## 2026-12-27 — Scope, handoff advice and retained evidence
 
 A project authorized a design in stages. An early slice excluded page

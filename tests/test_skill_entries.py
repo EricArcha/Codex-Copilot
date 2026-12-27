@@ -570,7 +570,10 @@ task.write_handoff = changed
                        "avoidable complexity", "whole authorized user path",
                        "suggest handoff once", "Only explicit requests trigger handoff"):
             self.assertIn(clause, main)
-        for clause in ("known current-task outputs", "rollback copies", "separate user approval"):
+        self.assertIn("(references/task-files.md#temporary-files)", main)
+        for clause in ("known current-task outputs", "Never scan for leftovers", "rollback copies",
+                       "Suggest cleanup once in the closeout report", "only when clearly worthwhile",
+                       "location, purpose, removal impact and rebuild requirements", "separate user approval"):
             self.assertIn(clause, records)
         handoff = (base.parent / "codex-copilot-handoff/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("needed retest materials", handoff)
