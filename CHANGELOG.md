@@ -3,6 +3,16 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [2.7.0] - 2026-12-27
+
+- Check plans and delivered work against the original request and approved
+  changes. Reuse existing behavior where it meets the need. Ask the same
+  questions in the existing review, without extra calls.
+- Suggest a new chat when a switch would help and work can resume safely.
+  Only an explicit handoff selects the task.
+- Reuse temporary outputs when appropriate and keep evidence needed for
+  rollback, diagnosis and retesting. Archiving a task grants no cleanup rights.
+
 ## [2.6.0] - 2026-12-27
 
 - Let an explicit handoff select the next task across chats. Keep progress

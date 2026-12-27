@@ -1,5 +1,29 @@
 # Verification evidence
 
+## 2026-12-27 — Scope, handoff advice and retained evidence
+
+A project authorized a design in stages. An early slice excluded page
+structure. Its controls passed tests and review, but the lead asked for
+merge approval before comparing the whole page with the approved design.
+The user caught the mismatch. The narrow scope predated the first context
+summary. After a later summary, integration exposed a real failure. The user
+had requested continued work in that chat. Interrupting diagnosis to suggest
+a switch would have been inappropriate.
+
+An early plan suggested switching at every independently resumable stage.
+Review caught the missing check for actual benefit. The plan also still
+marked closeout optional when the user later requested the full scope.
+During the previous release, a separate verification copy remained after
+delivery without a clear recheck condition. Another interrupted task reused
+its logs and file digests to resume validation. These observations support preserving evidence
+and reusing existing checks. They establish neither data loss nor a benefit
+from switching chats.
+
+Checked 2026-12-27: [Skills](https://learn.chatgpt.com/docs/build-skills)
+can bundle instructions and references. [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+support role instructions. Installed text and isolated file checks cannot
+establish future judgment, sustained focus or token savings.
+
 ## 2026-12-27 — Explicit handoff and task closure
 
 In 2.5.0 a project note reporting no active work competed with three paused

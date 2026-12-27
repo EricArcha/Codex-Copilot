@@ -12,9 +12,9 @@ npx codex-copilot@latest install
 ~/.local/bin/codex-copilot doctor --json
 ```
 
-npx always copies the product out of its cache; it refuses `--mode symlink`. Without Node.js, or to install a specific commit, clone `https://github.com/EricArcha/Codex-Copilot.git`, select a verified commit on `main`, and run `./bin/codex-copilot install` from it. Preserve local work in an existing checkout. A checkout install records its Git revision in `doctor`; an npm install reports `source_state` `unknown`.
+npx copies from cache, refuses `--mode symlink` and reports `source_state` `unknown`. For a specific commit or without Node.js, clone `https://github.com/EricArcha/Codex-Copilot.git`, select a verified commit on `main` and run `./bin/codex-copilot install`. Preserve existing work. Clean checkout installs record their revision in `doctor`.
 
-On Windows PowerShell the installed launcher is `& "$HOME\.local\bin\codex-copilot.cmd"`; from a checkout run `.\bin\codex-copilot.cmd`. Install places the three Skills (`codex-copilot`, `codex-copilot-plan`, `codex-copilot-handoff`) and five agent roles. Copy mode needs no administrator rights. `install --yes` confirms a reviewed plan. Repeating the install from the same commit reports no changes. Open a fresh chat afterward so Desktop reloads the Skills.
+Windows PowerShell: `& "$HOME\.local\bin\codex-copilot.cmd"` (checkout: `.\bin\codex-copilot.cmd`). Install places three Skills and five roles. Copy mode needs no administrator rights. `install --yes` confirms a reviewed plan. Repeating the same install reports no changes. Open a fresh chat to reload Skills.
 
 Upgrading from 1.x: finish or abandon old managed 1.x runs first. They cannot continue under 2.0. `execution.sqlite3` stays on disk, untouched. Retired roles are removed unless you edited them; edited files are kept with a notice. Unknown Skill content or duplicate registrations block installation: examine and back up, never delete blindly.
 
@@ -24,9 +24,9 @@ Review model: `codex-copilot set review-model auto|sol|astra`. With `auto`, Plus
 
 Update all clients sharing the state directory together. Successful quota recording migrates recognized v0 quota databases to v2. Old 2.0.0 readers reject v2. Preserve a blocked database for diagnosis. A preference migration warning on stderr can accompany valid quota JSON.
 
-Before counting a dispatch verify the selected role, model and effort in the executing client. Check the loaded role definition as well as the catalog. A PATH CLI warning for an unrelated role does not invalidate the installation. If Desktop support is missing or uncertain, pause the affected dispatch without substituting another agent.
+Verify dispatch capabilities per §4. Unrelated PATH CLI warnings do not invalidate installation.
 
-`codex-copilot doctor --skip-quota --json` reports `installation_state` (`complete`, `incomplete` or `skill-only`), failed `checks` and `config_checks`. Report the exact failing key; do not dispatch missing or invalid roles. `codex debug models` shows which models the executing CLI lists. Desktop's bundled CLI can differ from the one on PATH. `codex-copilot status --refresh --json` should show real quota windows with `source` app-server. If the quota read fails, the band is `unknown`.
+Inspect `installation_state` (`complete`, `incomplete`, `skill-only`), `checks` and `config_checks` with `codex-copilot doctor --skip-quota --json`. Report failing keys. Desktop and PATH CLI catalogs (`codex debug models`) can differ. `codex-copilot status --refresh --json` should show app-server quota windows. Failure returns band `unknown`.
 
 ## PATH
 

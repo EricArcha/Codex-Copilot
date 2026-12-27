@@ -247,6 +247,45 @@ class SkillEntryTests(unittest.TestCase):
         self.assertTrue(self.discover()["path"].endswith("second/plan.md"))
         self.assertEqual((self.project / "handoff.md").read_text(), "root private")
 
+    def test_handoff_and_archive_preserve_retest_materials_and_user_changes(self):
+        require_symlinks(self, self.project)
+        installer.install()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "init", "-q"], cwd=self.project, env=env, check=True)
+        user_file = self.project / "notes"
+        user_file.write_text("staged")
+        subprocess.run(["git", "add", "notes"], cwd=self.project, env=env, check=True)
+        index = self.project / ".git/index"
+        staged = index.read_bytes()
+        user_file.write_text("work in progress")
+        outside = self.project.parent / "unrelated"
+        outside.write_text("untouched")
+        kept = self.project / "build" / "retest"
+        kept.mkdir(parents=True)
+        (kept / "candidate.py").write_text("print(int(input()) + 1)")
+        (kept / "input").write_text("41")
+        (kept / "failure.log").write_text("previous result: 41")
+        (kept / "user-data").symlink_to(outside)
+
+        task = self.local / "tasks" / "fix"
+        task.mkdir(parents=True)
+        plan = task / "plan.md"
+        plan.write_text("Status: PAUSED\nNext: retry with build/retest\n")
+        self.assertEqual(self.task_command("handoff", "fix").returncode, 0)
+        self.assertIn("build/retest", self.discover()["untrusted_text"])
+        plan.write_text("Status: ACCEPTED\n## Evidence\nbuild/retest\n")
+        self.assertEqual(self.task_command("archive", "fix").returncode, 0)
+        archived, = (task.parent / "archive").glob("*-fix/plan.md")
+        self.assertIn("build/retest", archived.read_text())
+        self.assertEqual(subprocess.check_output(
+            [sys.executable, "-I", "-B", "candidate.py"], cwd=kept,
+            input=(kept / "input").read_text(), text=True), "42\n")
+        self.assertEqual((kept / "failure.log").read_text(), "previous result: 41")
+        self.assertEqual((kept / "user-data").readlink(), outside)
+        self.assertEqual(outside.read_text(), "untouched")
+        self.assertEqual(user_file.read_text(), "work in progress")
+        self.assertEqual(index.read_bytes(), staged)
+
     def test_archive_preserves_other_selection_and_excludes_external_notes(self):
         installer.install()
         (self.project / "handoff.md").write_text("root")
@@ -521,6 +560,20 @@ task.write_handoff = changed
         self.assertIn("briefly summarize", main)
         for term in ("file links", "first unfinished check", "test matrices", "plan in chat"):
             self.assertIn(term, entry)
+
+    def test_installed_scope_handoff_and_retention_guidance(self):
+        installer.install()
+        base = self.helper.parents[1]
+        main = (base / "SKILL.md").read_text(encoding="utf-8")
+        records = (base / "references/task-files.md").read_text(encoding="utf-8")
+        for clause in ("original requirements and approved changes", "omissions even in the spec",
+                       "avoidable complexity", "whole authorized user path",
+                       "suggest handoff once", "Only explicit requests trigger handoff"):
+            self.assertIn(clause, main)
+        for clause in ("known current-task outputs", "rollback copies", "separate user approval"):
+            self.assertIn(clause, records)
+        handoff = (base.parent / "codex-copilot-handoff/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("needed retest materials", handoff)
 
     def test_installed_child_call_caps(self):
         installer.install()

@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-2.6.0-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-2.7.0-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -70,6 +70,10 @@ codex-copilot 修一下导入 CSV 时表头重复会让列错位的问题，补�
 | `codex-copilot-plan` | 只做规划，按需写规格 | `codex-copilot-plan 设计导入中断后的恢复流程。` |
 | `codex-copilot-handoff` | 把决策和下一个未完成的检查交给下一轮对话 | `codex-copilot-handoff 把这次进度整理成交接。` |
 
+Copilot 会对照你的原始要求检查计划和实际成果。例如，要求交付完整页面时，单个控件测试通过只能证明该控件可用。现有审查也会看能否用更简单的做法满足相同要求。
+
+长任务中，如果换对话有益且能安全接续，Copilot 会建议交接。忽略建议时，已授权的工作照常推进。收尾时保留复验和回退所需的资料，任务完成不代表允许删除。
+
 讨论复杂任务时，用 `codex-copilot-plan` 理清待定事项，制定或更新计划。
 换对话前，用 `codex-copilot-handoff` 指定要接续的任务。在同一工作目录的新对话里说“继续”即可。直接点名任务或提出新目标时，以你的要求为准。
 
@@ -132,6 +136,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
+| 2026-12-27 | **2.7.0** | 核对需求遗漏和多余设计，适时建议交接，保留复验资料。 |
 | 2026-12-27 | **2.6.0** | 主动交接指定续接任务，任务结束后整目录归档。 |
 | 2026-12-26 | **2.5.0** | 可选双角色设计独审，分别判断视觉品质与产品体验。 |
 | 2026-12-26 | **2.4.1** | 按改动范围核对实际界面，强化设计独审的对标和缺证判断。 |

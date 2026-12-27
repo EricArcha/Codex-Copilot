@@ -59,6 +59,10 @@ New goals and named tasks override discovery. For “continue”, prefer the man
 - `multiple`: match paths to the goal. Ask only for unresolved ambiguity.
 - `unavailable`: proceed without records. Never bypass the check.
 
+## Temporary files
+
+Reuse suitable outputs. Keep needed evidence in durable locations. Only private single-use scratch may use existing automatic disposal. Consider only known current-task outputs. Keep rollback copies, failure logs, retest and review inputs in place. Leave shared, user-owned or uncertain material untouched. When relevant, note path, purpose, recheck condition and volatile storage risk in Evidence. Never scan for leftovers. Moving or deleting leftovers requires separate user approval, even after delivery or archive.
+
 ## Archive
 
 Keep header status current, with next check and resume condition. On acceptance set exactly `Status: ACCEPTED`. For explicit cancellation or replacement instead record why and any successor, adding `Closed: cancelled` or `Closed: superseded` above Steps. Never close by age.
