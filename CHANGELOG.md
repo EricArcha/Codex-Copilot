@@ -3,6 +3,17 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [2.8.0] - 2026-12-28
+
+- Test an uncertain user path before broad work. Reconsider repeated fixes
+  and report goal fit and engineering quality in the same review.
+- Read long plans safely, support explicit linked-worktree handoffs and
+  validate v1 acceptance records before archival. Legacy plans still work.
+- Preserve concurrent edits and adoption recovery details, repair executable
+  launchers, share bootstrap code and avoid a redundant distribution copy.
+- Include force-staged ignored additions in review snapshots and align
+  quota guidance with the existing consent rules.
+
 ## [2.7.1] - 2026-12-27
 
 - Restore a single closeout suggestion when cleaning up known temporary

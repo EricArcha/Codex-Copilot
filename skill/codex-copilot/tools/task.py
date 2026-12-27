@@ -1,5 +1,6 @@
 """Manage the local handoff marker and archive explicitly closed tasks."""
 import argparse
+import json
 from contextlib import ExitStack
 from datetime import date
 import os
@@ -7,7 +8,7 @@ import secrets
 import stat
 import sys
 
-from find_handoff import EMPTY, ID, POINTER, closed, read_checked
+from find_handoff import EMPTY, ID, POINTER, REMOTE, discover, read_checked, read_task, remote_selection, worktree
 
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
@@ -61,9 +62,16 @@ def write_handoff(parent, name, info, text):
             pass
 
 
-def main(action, task_id):
+def main(action, task_id, target=None):
     if not ID.fullmatch(task_id) or task_id.casefold() == "archive":
         raise ValueError("invalid task id")
+    if target is not None:
+        if action != "handoff":
+            raise ValueError("worktree is only supported for handoff")
+        target = worktree(os.getcwd(), target)
+        result = discover(target, selected=task_id)
+        if result.get("status") != "one" or result.get("stale"):
+            raise ValueError("target task is missing or closed")
     with ExitStack() as stack:
         def opened(name, parent=None):
             fd = os.open(name, DIR_FLAGS, dir_fd=parent)
@@ -73,63 +81,82 @@ def main(action, task_id):
         root = opened(".")
         local = opened(".codex-copilot", root)
         tasks = opened("tasks", local)
-        if task_id not in os.listdir(tasks):
-            raise ValueError("task id case does not match")
-        task = opened(task_id, tasks)
-        _, plan = record("plan.md", task, strip_bom=True)
-        if plan is None:
-            raise ValueError("task does not exist")
+        if target is None:
+            if task_id not in os.listdir(tasks):
+                raise ValueError("task id case does not match")
+            task = opened(task_id, tasks)
+            plan_info = os.stat("plan.md", dir_fd=task, follow_symlinks=False)
+            _, error = read_task("plan.md", plan_info, parent=task)
+            try:
+                spec_info = os.stat("spec.md", dir_fd=task, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                read_task("spec.md", spec_info, parent=task)
         info, text = record("handoff.md", local, allow_blank=True)
-        selection = f"Codex Copilot: {task_id}\n"
+        selection = (f"Codex Copilot: {task_id}\n" if target is None else
+                     REMOTE + json.dumps([str(target), task_id], ensure_ascii=True) + "\n")
         today = date.today().isoformat()
 
         def check_parents():
+            if target is None:
+                bound(tasks, task_id, task)
+                now = os.stat("plan.md", dir_fd=task, follow_symlinks=False)
+                if (not os.path.samestat(now, plan_info) or now.st_mtime_ns != plan_info.st_mtime_ns
+                        or now.st_size != plan_info.st_size or now.st_nlink != 1):
+                    raise ValueError("plan changed")
             bound(root, ".codex-copilot", local)
             bound(local, "tasks", tasks)
 
         if action == "handoff":
-            if closed(plan):
+            if target is None and error is None:
                 raise ValueError("task is closed")
             check_parents()
-            if text is not None and not POINTER.fullmatch(text) and text != EMPTY:
+            if text is not None and not POINTER.fullmatch(text) and remote_selection(text) is None and text != EMPTY:
                 archive = archive_directory(tasks)
                 stack.callback(os.close, archive)
                 bound(tasks, "archive", archive)
                 write_handoff(archive, f"{today}-handoff.md", None, text)
             check_parents()
+            if target is not None:
+                worktree(os.getcwd(), target)
+                result = discover(target, selected=task_id)
+                if result.get("status") != "one" or result.get("stale"):
+                    raise ValueError("target task is missing or closed")
             write_handoff(local, "handoff.md", info, selection)
             return
-        if not closed(plan):
-            raise ValueError("task is not explicitly closed")
+        if error:
+            raise ValueError(error)
         check_parents()
         archive = archive_directory(tasks)
         stack.callback(os.close, archive)
         bound(tasks, "archive", archive)
-        bound(tasks, task_id, task)
-        target = f"{today}-{task_id}"
-        os.mkdir(target, dir_fd=archive)
+        destination = f"{today}-{task_id}"
+        os.mkdir(destination, dir_fd=archive)
         try:
             check_parents()
             bound(tasks, "archive", archive)
-            os.rename(task_id, target, src_dir_fd=tasks, dst_dir_fd=archive)
+            os.rename(task_id, destination, src_dir_fd=tasks, dst_dir_fd=archive)
         except (OSError, ValueError):
-            os.rmdir(target, dir_fd=archive)
+            os.rmdir(destination, dir_fd=archive)
             raise
         if text == selection:
             try:
-                check_parents()
+                bound(root, ".codex-copilot", local)
+                bound(local, "tasks", tasks)
                 write_handoff(local, "handoff.md", info, EMPTY)
             except (OSError, ValueError) as exc:
-                raise ValueError(f"moved to .codex-copilot/tasks/archive/{target}; selection clear incomplete: {exc}") from exc
+                raise ValueError(f"moved to .codex-copilot/tasks/archive/{destination}; selection clear incomplete: {exc}") from exc
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("handoff", "archive"))
+    parser.add_argument("--worktree")
     parser.add_argument("id")
     args = parser.parse_args()
     try:
-        main(args.action, args.id)
+        main(args.action, args.id, args.worktree)
     except (OSError, ValueError) as exc:
         print(f"task: {exc}", file=sys.stderr)
         sys.exit(1)

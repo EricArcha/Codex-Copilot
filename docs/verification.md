@@ -1,5 +1,60 @@
 # Verification evidence
 
+## 2026-12-28 — Audit and early correction
+
+On 2.7.1, the installed discovery tool lost an explicitly selected short
+task when another plan grew to 66 KB. Selection and archive also rejected
+the long plan. A real multi-worktree handoff left the original checkout
+pointing indirectly to a task already archived elsewhere.
+
+Isolated audit reproductions found that rollback removed a concurrently
+recreated directory, uninstall lost the recovery record for a missing adopted
+Skill, and a non-executable launcher passed both doctor and reinstall checks.
+A completed copy left the entire new distribution alongside recovery material.
+After the first commit a force-staged ignored addition was missing from the
+review tree even after its working content changed.
+
+In a workflow reuse task the approved patch preserved seven originals but
+changed behavior at the entry point. Engineering review limited its verdict,
+yet the final reply claimed complete reuse. Repeated fixes then extended a
+new classifier without reconsidering its necessity. Another task revisited
+path aliases across multiple repair rounds before addressing directory identity.
+Checking for Skill phrases alone detected none of this. Check the first
+discriminating user path before broad work, and keep goal and engineering
+verdicts separate. Archive checks can detect contradictory records, not
+prove model judgment or enforce behavior outside the helper.
+
+Both Python bootstraps duplicated the same pointer resolution and fallback.
+Both READMEs prohibited all red-band delegation even though the Skill permits
+task-specific consent. The old archive command also moved an ACCEPTED plan
+with an unfinished required step. Installed entry tests now exercise refusal
+before any move, including a final unchecked step beyond the preview, and
+successful closure with optional observations outstanding.
+
+A five-path 2.7.1 upgrade kept the original backup and added no second
+distribution. The isolated doctor reported complete installation, with
+login absent in the empty test home. Installed tools selected the intended
+linked task at 65,535, 65,536, 65,537, 131,072, 1,048,576 and 5,242,880
+bytes for the plan, sibling and spec. A final unchecked step beyond 5 MiB
+blocked archive. Checking it allowed the move. Discovery reported a stale
+selection after archive and after moving a worktree.
+
+The sibling case exposed the old discovery failure before implementation.
+Historical comparisons support testing the user entry and reconsidering
+repeated fixes. Future unprompted agent behavior and quota savings remain
+unmeasured.
+
+First independent review found four gaps in the candidate. A copied
+symlink launcher could forward chmod to a user file. A later uninstall
+target edited during an earlier removal could be deleted. A malformed
+acceptance separator could select legacy rules. A moved worktree replaced
+by a link to a sibling could silently choose the sibling's same-named task.
+These cases require refusal or a stale selection with user files intact.
+
+Checked 2026-12-28: [Skills](https://learn.chatgpt.com/docs/build-skills)
+support bundled instructions and scripts; [subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+support custom roles. No runtime hooks or new model assumptions.
+
 ## 2026-12-27 — Cleanup advice at closeout
 
 The 2.7.0 closeout reported a retained validation copy and logs. Only

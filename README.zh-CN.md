@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-2.7.1-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-2.8.0-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -104,6 +104,8 @@ Copilot 会对照你的原始要求检查计划和实际成果。例如，要求
 
 局部 L1 修复没有触发独审条件时，主对话可以**零次调用子代理**。只要涉及共享逻辑、已发布版本回归、兼容性风险、关键启动或安装路径，或用户、仓库要求独审，就必须独审。主对话可修复一轮再交原审查者复审，合计最多两次调用。重复性 L1 工作可交给 Terra，用一次调用，含独审时共两次。L2/L3 最多四次，含原写入者和原审查者的一轮修复。同一步验收连续失败两次会暂停。
 
+新计划通过标准工具归档时会核对必做步骤、目标和工程结论，需要独审时还核对候选树是否一致。检查只覆盖记录的一致性。旧计划沿用原格式。
+
 **独立设计评审按需启用。** 由你明确要求，或在项目规则中指定节点。标准独审由一名评审者兼顾视觉和体验。单纯修改界面不会增加调用。工程审查保留独立的预算与结论，静态截图无法证明交互。
 
 **双角色独审。** 例如，“核心流程交付前，请做双角色设计独审。”视觉和体验各用一个独立会话，共享原始证据，各自判断。主线程合并同因且修复方式相同的问题，保留分歧和阻塞项。当两方面风险都高时，Copilot 可以说明收益和新增调用，向你建议一次。未获批准就沿用原安排。
@@ -117,7 +119,7 @@ Copilot 会对照你的原始要求检查计划和实际成果。例如，要求
 ## 小是有意的
 
 - 主 Skill 和参考文档限 3,500 词，命令行源码限 3,000 行，纯标准库。两个上限都由 CI 把关，要调高必须写明理由。
-- 同一时间只有一个写入者。红档不派子代理，只有允许自审、不改契约和共享路径且可运行测试的局部轻任务能由主代理自行修复和审查。
+- 同一时间只有一个写入者。授权与暂停条件见[额度规则](skill/codex-copilot/SKILL.md#2-read-quota)。
 - 没有运行账本、没有常驻进程、不需要 API key。你的 ChatGPT 登录和仓库本身就是状态。
 
 ## 升级与卸载
@@ -136,6 +138,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
+| 2026-12-28 | **2.8.0** | 批量开发前先验高风险用户路径。支持长计划、显式跨工作树接续和归档前验收一致性检查。 |
 | 2026-12-27 | **2.7.1** | 仅在清理本次任务的临时文件确有价值时，收尾提醒一次。移动或删除仍需另行授权。 |
 | 2026-12-27 | **2.7.0** | 核对需求遗漏和多余设计，适时建议交接，保留复验资料。 |
 | 2026-12-27 | **2.6.0** | 主动交接指定续接任务，任务结束后整目录归档。 |

@@ -5,8 +5,9 @@
 Codex-Copilot is a small Skill plus a thin CLI: `install`, `uninstall`, `doctor`, `status`
 and `set review-model`. It drives development through task files
 (`.codex-copilot/tasks/<id>/` with `spec.md` and `plan.md`), cheap child agents and one
-independent review. The only hard checks are quota hard stops and the installer's
-transactional, rollback-safe managed installation. There is no execution ledger, no
+independent review. Hard checks cover quota hard stops, transactional installation
+with rollback and acceptance consistency when archiving new-format tasks through
+`task.py`. There is no execution ledger, no
 measurement, metrics or trace.
 
 ## Layout
@@ -57,6 +58,9 @@ Version each product delivery even when npm publication was never requested.
 Only explicit npm authorization permits pushing a release tag.
 
 ## Verification
+
+Checked 2026-12-28: [Skill resources](https://learn.chatgpt.com/docs/build-skills)
+and [custom subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents).
 
 Run both before considering a change complete:
 

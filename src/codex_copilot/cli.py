@@ -24,6 +24,7 @@ from .installer import (
     artifact_matches,
     expected_artifact_targets,
     install,
+    launcher_ready,
     load_manifest,
     uninstall,
 )
@@ -245,7 +246,7 @@ def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
             f"{SYMLINK_RISK_WARNING}. Detected: {', '.join(symlinked_agents)}"
         )
     executable = bin_dir() / ("codex-copilot.cmd" if os.name == "nt" else "codex-copilot")
-    add("launcher", executable.exists(), str(executable))
+    add("launcher", launcher_ready(executable), str(executable))
     if os.name == "nt":
         add("launcher_python_entry", (bin_dir() / "codex-copilot.py").is_file(), str(bin_dir() / "codex-copilot.py"))
     path_entries = {normalize(item) for item in os.environ.get("PATH", "").split(os.pathsep) if item}

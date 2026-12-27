@@ -195,6 +195,133 @@ class ProcessGroupTests(unittest.TestCase):
 
 
 class NativeInstallTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "POSIX executable bit")
+    def test_later_target_changed_after_preflight_survives(self):
+        for action in ("install", "uninstall"):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
+                installer.install()
+                launcher = installer.bin_dir() / "codex-copilot"
+                pointer = launcher.with_suffix(".runtime.json")
+                manifest = installer.manifest_path().read_bytes()
+                previous = pointer.read_bytes()
+                if action == "install":
+                    launcher.chmod(0o644)
+                original = installer._Transaction.backup
+
+                def edit_later(tx, target):
+                    if not tx.originals:
+                        launcher.write_bytes(b"user change")
+                    return original(tx, target)
+
+                with patch.object(installer._Transaction, "backup", edit_later), self.assertRaisesRegex(
+                        installer.InstallError, "Artifact changed"):
+                    getattr(installer, action)()
+                self.assertEqual(launcher.read_bytes(), b"user change")
+                self.assertEqual(pointer.read_bytes(), previous)
+                self.assertEqual(installer.manifest_path().read_bytes(), manifest)
+                self.assertTrue((installer.share_dir() / "VERSION").exists())
+
+    @unittest.skipUnless(os.name == "posix", "POSIX executable bit")
+    def test_copy_rejects_linked_launcher_without_chmod(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
+            root = Path(temp) / "source"
+            root.mkdir()
+            for name in ("src", "skill", "agents", "bin", "VERSION"):
+                installer._copy(repo_root() / name, root / name)
+            executable = root / "bin/codex-copilot"
+            external = executable.rename(Path(temp) / "user")
+            external.chmod(0o600)
+            executable.symlink_to(external)
+            with patch.object(installer, "repo_root", return_value=root), self.assertRaises(installer.InstallError):
+                installer.install()
+            self.assertEqual(external.stat().st_mode & 0o777, 0o600)
+            self.assertFalse(installer.manifest_path().exists())
+
+    def test_rollback_keeps_concurrent_artifact_changes(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
+            installer.install()
+            target = skills_home() / "codex-copilot"
+            original = installer._Transaction.remove
+
+            def interrupt(tx, path):
+                original(tx, path)
+                if path == target:
+                    path.mkdir()
+                    (path / "note").write_bytes(b"concurrent")
+                    raise OSError("interrupted")
+
+            with patch.object(installer._Transaction, "remove", interrupt), self.assertRaisesRegex(
+                    installer.InstallError, "Rollback incomplete"):
+                installer.uninstall()
+            self.assertEqual((target / "note").read_bytes(), b"concurrent")
+            self.assertTrue(installer.manifest_path().exists())
+            self.assertTrue(installer.bin_dir().joinpath("codex-copilot").exists())
+
+    def test_rollback_checks_files_directories_and_unwritten_targets(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
+            root = Path(temp)
+            src, dest = root / "source", root / "target"
+            src.write_bytes(b"new")
+            dest.write_bytes(b"prior")
+            tx = installer._Transaction()
+            tx.replace(src, dest)
+            dest.write_bytes(b"user")
+            tx.replace(repo_root() / "agents", root / "roles")
+            extra = root / "roles" / "extra"
+            extra.mkdir()
+            with self.assertRaises(OSError):
+                tx.replace(root / "absent", root / "untouched")
+            (root / "untouched").write_bytes(b"saved")
+            with self.assertRaisesRegex(installer.InstallError, "Rollback incomplete"):
+                tx.rollback()
+            self.assertEqual(dest.read_bytes(), b"user")
+            self.assertTrue(extra.is_dir())
+            self.assertEqual((root / "untouched").read_bytes(), b"saved")
+
+    @unittest.skipUnless(os.name == "posix", "POSIX executable bit")
+    def test_missing_launcher_permission_is_diagnosed_and_repaired(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)), patch(
+                "codex_copilot.cli.shutil.which", return_value=None):
+            installer.install()
+            launcher = installer.bin_dir() / "codex-copilot"
+            launcher.chmod(0o644)
+            self.assertEqual(doctor(skip_quota=True)["installation_state"], "incomplete")
+            preview = installer.install(dry_run=True)
+            self.assertTrue(preview["needs_confirmation"])
+            self.assertTrue(any("restore executable launcher" in action for action in preview["actions"]))
+            self.assertFalse(os.access(launcher, os.X_OK))
+            installer.install(expected_plan_token=preview["plan_token"])
+            self.assertIn(installer.VERSION, subprocess.check_output([launcher, "--version"], text=True))
+            self.assertFalse(installer.install()["changed"])
+            launcher.write_bytes(b"user")
+            with self.assertRaises(installer.InstallError):
+                installer.install()
+
+    def test_moved_adopted_skill_retains_recovery_until_resolved(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
+            target = skills_home() / "codex-copilot"
+            shutil.copytree(repo_root() / "skill" / target.name, target)
+            installer.install()
+            moved = target.rename(target.with_name("moved"))
+            for _ in range(2):
+                result = installer.uninstall()
+                self.assertTrue(any("backup" in w for w in result["warnings"]))
+                record, = installer.load_manifest()["artifacts"]
+                self.assertTrue(Path(record["previous_backup"]).is_dir())
+                self.assertFalse(target.exists())
+                self.assertTrue(moved.is_dir())
+            moved.rename(target)
+            installer.uninstall()
+            self.assertFalse(installer.manifest_path().exists())
+            self.assertTrue(target.is_dir())
+
+    def test_no_new_distribution_left_with_recovery_files(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
+            installer.install()
+            backup = Path(installer.load_manifest()["backup_dir"])
+            self.assertTrue((backup / "recovery.json").exists())
+            self.assertFalse((backup / "distribution").exists())
+
     def install_v120(self, temp):
         # Immutable product snapshot of ba67666, including the 1.2.0 repair.
         original = Path(temp) / "old-source"

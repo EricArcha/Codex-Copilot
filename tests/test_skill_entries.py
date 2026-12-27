@@ -214,6 +214,127 @@ class SkillEntryTests(unittest.TestCase):
         return subprocess.run([sys.executable, "-B", str(tool), action, "--", task_id],
                               cwd=self.project, capture_output=True, timeout=10)
 
+    def test_large_sibling_does_not_hide_selection_or_block_archive(self):
+        installer.install()
+        for name in ("active", "other"):
+            folder = self.local / "tasks" / name
+            folder.mkdir(parents=True)
+            (folder / "plan.md").write_text("Status: EXECUTING\n## Steps\n")
+        self.assertEqual(self.task_command("handoff", "active").returncode, 0)
+        initial = self.discover()
+        self.assertEqual(initial["status"], "one")
+        body = "\n## Steps\n" + "长" * 22000
+        (folder / "plan.md").write_text("Status: EXECUTING" + body)
+        self.assertEqual(self.discover(), initial)
+        self.assertEqual(self.task_command("handoff", "other").returncode, 0)
+        (folder / "plan.md").write_text("Status: ACCEPTED" + body)
+        self.assertEqual(self.task_command("archive", "other").returncode, 0)
+
+    def test_large_records_are_validated_to_end_with_bounded_preview(self):
+        installer.install()
+        folder = self.local / "tasks" / "large"
+        folder.mkdir(parents=True)
+        plan, spec = folder / "plan.md", folder / "spec.md"
+        for size in (65535, 65536, 65537, 128 * 1024, 1024 * 1024, 5 * 1024 * 1024):
+            with self.subTest(size=size):
+                body = ("长" * (size // 3)).encode() + b"x" * (size % 3)
+                spec.write_bytes(body)
+                prefix = b"Status: PAUSED\n## Steps\n"
+                plan.write_bytes(prefix + b"x" * (size - len(prefix) - 3) + "长".encode())
+                result = self.discover()
+                self.assertEqual(result["status"], "one")
+                self.assertLess(len(result["untrusted_text"]), 66000)
+                self.assertEqual("Preview only" in result["untrusted_text"], size > 65536)
+        for bad in (b"\xff", b"\0", b"\xe9\x95"):
+            spec.write_bytes(body + bad)
+            self.assertEqual(self.discover(), {"status": "unavailable"})
+            self.assertNotEqual(self.task_command("handoff", "large").returncode, 0)
+        spec.write_bytes(body)
+        plan.write_bytes(b"Status: ACCEPTED\n## Steps\n" + body + b"\xff")
+        self.assertEqual(self.discover(), {"status": "unavailable"})
+        self.assertNotEqual(self.task_command("archive", "large").returncode, 0)
+
+    def test_explicit_linked_worktree_and_stale_target(self):
+        installer.install()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        def git(*args):
+            subprocess.run(["git", *args], cwd=self.project, env=env, check=True, capture_output=True)
+        git("init", "-q")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "initial")
+        target = self.project.parent / "工作 树"
+        git("worktree", "add", "-qb", "other", str(target))
+        local_task = self.local / "tasks" / "same"
+        local_task.mkdir(parents=True)
+        (local_task / "plan.md").write_text("Status: PAUSED\nNext: P0\n")
+        other_task = target / ".codex-copilot/tasks/same"
+        other_task.mkdir(parents=True)
+        (other_task / "plan.md").write_text("Status: PAUSED\nNext: S4\n")
+        marker = target / ".codex-copilot/handoff.md"
+        marker.write_text("other selection")
+        tool = self.helper.parent / "task.py"
+        def select(path):
+            return subprocess.run([sys.executable, "-B", str(tool), "handoff", "--worktree", str(path), "--", "same"],
+                                  cwd=self.project, capture_output=True, timeout=10)
+        self.assertEqual(select(target).returncode, 0)
+        found = self.discover()
+        self.assertEqual(found["root"], str(target.resolve()))
+        self.assertIn("Next: S4", found["untrusted_text"])
+        self.assertEqual(marker.read_text(), "other selection")
+        (other_task / "plan.md").write_text("Status: ACCEPTED\n")
+        self.assertEqual(self.discover(), {"status": "none", "stale": True})
+        self.assertNotEqual(select(self.project.parent).returncode, 0)
+        git("worktree", "remove", "--force", str(target))
+        self.assertEqual(self.discover(), {"status": "none", "stale": True})
+
+    def test_recreated_unrelated_repo_is_not_a_registered_worktree(self):
+        installer.install()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        def git(folder, *args):
+            subprocess.run(["git", *args], cwd=folder, env=env, check=True, capture_output=True)
+        git(self.project, "init", "-q")
+        git(self.project, "-c", "user.name=Test", "-c", "user.email=test@example.com",
+            "commit", "--allow-empty", "-qm", "initial")
+        target = self.project.parent / "linked"
+        git(self.project, "worktree", "add", "-qb", "linked", str(target))
+        task = target / ".codex-copilot/tasks/live"
+        task.mkdir(parents=True)
+        (task / "plan.md").write_text("Status: PAUSED\n")
+        (self.local / "tasks").mkdir(parents=True)
+        tool = self.helper.parent / "task.py"
+        args = [sys.executable, "-B", str(tool), "handoff", "--worktree", str(target), "--", "live"]
+        self.assertEqual(subprocess.run(args, cwd=self.project, capture_output=True).returncode, 0)
+        (target / ".git").unlink()
+        git(target, "init", "-q")
+        self.assertEqual(self.discover(), {"status": "none", "stale": True})
+        self.assertNotEqual(subprocess.run(args, cwd=self.project, capture_output=True).returncode, 0)
+
+    def test_saved_worktree_path_replaced_by_link_is_stale(self):
+        require_symlinks(self, self.project)
+        installer.install()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        def git(*args):
+            subprocess.run(["git", *args], cwd=self.project, env=env, check=True, capture_output=True)
+        git("init", "-q")
+        git("-c", "user.name=Test", "-c", "user.email=test@example.com",
+            "commit", "--allow-empty", "-qm", "initial")
+        tree_b = self.project.parent / "tree B"
+        tree_c = self.project.parent / "tree C"
+        git("worktree", "add", "-qb", "branch-b", str(tree_b))
+        git("worktree", "add", "-qb", "branch-c", str(tree_c))
+        for folder, label in ((self.project, "P0"), (tree_b, "B"), (tree_c, "C")):
+            task = folder / ".codex-copilot/tasks/same"
+            task.mkdir(parents=True)
+            (task / "plan.md").write_text(f"Status: PAUSED\nNext: {label}\n")
+        tool = self.helper.parent / "task.py"
+        args = [sys.executable, "-B", str(tool), "handoff", "--worktree", str(tree_c), "--", "same"]
+        self.assertEqual(subprocess.run(args, cwd=self.project, capture_output=True).returncode, 0)
+        self.assertIn("Next: C", self.discover()["untrusted_text"])
+        marker = (self.local / "handoff.md").read_bytes()
+        git("worktree", "move", str(tree_c), str(self.project.parent / "moved C"))
+        tree_c.symlink_to(tree_b, target_is_directory=True)
+        self.assertEqual(self.discover(), {"status": "none", "stale": True})
+        self.assertEqual((self.local / "handoff.md").read_bytes(), marker)
+
     def test_managed_handoff_roundtrip_and_closed_reporting(self):
         installer.install()
         self.local.mkdir()
@@ -426,6 +547,61 @@ task.write_handoff = changed
         self.assertEqual(pointer.read_text(), "Codex Copilot: newer-task\n")
         self.assertEqual(len(list((task.parent / "archive").glob("*-done/plan.md"))), 1)
 
+    def test_acceptance_gate_keeps_inconsistent_plans_selected(self):
+        installer.install()
+        task = self.local / "tasks" / "verify"
+        task.mkdir(parents=True)
+        plan = task / "plan.md"
+        plan.write_text("Status: EXECUTING\n")
+        self.assertEqual(self.task_command("handoff", "verify").returncode, 0)
+        marker = self.local / "handoff.md"
+        selection = marker.read_bytes()
+        tree = "a" * 40
+        good = ("Acceptance: v1\nStatus: ACCEPTED\nLevel: L3\nReview: required\n"
+                f"Goal: PASS\nEngineering: PASS\nCandidate: {tree}\nReviewed: {tree}\n"
+                "## Steps\n- [x] verify\n")
+        for original, change, reason in (
+            ("[x]", "[ ]", "Steps"), ("- [x] verify", "", "Steps"),
+            ("Acceptance:", "Acceptance：", "Acceptance"), ("Acceptance:", "Acceptance=", "Acceptance"),
+            ("v1", "v2", "Acceptance"), ("Acceptance:", "Acceptance", "Acceptance"), ("Acceptance:", "Acceptance :", "Acceptance"),
+            ("required", "self", "Review"), ("Review: required", "", "Review"),
+            ("Level: L3", "Level: L2\nLevel: L1", "Level"),
+            ("Goal: PASS", "Goal: GAP", "Goal"), ("Engineering: PASS", "", "Engineering"),
+            ("Goal: PASS", "Goal: FAIL\nGoal: PASS", "Goal"),
+            ("Status: ACCEPTED", "Status: ACCEPTED\nClosed: cancelled", "Closed"),
+            (f"Reviewed: {tree}", "", "Reviewed"), ("Reviewed: a", "Reviewed: b", "Reviewed"),
+            ("Candidate: a", "Candidate: ?", "Candidate"),
+            ("verify", "verify\n### Last\n" + "长" * 350000 + "\n- [ ] real path", "Steps"),
+        ):
+            with self.subTest(original=original, reason=reason):
+                text = good.replace(original, change)
+                plan.write_text(text)
+                run = self.task_command("archive", "verify")
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn(reason, run.stderr.decode())
+                self.assertEqual(self.discover()["status"], "one")
+                self.assertEqual(marker.read_bytes(), selection)
+                self.assertEqual(plan.read_text(), text)
+                self.assertFalse((task.parent / "archive").exists())
+        plan.write_text(good + "~~~md\n- [ ] example\n~~~\n## Evidence\nGoal: FAIL\n- [ ] optional\n")
+        self.assertEqual(self.discover()["status"], "none")
+        self.assertEqual(self.task_command("archive", "verify").returncode, 0)
+        self.assertFalse(task.exists())
+        self.assertEqual(marker.read_text(), "Codex Copilot:\n")
+
+    def test_self_review_and_explicit_closures(self):
+        installer.install()
+        for name, body in (
+            ("small", "Status: ACCEPTED\nLevel: L1\nReview: self\nGoal: PASS\nEngineering: PASS\n## Steps\n- [x] fix"),
+            ("cancelled", "Status: PAUSED\nClosed: cancelled\n## Steps\n- [ ] stop"),
+            ("superseded", "Closed: superseded\n"),
+        ):
+            task = self.local / "tasks" / name
+            task.mkdir(parents=True)
+            (task / "plan.md").write_text("Acceptance: v1\n" + body)
+            self.assertEqual(self.task_command("archive", name).returncode, 0)
+            self.assertFalse(task.exists())
+
     def test_all_entries_share_task_file_rules(self):
         installer.install()
         base = self.helper.parents[1]
@@ -566,8 +742,7 @@ task.write_handoff = changed
         base = self.helper.parents[1]
         main = (base / "SKILL.md").read_text(encoding="utf-8")
         records = (base / "references/task-files.md").read_text(encoding="utf-8")
-        for clause in ("original requirements and approved changes", "omissions even in the spec",
-                       "avoidable complexity", "whole authorized user path",
+        for clause in ("whole authorized user path",
                        "suggest handoff once", "Only explicit requests trigger handoff"):
             self.assertIn(clause, main)
         self.assertIn("(references/task-files.md#temporary-files)", main)

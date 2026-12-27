@@ -56,6 +56,22 @@ class SnapshotTests(unittest.TestCase):
         self.assertNotEqual(self.tree(), tree)
         self.assertEqual(self.index.read_bytes(), index)
 
+    def test_force_staged_addition_after_first_commit_uses_worktree(self):
+        (self.root / ".gitignore").write_text("*.inc\n")
+        (self.root / "skip.inc").write_text("ignored")
+        picked = self.root / "picked.inc"
+        picked.write_text("staged")
+        self.git("add", "-f", "picked.inc")
+        self.git("rm", "-q", "removed")
+        before = self.index.read_bytes()
+        first = self.tree()
+        picked.write_text("edited")
+        second = self.tree()
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.git("show", second + ":picked.inc"), b"edited")
+        self.assertEqual(self.git("ls-tree", second, "skip.inc", "removed"), b"")
+        self.assertEqual(self.index.read_bytes(), before)
+
     def test_failed_add_or_wrong_directory_never_prints_a_tree(self):
         self.git("init", "-q", "no-head")
         index = self.index.read_bytes()

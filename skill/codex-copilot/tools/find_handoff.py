@@ -2,17 +2,57 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 
 MAX_BYTES = 64 * 1024
 MAX_TASKS = 128
 ID = re.compile(r"[A-Za-z0-9_-]+\Z")
 POINTER = re.compile(r"Codex Copilot: ([A-Za-z0-9_-]+)\n\Z")
 EMPTY = "Codex Copilot:\n"
+REMOTE = "Codex Copilot worktree: "
+
+
+def worktree(root, target):
+    root = Path(root).resolve(strict=True)
+    target = Path(target).resolve(strict=True)
+    def git(folder, *args):
+        return subprocess.run(["git", "-C", str(folder), *args], check=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
+    try:
+        def path(folder, option):
+            value = Path(os.fsdecode(git(folder, "rev-parse", option).rstrip(b"\n")))
+            return (folder / value).resolve(strict=True)
+        top = path(root, "--show-toplevel")
+        entries = git(root, "worktree", "list", "--porcelain", "-z").split(b"\0")
+        registered = [Path(os.fsdecode(e[9:])).resolve(strict=True) for e in entries
+                      if e.startswith(b"worktree ") and Path(os.fsdecode(e[9:])).exists()]
+        if (top != root or target not in registered or target == root
+                or path(target, "--show-toplevel") != target
+                or path(target, "--git-common-dir") != path(root, "--git-common-dir")):
+            raise ValueError("not a linked worktree")
+        return target
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("cannot verify worktree") from exc
+
+
+def remote_selection(text):
+    if not text.startswith(REMOTE):
+        return None
+    try:
+        value = json.loads(text[len(REMOTE):])
+        if (not isinstance(value, list) or len(value) != 2 or
+                not all(isinstance(item, str) for item in value) or
+                not Path(value[0]).is_absolute() or not ID.fullmatch(value[1])):
+            raise ValueError
+        return value
+    except (ValueError, RecursionError):
+        return None
 
 
 def inspect_path(path: Path, *, directory: bool = False) -> os.stat_result | None:
@@ -53,19 +93,111 @@ def read_checked(path, info, *, parent=None, strip_bom=True, allow_blank=False):
     return text
 
 
-def closed(text: str) -> bool:
-    header = re.split(r"(?m)^#{2,}\s", text, maxsplit=1)[0]
-    lines = header.splitlines()
-    statuses = [line for line in lines if line.startswith("Status:")]
-    closures = [line for line in lines if line.startswith("Closed:")]
-    if len(statuses) > 1 or len(closures) > 1:
-        return False
-    if statuses == ["Status: ACCEPTED"]:
-        return not closures
-    return closures in (["Closed: cancelled"], ["Closed: superseded"])
+def closure_error(lines):
+    """Return the first missing closure condition, or None for a closed task."""
+    fields = {}
+    section = fence = ""
+    steps = 0
+    unfinished = False
+    for line in lines:
+        if fence:
+            closing = line.rstrip().lstrip(" ")
+            if not line.startswith("    ") and closing.startswith(fence) and not closing.strip(fence[0]):
+                fence = ""
+            continue
+        mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if mark:
+            fence = mark[1]
+        elif re.match(r"^##\s", line):
+            section = line.strip()
+        elif not section:
+            if re.match(r"^#{3,}\s", line):
+                section = line
+                continue
+            key, sep, value = line.partition(":")
+            name = key.strip()
+            if re.match(r"^\s*Acceptance(?:\s*[^\w\s]|\s+v\d|\s*$)", line, re.I):
+                name = "Acceptance"
+            if name in ("Status", "Closed", "Acceptance", "Level", "Review", "Goal",
+                        "Engineering", "Candidate", "Reviewed"):
+                fields[name] = value[1:] if (name not in fields and key == name and sep
+                                             and value.startswith(" ")) else None
+        elif section == "## Steps" and line.startswith("- ["):
+            steps += 1
+            unfinished |= not line.startswith("- [x] ") or not line[6:].strip()
+
+    if "Closed" in fields:
+        if (fields["Closed"] in ("cancelled", "superseded")
+                and fields.get("Status", "") not in (None, "ACCEPTED")):
+            return None
+        return "resolve conflicting Closed or Status fields"
+    if fields.get("Status") != "ACCEPTED":
+        return "task is not explicitly closed (check Status)"
+    if "Acceptance" not in fields:
+        return None  # Legacy plan.
+    if fields["Acceptance"] != "v1":
+        return "use one Acceptance: v1 header"
+    if not steps or unfinished or fence:
+        return "complete Steps and close code fences"
+    if fields.get("Level") not in ("L1", "L2", "L3"):
+        return "set one valid Level"
+    review = fields.get("Review")
+    if review != "required" and not (review == "self" and fields["Level"] == "L1"):
+        return "set Review (required for L2/L3)"
+    for key in ("Goal", "Engineering"):
+        if fields.get(key) != "PASS":
+            return f"verify and record one {key}: PASS"
+    if review == "required" or "Candidate" in fields or "Reviewed" in fields:
+        if not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", fields.get("Candidate") or ""):
+            return "record the full Candidate tree"
+        if fields.get("Reviewed") != fields["Candidate"]:
+            return "confirm Reviewed matches Candidate"
+    return None
 
 
-def discover(root: Path) -> dict:
+def read_task(path, info, *, parent=None):
+    """Validate through EOF, keeping only a preview and closure decision."""
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("invalid record")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    preview = io.StringIO()
+    limit = 8192 if info.st_size > MAX_BYTES else MAX_BYTES
+    nonblank = False
+
+    def lines():
+        nonlocal nonblank
+        continuation = False
+        while part := stream.readline(MAX_BYTES):
+            if "\0" in part:
+                raise ValueError("invalid record")
+            nonblank |= bool(part.strip())
+            preview.write(part[:limit - preview.tell()])
+            if not continuation:
+                yield part.rstrip("\r\n")
+            continuation = not part.endswith(("\n", "\r"))
+
+    fd = os.open(path, flags, dir_fd=parent)
+    with os.fdopen(fd, encoding="utf-8-sig", newline="") as stream:
+        if not os.path.samestat(info, os.fstat(fd)):
+            raise ValueError("record changed")
+        if Path(path).name == "spec.md":
+            for _ in lines():
+                pass
+            error = None
+        else:
+            error = closure_error(lines())
+        after = os.fstat(fd)
+        if (not os.path.samestat(info, after) or info.st_size != after.st_size
+                or info.st_mtime_ns != after.st_mtime_ns):
+            raise ValueError("record changed")
+    if not nonblank:
+        raise ValueError("invalid record")
+    if info.st_size > MAX_BYTES:
+        preview.write("\n[Preview only; read the task file for the complete record.]")
+    return preview.getvalue(), error
+
+
+def discover(root: Path, selected=None) -> dict:
     root = root.resolve(strict=True)
     if not root.is_dir():
         raise ValueError
@@ -85,7 +217,26 @@ def discover(root: Path) -> dict:
         handoff_info = inspect_path(handoff)
         text = read_record(handoff, root, strip_bom=False, allow_blank=True) if handoff_info else ""
         match = POINTER.fullmatch(text)
-        if handoff_info and not text.strip():
+        if selected is None and text.lstrip("\ufeff").startswith(REMOTE.rstrip()):
+            try:
+                selection = remote_selection(text)
+                if selection is None:
+                    raise ValueError
+                target, task_id = selection
+                saved_target = Path(target)
+                target = worktree(root, saved_target)
+                if target != saved_target:
+                    raise ValueError
+                result = discover(target, selected=task_id)
+                if result.get("status") != "one" or result.get("stale"):
+                    raise ValueError
+                result["root"] = str(target)
+                return result
+            except (OSError, ValueError, RuntimeError):
+                return {"status": "none", "stale": True}
+        if selected is not None:
+            pointer = selected
+        elif handoff_info and not text.strip():
             stale = True
         elif match:
             pointer = match.group(1)
@@ -106,13 +257,17 @@ def discover(root: Path) -> dict:
                         continue
                     spec, plan = folder / "spec.md", folder / "plan.md"
                     docs = []
-                    if inspect_path(spec) is not None:
-                        read_record(spec, root)
+                    if spec_info := inspect_path(spec):
+                        if not spec.resolve(strict=True).is_relative_to(root):
+                            raise ValueError
+                        spec_text, _ = read_task(spec, spec_info)
                         docs.append(spec.relative_to(root).as_posix())
-                    if inspect_path(plan) is not None:
-                        text = read_record(plan, root)
+                    if plan_info := inspect_path(plan):
+                        if not plan.resolve(strict=True).is_relative_to(root):
+                            raise ValueError
+                        text, error = read_task(plan, plan_info)
                         docs.append(plan.relative_to(root).as_posix())
-                        if closed(text):
+                        if error is None:
                             closed_paths.append(docs[-1])
                         else:
                             plans[entry.name] = (plan, docs, text)
@@ -120,12 +275,12 @@ def discover(root: Path) -> dict:
                         before = len(legacy)
                         add_legacy(folder, docs or None)
                         if docs and len(legacy) == before:
-                            legacy[spec] = (spec, docs, None)
+                            legacy[spec] = (spec, docs, spec_text)
     else:
         add_legacy(root)
     if pointer is not None and pointer not in plans:
         stale = True
-    choices = [plans[pointer]] if pointer in plans else list((plans or legacy).values())
+    choices = [plans[pointer]] if pointer in plans else ([] if selected is not None else list((plans or legacy).values()))
     if not choices:
         result = {"status": "none"}
     elif len(choices) > 1:

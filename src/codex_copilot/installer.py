@@ -265,6 +265,10 @@ def _legacy_agent_matches(item: dict[str, Any], source: Path | None) -> bool:
             and target.read_bytes() == source.read_bytes())
 
 
+def launcher_ready(path: Path) -> bool:
+    return path.is_file() and (os.name == "nt" or os.access(path, os.X_OK))
+
+
 def _is_current_install(manifest: dict[str, Any] | None, mode: str, config: dict[str, Any], implicit_invocation: str = "off") -> bool:
     if not manifest or manifest.get("status") == "uninstall-residue" or manifest.get("mode") != mode or manifest.get("version") != VERSION:
         return False
@@ -279,7 +283,7 @@ def _is_current_install(manifest: dict[str, Any] | None, mode: str, config: dict
         return False
     targets = {item.get("target") for item in artifacts}
     expected = expected_artifact_targets(mode)
-    if not expected.issubset(targets):
+    if not expected.issubset(targets) or not launcher_ready(bin_dir() / _launcher_names()[0]):
         return False
     if mode == "copy":
         distribution = next((item for item in artifacts if item.get("kind") == "distribution"), None)
@@ -314,20 +318,38 @@ def _copy(source: Path, target: Path) -> None:
         shutil.copy2(source, target)
 
 
+def _artifact_state(path: Path):
+    """Identify exact replacements, including empty directories and cache files."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if stat.S_ISDIR(info.st_mode):
+        content = {p.name: _artifact_state(p) for p in path.iterdir()}
+    elif stat.S_ISREG(info.st_mode):
+        content = hashlib.sha256(path.read_bytes()).digest()
+    else:
+        content = os.readlink(path) if stat.S_ISLNK(info.st_mode) else None
+    return info.st_dev, info.st_ino, info.st_mode, content
+
+
 class _Transaction:
     """Keep recoverable originals and stage replacements on each target filesystem."""
-    def __init__(self) -> None:
+    def __init__(self, checked=None) -> None:
+        self.checked = checked if checked is not None else {}
         self.root = state_dir() / "backups" / uuid.uuid4().hex
         self.root.mkdir(parents=True)
         self.originals: dict[Path, Path | None] = {}
         self.parents: list[Path] = []
         self.staged: list[Path] = []
         self.expected_text: dict[Path, str] = {}
-        self.pending_text: set[Path] = set()
+        self.replaced: dict[Path, tuple | None] = {}
 
     def backup(self, target: Path) -> Path | None:
         if target in self.originals:
             return self.originals[target]
+        if target not in self.checked:
+            self.checked[target] = _artifact_state(target)
         previous = None
         if target.exists() or target.is_symlink():
             previous = self.root / str(len(self.originals))
@@ -352,41 +374,74 @@ class _Transaction:
         self.staged.append(staged)
         if mode == "symlink":
             staged.symlink_to(source.resolve(), target_is_directory=source.is_dir())
+        elif mode == "distribution":
+            staged.mkdir()
+            for name in ("src", "skill", "agents", "bin", "VERSION"):
+                _copy(source / name, staged / name)
         else:
             _copy(source, staged)
-        _remove(target)
+            if mode == "implicit":
+                policy_path = staged / "agents" / "openai.yaml"
+                policy_text = policy_path.read_text(encoding="utf-8")
+                policy_line = "  allow_implicit_invocation: false"
+                lines = policy_text.splitlines(keepends=True)
+                if sum(line.rstrip("\r\n") == policy_line for line in lines) != 1:
+                    raise InstallError("Installed Skill policy must contain exactly one default implicit invocation line")
+                _atomic_write(policy_path, "".join(
+                    "  allow_implicit_invocation: true" + line[len(policy_line):]
+                    if line.rstrip("\r\n") == policy_line else line for line in lines))
+            elif mode == "executable":
+                if not stat.S_ISREG(staged.lstat().st_mode):
+                    raise InstallError("Copy installation requires a regular launcher")
+                staged.chmod(staged.stat().st_mode | 0o111, follow_symlinks=False)
+        expected = _artifact_state(staged)
+        self._clear(target)
         os.replace(staged, target)
+        self.staged.pop()
+        self.replaced[target] = expected
         return previous
 
     def text(self, target: Path, content: str, mode: int | None = None, *, original=...) -> None:
-        self.pending_text.add(target)
         self.backup(target)
         self.parent(target)
         if original is not ...:
             current = target.read_text(encoding="utf-8") if target.exists() else None
             if current != original:
                 raise InstallError("Codex configuration changed while backing up")
+        self._check(target)
         self.expected_text[target] = content
-        self.pending_text.remove(target)
         _atomic_write(target, content, mode)
 
     def remove(self, target: Path) -> None:
         self.backup(target)
+        self._clear(target)
+
+    def _check(self, target: Path) -> None:
+        if _artifact_state(target) != self.checked[target]:
+            raise InstallError(f"Artifact changed since preflight: {target}")
+
+    def _clear(self, target: Path) -> None:
+        self._check(target)
+        self.replaced[target] = None
         _remove(target)
 
     def rollback(self) -> None:
         failures = []
         for target, previous in reversed(list(self.originals.items())):
             try:
-                if target in self.pending_text:
-                    continue
-                if target in self.expected_text:
+                if target in self.replaced:
+                    if _artifact_state(target) != self.replaced[target]:
+                        failures.append(str(target))
+                        continue
+                elif target in self.expected_text:
                     current = target.read_text(encoding="utf-8") if target.is_file() and not target.is_symlink() else None
                     if current != self.expected_text[target]:
                         if previous and previous.is_file() and current == previous.read_text(encoding="utf-8"):
                             continue
                         failures.append(str(target))
                         continue
+                else:
+                    continue  # Backed up but never written.
                 _remove(target)
                 if previous:
                     target.parent.mkdir(parents=True, exist_ok=True)
@@ -537,6 +592,7 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
             raise InstallError("Installation target directories overlap; choose separate skill, runtime, bin and state directories")
         if state_dir().absolute() == target or state_dir().absolute().is_relative_to(target):
             raise InstallError("State directory must be outside managed artifacts")
+    checked = {} if dry_run else {path: _artifact_state(path) for path in set(targets).union(map(Path, managed))}
     adopted = {str(target) for source, target, kind in preflight if _preflight(target, source, kind, managed)}
     planned_targets = {str(target) for _, target, _ in preflight}
     preserved = []
@@ -553,6 +609,14 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
     if add_to_path:
         path_before, path_after, ownership = user_path.plan(bin_dir())
     actions = [f"{mode}: {source} -> {target}" for source, target, _ in planned]
+    if os.name != "nt":
+        launcher = bin_dir() / "codex-copilot"
+        if mode == "copy" and (repo_root() / "bin" / launcher.name).is_symlink():
+            raise InstallError("Copy installation requires a regular launcher")
+        if launcher.is_file() and not launcher_ready(launcher):
+            actions.append(f"restore executable launcher: {launcher}")
+        if mode == "symlink" and not launcher_ready(repo_root() / "bin" / launcher.name):
+            raise InstallError("Source launcher is not executable; repair the source before linking")
     actions.extend([f"write runtime location: {pointer}", f"merge managed settings: {config_path}"])
     actions.append(f"set implicit invocation: {implicit_invocation}")
     if mode == "copy":
@@ -594,35 +658,23 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
                    for item in stale)
             or any(check["blocking"] and check["impact"] == "dispatch_safety" for check in config_checks(config))):
         warnings.append(RESTART_NOTICE)
-    transaction = _Transaction()
+    transaction = _Transaction(checked)
     path_written = False
     try:
         runtime_root = repo_root() if mode == "symlink" else share_dir()
         artifacts = []
         if mode == "copy":
-            staged_distribution = transaction.root / "distribution"
-            staged_distribution.mkdir()
-            for name in ("src", "skill", "agents", "bin", "VERSION"):
-                _copy(repo_root() / name, staged_distribution / name)
-            transaction.replace(staged_distribution, runtime_root)
+            transaction.replace(repo_root(), runtime_root, "distribution")
             artifacts.append({"kind": "distribution", "source": str(repo_root()), "target": str(runtime_root), "fingerprint": _distribution_fingerprint(runtime_root), "fingerprint_schema": 2})
         for source, target, kind in planned:
             actual_source = runtime_root / source.relative_to(repo_root())
             # Batch/Python entry points are always regular files, even in symlink mode.
             placement = "copy" if os.name == "nt" and kind == "executable" else mode
-            previous = transaction.replace(actual_source, target, placement)
             if kind == "skill" and mode == "copy" and implicit_invocation == "on":
-                policy_path = target / "agents" / "openai.yaml"
-                policy_text = policy_path.read_text(encoding="utf-8")
-                policy_line = "  allow_implicit_invocation: false"
-                lines = policy_text.splitlines(keepends=True)
-                if sum(line.rstrip("\r\n") == policy_line for line in lines) != 1:
-                    raise InstallError("Installed Skill policy must contain exactly one default implicit invocation line")
-                _atomic_write(policy_path, "".join(
-                    "  allow_implicit_invocation: true" + line[len(policy_line):]
-                    if line.rstrip("\r\n") == policy_line else line for line in lines))
-            if kind == "executable" and os.name != "nt" and not target.is_symlink():
-                target.chmod(target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+                placement = "implicit"
+            if kind == "executable" and os.name != "nt" and mode == "copy":
+                placement = "executable"
+            previous = transaction.replace(actual_source, target, placement)
             item = {"kind": kind, "source": str(actual_source), "target": str(target), "fingerprint": artifact_fingerprint(target)}
             if kind == "agent" and target.is_symlink():
                 item["content_fingerprint"] = hashlib.sha256(target.read_bytes()).hexdigest()
@@ -679,10 +731,16 @@ def uninstall(*, dry_run: bool = False) -> dict[str, Any]:
     if not manifest:
         return {"changed": False, "dry_run": dry_run, "actions": [], "warnings": ["Not installed"]}
     actions, warnings, removable, preserved = [], [], [], []
+    checked = {}
     for item in reversed(manifest.get("artifacts", [])):
         target = Path(item["target"])
         if not target.exists() and not target.is_symlink():
+            if item.get("previous_backup"):
+                warnings.append(f"Adopted path missing: {target}. Check original backup: {item['previous_backup']}")
+                preserved.append(item)
             continue
+        if not dry_run:
+            checked[target] = _artifact_state(target)
         if not artifact_matches(item):
             warnings.append(f"Preserved modified installed path: {target}")
             preserved.append(item)
@@ -708,7 +766,7 @@ def uninstall(*, dry_run: bool = False) -> dict[str, Any]:
     result = {"changed": False, "dry_run": dry_run, "actions": actions, "warnings": warnings}
     if dry_run:
         return result
-    transaction = _Transaction()
+    transaction = _Transaction(checked)
     path_written = False
     try:
         for item in removable:

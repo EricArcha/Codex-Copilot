@@ -26,29 +26,29 @@ Classify by highest behavioral risk. Counts, interfaces and installation mention
 
 Shared logic includes behavior serving multiple features within one module, like playback state used by several controls.
 
-Reassess level and review obligations when scope, callers or risk change and before acceptance. Even at the same level, recheck all six reasons for L1 and reconcile plan and cumulative budget (§5). Reserve required review.
+Reassess level and review obligations on scope, caller or risk changes and before acceptance. Even at the same level, recheck L1 triggers and reconcile plan and cumulative budget (§5).
 
-Keep one goal, plan and candidate. One engineering review covers the highest actual risk when required. Never split to evade review or caps, or downgrade for quota. Log level changes and reasons. Preserve calls, fixes, evidence and obligations. Resolve missing spec, authorizations and capabilities first. Pause if original sessions cannot meet new requirements.
+Use one plan, candidate and required engineering review at highest risk. Never split to evade caps or review, or downgrade for quota. Log reclassification reasons. Preserve counts, evidence and obligations. Resolve missing spec, permissions and capabilities before proceeding. Pause if original sessions no longer qualify.
 
 ## 2. Read quota
 
-For a plan-only request skip quota and proceed to §3. For L1–L3 execution, including main-only work, run `codex-copilot status --json` at kickoff and before every child dispatch (live account check). Missing JSON is a failed check. Apply these rules in order at every check, including resume:
+Skip for planning only. For all L1–L3 execution run `codex-copilot status --json` at kickoff and before every child dispatch (live account check). Missing JSON means failure. Apply in order, including resume:
 
 1. A hard limit or `ordinary_usage_blocked` true always stops code changes and all dispatches, including review. No approval overrides it. Report the restriction and require a fresh clear check before resuming.
 2. Use `band` even when `band_label` is `stop`. In green proceed. In yellow start or continue within budget, skip optional calls and reserve required review. For unknown retry a sandbox-blocked refresh once with host permission, then record unresolved unknown as yellow. Never use unknown to clear a restriction.
 3. In unblocked red ask before starting or continuing, except when main alone makes a local L1 self-check fix with zero child calls, preserving contracts and shared paths with runnable tests. Every red dispatch requires consent. In unblocked critical always require separate explicit critical consent, warning that work may be interrupted. Never waive required review.
 
-Ask directly in chat with remaining percentages, known reset times, next work and calls left. Offer to continue this task within budget or pause. Without explicit consent pause the affected work. Record the user's decision and covered band in plan.md (at creation if needed). Reuse consent through fixes, review and resume for this task at the approved or safer band. Ask again only for a worse band, increased risk or extra budget. Never extend consent to another task or delivery.
+Ask in chat whether to continue within budget, giving percentages, known resets, next work and remaining calls. Pause pending explicit consent. Log decision and band in plan.md. Reuse through fixes, review and resume only for this task. Renew for worse band, higher risk or extra budget. Delivery stays separate.
 
 Record stops in plan.md when present. Tell the user what remains and when the affected windows reset if known. If a hard limit applies and the reviewer in `review_roles` is an Astra role, add that paid credits cost about four times as much per token for Astra as for Sol, and that `codex-copilot set review-model sol` switches.
 
 ## 3. Plan in the main thread
 
-Read callers, tests, configuration and exports. Reuse matching plans and research. Ask only about material gaps, scope expansion or missing risky permissions. Reuse or simplify first. Add mechanisms only for unmet needs or concrete risks. Preserve functionality, compatibility, safety, recovery and checks.
+Read callers, tests, configuration and exports. Reuse plans, research and working behavior. Resolve material gaps, expansions and risky permissions. L1 needs only plan.md. For L2/L3 agree goal, scope, approach and risks with the user. Freeze decisions in spec.md before plan.md.
 
-- L1 needs only `plan.md`. For L2/L3 resolve outstanding goal, scope, approach and risk decisions with the user, freeze confirmed decisions in `spec.md`, then write `plan.md`.
-- Before splitting or freezing, map essential outcomes to observable checks. Cite accessible original requirements and approved changes by path/section or quote minimal redacted instructions. Check exclusions for lost outcomes. Assign owners and next checks for gaps. Preserve decisive constraints in the spec and log deviations and affected checks in the plan.
-- Keep details, runnable checks and commit points (including baseline, §7) in task files. Link them, briefly summarize steps, call cap, open decisions and first unfinished check. Omit contents unless requested. Proceed within authorization. Planning only: stop after writing.
+Before splitting, map outcomes and exclusions to checks against original requirements and approved changes (link or quote minimally, redact). Log deviations, owners and affected checks. For uncertain reuse, integration or fidelity, first show one check rejects a plausible wrong result. If it passes, fix the check. Run the smallest authorized case through the actual entry before expanding, including within delegated work. Correct direction first. If blocked, record the gap and continue independent work. Small fixes use existing checks.
+
+Keep runnable checks, baseline and commit points (§7) in task files. Link and briefly summarize steps, call cap, open decisions and first unfinished check. Omit details unless requested. Planning only stops here.
 
 ## 4. Dispatch
 
@@ -60,7 +60,7 @@ Use roles by exact name. Read-only children return summaries and never write.
 
 Before counting or dispatching verify role loading and exact model and effort in the executing client’s catalog (`codex debug models` for matching CLI). Reuse while role and client stay unchanged. PATH diagnostics cannot establish Desktop support. Pause unverified calls and explain. Ignore unrelated missing models. Never silently substitute.
 
-Send only assigned steps, checks, constraints, dependencies and scope. Batch related steps. Also give reviewers the candidate hash, original requirements and approved changes (§3), plus any frozen spec and decision log. Ask engineering reviewers to flag concrete omissions even in the spec, unsupported substitutions and avoidable complexity.
+Send assigned steps, checks, boundaries and dependencies. Batch related work subject to §3. Give reviewers the candidate hash, original requirements, approved changes, references, spec and decision log. Require separate goal and engineering conclusions with evidence or gaps in one review.
 
 Compare `git status --porcelain` before and after every read-only child. Stop and report changes. This misses edits within modified files and cannot prove sandbox enforcement. Also compare review trees.
 
@@ -82,13 +82,9 @@ Log quota band and role pins at dispatch in plan.md. Increment only for a call a
 
 ## 6. Accept
 
-Before marking ACCEPTED, recheck changes and callers against §1. For L1 recheck all six reasons and update Review. Reconcile budget and keep open for newly required review. Passing tests cannot replace required independent review of the final candidate.
+At each step, resume or scope change, compare observed user behavior with the request and approved changes (§3). Update that step with evidence, gaps and next check. Explain ambiguous trade-offs in user terms before asking. Reuse evidence only for the same candidate, environment and scope. Recheck affected fixes. Verify behavior at L1, add integration and full suite at L2, failure and recovery at L3. Honor repository and release requirements.
 
-Before requesting sign-off, accepting or handing off, compare the whole authorized user path with the actual candidate. Which requested results remain unproven despite passing steps? What can be omitted without losing requirements or safeguards? Distinguish partial, integrated and formal acceptance. Reconcile plan header and steps with evidence. Retain history and assign gaps. Main may take over after the writer stops. Record why and preserve calls, fixes and original sessions (§5).
-
-Continue authorized independent work within budget. Report review separately. Required gaps keep tasks open. Record optional field observations separately. Revalidate on resume.
-
-Run each step’s check. Apply §7 at planned commit points after checks and review. L1 verifies affected behavior, L2 adds integration and full suite, L3 adds failure and recovery. Honor repository and release requirements. Reuse passing evidence only for the same candidate, environment and scope. Recheck affected changes including fixes.
+Before marking ACCEPTED, signing off or handing off, check the whole authorized user path and callers. Reassess §1, recheck all six reasons at L1 and reconcile Review, budget, steps and evidence. Passing steps cannot replace required independent review of the final candidate. Require both goal and engineering to pass. Report partial results, integration, formal acceptance and optional field observations separately. Assign required gaps and keep open. Main may take over after writer stops. Record why and preserve §5 history.
 
 Without a design checkpoint, main checks the rendered UI changes and affected interactions against requirements and references. For small edits check only the affected area. Reuse valid evidence. Use authorized safe test environments and synthetic or redacted data only. Never change live data. Report gaps, never assume approval.
 
@@ -96,18 +92,16 @@ For independent review freeze via `tools/snapshot.py` per task-files.md. Give re
 
 ## 7. Deliver and archive
 
-Update the same plan. Require separate user authorization per delivery action. Reuse identical verified work without duplicate tasks or review. Revalidate differences per §6.
+Require and record separate authorization for commit, install, push and release. Revalidate differences per §6.
 
-- Commit independent, verified, revertible units within authorization after §6. Group steps sharing review. Never split for commit count, add calls or repeat review for checkpoints.
-- Without commit permission, ask once per task at the first ready unit (this unit or all eligible units). Record request and decision in existing plan. Never re-ask after refusal. Preserve staging and continue allowed work without permission to commit.
-- Before staging or committing inspect the diff, new files and index. Preserve unrelated staging and changes. Clarify inseparable scope first. Verify the commit and remaining changes. Local commit, push and release each need separate permission.
-- Before creating temporary outputs and at pause, handoff or closeout, apply [temporary file rules](references/task-files.md#temporary-files). Before handoff, recheck Git status. Report latest commit or none, pending changes, reasons and risks.
-- Before installing preview changes and protect existing user files. Verify with `doctor` or equivalent.
-- For push verify target and remote result.
-- For release check authorization, version, CI, target and recovery plan, then verify the public result.
-- Separately verify authorization, grantee and least privilege before a first trust grant. Changes to code enforcing trust are L3.
+- Group verified, revertible units sharing review at planned checkpoints. Never split to increase commits or calls. Without permission ask once at first readiness (unit or all eligible units). Log decision, respect refusal and continue authorized work.
+- Inspect diff, new files and index before staging and committing. Preserve unrelated changes and staging. Clarify inseparable scope. Verify commit and remaining changes.
+- Apply [temporary file rules](references/task-files.md#temporary-files) before creating outputs and at pause, handoff or closeout. At handoff report Git status, latest commit, pending changes, reasons and risks.
+- Preview installation, protect user files and verify with `doctor` or equivalent.
+- Verify push target and remote result. For release check version, CI, target, recovery and public result.
+- Before first trust grant verify authorization, grantee and least privilege. Enforcement changes are L3.
 
-For long tasks, suggest handoff once in an update when a major independent phase needs little prior context or context mixups recur despite correction. Explain why and where to resume. Require safe, documented resumption without disrupting diagnosis, validation, reviews or decisions. Respect requests to stay or skip reminders. Continue authorized work without waiting or repeating the suggestion. Only explicit requests trigger handoff.
+For long tasks, suggest handoff once at a self-contained phase boundary or after repeated context errors. Explain why and where to resume. Preserve diagnosis, evidence, reviews and decisions. Respect refusals. Continue authorized work. Only explicit requests trigger handoff.
 
 On acceptance archive per task-files.md.
 
@@ -117,7 +111,8 @@ Suggest Persistent only for long, clear, automatically verifiable goals. Warn of
 
 ## Avoid loops
 
-1. Avoid duplicate checks. Run a required full suite once at final acceptance and once per changed fix round.
-2. Stop after two consecutive real acceptance failures on a step. Write what happened under "Surprises and findings" in plan.md and ask the user. No third attempt. A failure before tests run (permission, path, cache) does not count. Fix the command once and record it in the step.
-3. Use `/compact` at milestones. Start separate tasks only for unrelated goals.
-4. Add a rule only for a recorded real problem. Fix review defects in code first.
+1. When a similar failure recurs or before requesting more calls, compare triggers, affected behavior and root cause. Separate unrelated faults. What confirmed need or safeguard fails without the addition? Remove unnecessary work. Preserve compatibility, safety, recovery and checks. Continue a repeated fix only with fresh evidence, a different approach and a discriminating retest. Otherwise pause it. Never reset limits.
+2. Run a required full suite once at final acceptance and once per changed fix round.
+3. Stop after two consecutive real acceptance failures on a step. Write what happened under "Surprises and findings" in plan.md and ask the user. No third attempt. A failure before tests run (permission, path, cache) does not count. Fix the command once and record it in the step.
+4. Use `/compact` at milestones. Start separate tasks only for unrelated goals.
+5. Add a rule only for a recorded real problem. Fix review defects in code first.

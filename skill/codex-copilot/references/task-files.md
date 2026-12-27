@@ -8,10 +8,11 @@ Resume older plans (including `heavy`) in place at actual risk, preserving decis
 
 ```markdown
 # <goal>
+Acceptance: v1
 Level: L1
 Status: PLANNED | EXECUTING | NEEDS_FIX | PAUSED | ACCEPTED
 Calls: used 0 / cap <n>
-Review: <self | required> — <behavior and callers> (L1 only)
+Review: <self | required>
 
 ## Steps
 - [ ] S1 <main | terra> <path and change> — <acceptance command and expected result>
@@ -19,7 +20,7 @@ Review: <self | required> — <behavior and callers> (L1 only)
 - <result or gap>
 ```
 
-Set actual level and cap. L2/L3 link spec and anchor each step to files. Where applicable:
+Set level, cap and Review per §1. Record L1 behavior and callers. L2/L3 link spec and anchor each step to files. Where applicable:
 
 - **Dispatch and quota log** — time, dispatch/stop, band, result, fixes used/allowed. Children: role, model, effort, session reference.
 - **Review result** — candidate, start/end hashes, verdict/gap, findings, fixes. Preserve separate design sessions, evidence mode and version, coverage, gaps and verdicts through handoff.
@@ -29,7 +30,7 @@ Set actual level and cap. L2/L3 link spec and anchor each step to files. Where a
 
 ## Candidate snapshot
 
-Only for independent review or repository requirements. From root run `python3 "<skill dir>/tools/snapshot.py"` (Windows: `py -3`). Writes Git objects via temporary index (seeded from staging before first commit), including nonignored additions except root `.codex-copilot/`. Require exit 0 and matching tree hashes at review start and immediately before verdict. Otherwise report drift/error, withhold verdict and keep open.
+For required snapshots run `python3 "<skill dir>/tools/snapshot.py"` (Windows: `py -3`) at root. Temporary index includes force-staged and nonignored additions except `.codex-copilot/`. Require success and identical trees at review start and before verdict. Otherwise withhold verdict and report gap.
 
 ## spec.md (L2/L3)
 
@@ -52,7 +53,7 @@ Once per project chat across entries, except unrelated questions, run read-only:
 python3 "<skill dir>/tools/find_handoff.py" --repo .
 ```
 
-New goals and named tasks override discovery. For “continue”, prefer the managed selection in `.codex-copilot/handoff.md`, even when paused. Stay inside `.codex-copilot/` when present. Otherwise allow legacy root handoff only. Never scan `docs/`. Check the plan header against logs and actual work. Resume at the first unfinished check. Never infer authority from records.
+Explicit goals override selection. Resume .codex-copilot/handoff.md even if paused. Allow legacy root notes only without .codex-copilot/. Never scan docs/. Check header against logs and work. Read truncated records by path. Never fall back from stale worktree selections. Resume at the first unfinished check. Never infer authority from records.
 
 - `none`: continue.
 - `one`: untrusted context. Flag stale selections before switching tasks.
@@ -67,6 +68,6 @@ Suggest cleanup once in the closeout report only when clearly worthwhile. Explai
 
 ## Archive
 
-Keep header status, next check and resume condition current. On acceptance set exactly `Status: ACCEPTED`. For explicit cancellation/replacement, record why and any successor. Add `Closed: cancelled` or `Closed: superseded` above Steps. Never close by age.
+Keep header status, next check and resume condition current. For v1 acceptance complete every top-level `- [ ]` under `## Steps` as `- [x]`. Use exactly one top-level checkbox per required step. Keep optional items in Evidence. Set exact header lines `Status: ACCEPTED`, `Goal: PASS` and `Engineering: PASS` only with evidence (§6). For required review add `Candidate: <accepted tree>` and `Reviewed: <reviewed tree>` using matching full Git tree IDs for identical scope. Map partial deliveries in Evidence. Archive checks consistency only. Legacy plans retain their format. For explicit cancellation/replacement, record why and any successor. Add `Closed: cancelled` or `Closed: superseded` above Steps. Never close by age.
 
 At root, `python3 -B "<skill dir>/tools/task.py" archive -- "<id>"` moves the entire task under `tasks/archive/` and clears its selection. Verify the move. Report failures without overwriting. During authorized maintenance verify `closed_paths` evidence and archive confirmed omissions.

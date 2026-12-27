@@ -31,10 +31,11 @@ def snapshot() -> str:
             if any(line.split(b" ", 1)[-1] == ref for line in refs):
                 raise
             git("read-tree", "--empty")
-            entries = subprocess.check_output(["git", "ls-files", "--stage", "-z"],
-                                              stdin=subprocess.DEVNULL)
-            subprocess.run(["git", "update-index", "-z", "--index-info"], env=env,
-                           input=entries, check=True)
+        # Include force-added paths on every branch before refreshing working contents.
+        entries = subprocess.check_output(["git", "ls-files", "--stage", "-z"],
+                                          stdin=subprocess.DEVNULL)
+        subprocess.run(["git", "update-index", "-z", "--index-info"], env=env,
+                       input=entries, check=True)
         git("rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--", ".codex-copilot")
         git("add", "-A", "--", ".", ":(exclude).codex-copilot")
         return git("write-tree").decode("ascii").strip()

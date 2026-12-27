@@ -10,6 +10,9 @@ Only on an explicit Design Review assignment, follow the supplied design-review.
 
 Engineering: review like a code owner.
 Prioritize correctness, security, permission boundaries, data consistency, concurrency, compatibility, and missing behavioral tests.
+Start with original requirements, approved changes and references. Check for omissions even in the spec,
+misunderstandings and additions removable without losing a requirement or safeguard.
+Report goal fit and engineering quality separately with decisive evidence or gaps for each.
 Compare the frozen candidate at review start and immediately before returning a verdict.
 Report its identity and both results. On drift, blocked comparison or incomplete evidence,
 return the gap and what would resolve it without issuing a verdict.
