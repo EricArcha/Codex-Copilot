@@ -47,27 +47,20 @@ earlier versions of this file.
 
 - The manifest uses schema 2; schema 1 manifests remain readable. Installation
   is transactional. Failed upgrades roll back and keep recovery evidence.
-- The installer never overwrites unknown files or replaces a whole Codex
-  configuration. Uninstall restores managed settings only if they still
-  hold the installed value. Copilot leaves `service_tier` and the user's
-  subagent concurrency limit untouched, even with old install records. Files the user
-  modified are kept with a recovery manifest in `~/.codex-copilot` (or
-  `CODEX_COPILOT_STATE_DIR`).
+- Since 2.9.0, install, repair, upgrade and uninstall never create, back up,
+  change or restore Codex `config.toml`. Earlier settings stay as they are.
+  Keep them or change them in Codex. Old configuration history is ignored.
+  Doctor checks TOML syntax separately from installation integrity.
+  Its `config_checks` array stays empty for compatibility.
+- Unknown files are protected. Modified installed files are kept with a
+  recovery manifest in `~/.codex-copilot` (or `CODEX_COPILOT_STATE_DIR`).
 - The installer manages three Skill entries and five roles
   (`copilot_scout`, `copilot_terra_worker`, `copilot_reviewer`,
   `copilot_astra_reviewer`, `copilot_astra_final_reviewer`). Copy and symlink
   modes and the Skill-only install remain available. Installing through npx
   always copies, because the npm cache is temporary; symlink mode needs a
   checkout.
-- Required settings are the Luna High subagent defaults and `features.fast_mode = false`.
-  From 2.8.1, leave `agents.max_concurrent_threads_per_session` unset or choose
-  any supported value. If an older install set 3, you can change or remove it.
-  `features.multi_agent` is no longer managed: Codex deprecates it, so an
-  upgrade leaves the key as it is until uninstall restores what Copilot
-  changed.
-- On upgrade, a retired role file the user edited is kept with a notice
-  instead of aborting the upgrade. Retired config keys move to
-  `retired_config_changes` in the manifest. The same uninstall rules apply.
+- A retired role file edited by the user is kept with a notice.
 
 ## Review settings on upgrade
 

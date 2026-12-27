@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-2.8.1-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-2.9.0-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -50,7 +50,7 @@ npx codex-copilot@latest install
 codex-copilot doctor --json
 ```
 
-看到 `"ok": true` 和 `"installation_state": "complete"` 就成了。如果终端还找不到 `codex-copilot`，安装器会打印启动器的完整路径。它默认不改你的 `PATH`（仅 Windows 支持 `--add-to-path`），也不会动不属于它的设置。
+看到 `"ok": true` 和 `"installation_state": "complete"` 就成了。如果终端还找不到 `codex-copilot`，安装器会打印启动器的完整路径。它默认不改你的 `PATH`（仅 Windows 支持 `--add-to-path`），安装和升级不会写入 `config.toml`，旧版曾设置的值也会保留。
 
 ## 试一次
 
@@ -91,7 +91,7 @@ Copilot 会对照你的原始要求检查计划和实际成果。例如，要求
 | `codex-copilot status --json` | 实时读取当前账号，查看额度窗口、当前档位，以及谁来审查。 |
 | `codex-copilot set review-model auto\|sol\|astra` | 默认 `auto` 在 Plus、Pro 系列和 Business（`business`）用 Astra，其他或未知套餐用 Sol。手动选择仅对当前账号生效，读写时需实时确认账号。旧全局设置保留但不再生效，请按账号重新设置。用 `auto` 清除当前账号的选择。 |
 | `codex-copilot install` | 安装或升级。用 `npx codex-copilot@latest install` 运行，或在源码目录里运行。 |
-| `codex-copilot uninstall` | 移除受管文件，并还原你没改过的设置。 |
+| `codex-copilot uninstall` | 移除受管文件并恢复接管的原件，保留 Codex 全局设置。 |
 
 ## 怎么工作
 
@@ -124,7 +124,7 @@ Copilot 会对照你的原始要求检查计划和实际成果。例如，要求
 
 ## 升级与卸载
 
-先结束或放弃正在跑的 1.x 受管任务——它们在 2.0 下无法继续。设置在第一次使用时自动迁移，退役的角色会被移除（你改过的文件保留），旧的 `~/.codex-copilot` 数据留在磁盘上。细节见[安装与排查](skill/codex-copilot/references/install.md)。
+先结束或放弃正在跑的 1.x 受管任务——它们在 2.0 下无法继续。Copilot 自身偏好在第一次使用时自动迁移，退役的角色会被移除（你改过的文件保留），旧的 `~/.codex-copilot` 数据留在磁盘上。细节见[安装与排查](skill/codex-copilot/references/install.md)。
 
 再运行一次 `npx codex-copilot@latest install`，或在更新后的源码目录运行 `python3 bin/codex-copilot.py install`。本版首次成功记录额度时会把本地额度库从 v0 事务迁移到 v2，逐项保留已知限制。旧版 2.0.0 无法读取 v2，请同步更新使用同一状态目录的副本。迁移失败时保留旧库，暂停派单并检查诊断，不要删除数据库。
 
@@ -138,6 +138,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
+| 2026-12-28 | **2.9.0** | 安装、升级和卸载不再写入 Codex 全局配置，现有设置保持原样。 |
 | 2026-12-28 | **2.8.1** | 由用户决定 Codex 子代理并发上限。安装、升级和卸载均保留当前设置，任务调用预算不变。 |
 | 2026-12-28 | **2.8.0** | 批量开发前先验高风险用户路径。支持长计划、显式跨工作树接续和归档前验收一致性检查。 |
 | 2026-12-27 | **2.7.1** | 仅在清理本次任务的临时文件确有价值时，收尾提醒一次。移动或删除仍需另行授权。 |

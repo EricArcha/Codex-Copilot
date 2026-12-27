@@ -341,13 +341,12 @@ class NativeInstallTests(unittest.TestCase):
             preview = installer.install(dry_run=True)
             self.assertEqual(tomllib.loads((Path(os.environ["CODEX_HOME"]) / "agents/copilot-reviewer.toml").read_text(encoding="utf-8"))["model"], "gpt-6.1-sol")
             self.assertTrue(installer.install(expected_plan_token=preview["plan_token"])["changed"])
-            self.assertEqual(config.read_bytes(), before.replace(
-                b'default_subagent_reasoning_effort = "low"', b'default_subagent_reasoning_effort = "high"'))
+            self.assertEqual(config.read_bytes(), before)
             self.assertFalse(installer.install()["changed"])
             installer.uninstall()
             restored = tomllib.loads(config.read_text(encoding="utf-8"))
             self.assertEqual(restored["model"], "user-choice")
-            self.assertNotIn("default_subagent_reasoning_effort", restored.get("agents", {}))
+            self.assertEqual(config.read_bytes(), before)
 
     def test_v120_model_upgrade_rejects_drift_and_rolls_back_failure(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
@@ -395,8 +394,7 @@ class NativeInstallTests(unittest.TestCase):
             self.assertFalse(terra.exists())
             self.assertTrue(installer.install(expected_plan_token=preview["plan_token"])["changed"])
             self.assertEqual(installer.load_manifest()["version"], VERSION)
-            self.assertEqual(config.read_bytes(), config_before.replace(
-                b'default_subagent_reasoning_effort = "low"', b'default_subagent_reasoning_effort = "high"'))
+            self.assertEqual(config.read_bytes(), config_before)
             self.assertTrue(all(installer.artifact_matches(a) for a in installer.load_manifest()["artifacts"]))
             self.assertFalse(installer.install()["changed"])
             installer.uninstall()
@@ -650,7 +648,7 @@ class NativeInstallTests(unittest.TestCase):
             self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["service_tier"], "custom")
             self.assertIn("中文", config.read_text(encoding="utf-8"))
 
-    def test_doctor_installation_states_and_managed_config_drift(self):
+    def test_doctor_installation_states_ignore_user_settings(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)), patch(
             "codex_copilot.cli.shutil.which", return_value=None
         ), patch("codex_copilot.cli.get_quota", return_value=unknown_snapshot("unavailable")):
@@ -662,8 +660,8 @@ class NativeInstallTests(unittest.TestCase):
             config = Path(os.environ["CODEX_HOME"]) / "config.toml"
             config.write_text('service_tier = "custom"\n', encoding="utf-8")
             result = doctor()
-            self.assertEqual(result["installation_state"], "incomplete")
-            self.assertFalse(result["ok"])
+            self.assertEqual(result["installation_state"], "complete")
+            self.assertFalse(result["config_checks"])
 
     @unittest.skipUnless(os.name == "nt", "Windows launcher integration")
     def test_cmd_launcher_arguments_unicode_and_exit_code(self):

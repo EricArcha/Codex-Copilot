@@ -13,7 +13,6 @@ from tests.platform_support import require_symlinks
 
 from codex_copilot.cli import _status_text, doctor, main
 from codex_copilot.installer import (
-    CONFIG_UPDATES,
     IMPLICIT_INVOCATION_RELOAD_NOTICE,
     RESTART_NOTICE,
     SYMLINK_RISK_WARNING,
@@ -98,19 +97,16 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertIn(SYMLINK_RISK_WARNING, stderr.getvalue())
 
-    def test_install_dry_run_shows_managed_config_changes(self):
+    def test_install_dry_run_omits_global_settings(self):
         with tempfile.TemporaryDirectory() as temp:
             env = self.environment(temp)
             stdout, stderr = StringIO(), StringIO()
             with patch.dict(os.environ, env, clear=False), redirect_stdout(stdout), redirect_stderr(stderr):
                 code = main(["install", "--dry-run"])
             self.assertEqual(code, 0)
-            self.assertIn("Managed settings", stdout.getvalue())
-            self.assertNotIn("max_concurrent_threads_per_session", stdout.getvalue())
-            self.assertNotIn("features.multi_agent", stdout.getvalue())
-            self.assertIn("Configuration backup directory", stdout.getvalue())
-            for path in CONFIG_UPDATES:
-                self.assertIn(path, stdout.getvalue())
+            self.assertNotIn("Managed settings", stdout.getvalue())
+            self.assertNotIn("config.toml", stdout.getvalue())
+            self.assertNotIn("Configuration backup", stdout.getvalue())
             self.assertFalse(Path(env["CODEX_COPILOT_STATE_DIR"]).exists())
 
     def test_install_refuses_non_interactive_without_yes(self):
@@ -130,9 +126,9 @@ class CliTests(unittest.TestCase):
                 first_out, first_err = StringIO(), StringIO()
                 with redirect_stdout(first_out), redirect_stderr(first_err):
                     self.assertEqual(main(["install", "--yes"]), 0)
-                self.assertIn("Managed settings", first_out.getvalue())
+                self.assertNotIn("Managed settings", first_out.getvalue())
                 self.assertEqual(first_err.getvalue().count(RESTART_NOTICE), 1)
-                self.assertTrue((Path(env["CODEX_HOME"]) / "config.toml").exists())
+                self.assertFalse((Path(env["CODEX_HOME"]) / "config.toml").exists())
 
                 second_out, second_err = StringIO(), StringIO()
                 with redirect_stdout(second_out), redirect_stderr(second_err):

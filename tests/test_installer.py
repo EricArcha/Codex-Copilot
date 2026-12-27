@@ -34,6 +34,42 @@ class InstallerTests(unittest.TestCase):
             "CODEX_COPILOT_STATE_DIR": str(base / ".codex-copilot"),
         }
 
+    def test_config_cannot_be_a_retired_artifact(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
+            install()
+            config = installer.codex_home() / "config.toml"
+            config.write_text("model = 'mine'\n")
+            manifest = load_manifest()
+            manifest["version"] = "2.8.1"
+            manifest["artifacts"].append({"kind": "agent", "target": str(config),
+                                          "fingerprint": installer.artifact_fingerprint(config)})
+            installer.manifest_path().write_text(json.dumps(manifest))
+            before = config.stat()
+            for action in (install, uninstall):
+                for dry_run in (True, False):
+                    with self.assertRaisesRegex(InstallError, "config.toml"):
+                        action(dry_run=dry_run)
+            with patch.dict(os.environ, CODEX_HOME=str(Path(temp) / "different")):
+                with self.assertRaisesRegex(InstallError, "config.toml"):
+                    uninstall()
+            self.assertEqual(config.read_text(), "model = 'mine'\n")
+            self.assertEqual(config.stat().st_ino, before.st_ino)
+            self.assertEqual(config.stat().st_mtime_ns, before.st_mtime_ns)
+
+    def test_config_path_cannot_be_occupied_by_installation(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
+            config = installer.codex_home() / "config.toml"
+            require_symlinks(self, temp)
+            alias = Path(temp) / "alias"
+            alias.symlink_to(config.parent, target_is_directory=True)
+            for target in (config, config / "runtime", config.parent, alias / "CONFIG.toml"):
+                with patch.dict(os.environ, CODEX_COPILOT_SHARE_DIR=str(target)):
+                    for dry_run in (True, False):
+                        with self.assertRaisesRegex(InstallError, "config.toml"):
+                            install(dry_run=dry_run)
+                        self.assertFalse(config.exists())
+                        self.assertFalse(installer.manifest_path().exists())
+
     def test_repository_root_non_product_files_are_not_installed(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
             install()
@@ -61,7 +97,7 @@ class InstallerTests(unittest.TestCase):
                 parsed = tomllib.loads(config.read_text())
                 self.assertEqual(parsed["model"], "gpt-5.6-sol")
                 self.assertNotIn("multi_agent", parsed.get("features", {}))
-                self.assertEqual(parsed["agents"]["default_subagent_model"], "gpt-6-luna")
+                self.assertEqual(config.read_text(), original)
                 skill = Path(env["CODEX_COPILOT_SKILLS_HOME"]) / "codex-copilot"
                 self.assertTrue(skill.is_dir())
                 self.assertFalse(skill.is_symlink())
@@ -111,7 +147,7 @@ class InstallerTests(unittest.TestCase):
 
             install(implicit_invocation="off")
             config = Path(os.environ["CODEX_HOME"]) / "config.toml"
-            before = config.read_bytes()
+            self.assertFalse(config.exists())
             with patch.object(installer, "repo_root", return_value=candidate):
                 cli = candidate / "src" / "codex_copilot" / "cli.py"
                 with cli.open("ab") as update:
@@ -146,19 +182,14 @@ class InstallerTests(unittest.TestCase):
                 self.assertIn(IMPLICIT_INVOCATION_RELOAD_NOTICE, repaired["warnings"])
                 self.assertNotIn(RESTART_NOTICE, repaired["warnings"])
                 self.assertIn("allow_implicit_invocation: true", self.policy().read_text(encoding="utf-8"))
-            self.assertEqual(config.read_bytes(), before)
+            self.assertFalse(config.exists())
 
     def test_install_rejects_an_obsolete_confirmed_plan(self):
-        with tempfile.TemporaryDirectory() as temp:
-            env = self.environment(temp)
-            config = Path(env["CODEX_HOME"]) / "config.toml"
-            config.parent.mkdir(parents=True)
-            with patch.dict(os.environ, env, clear=False):
-                preview = install(dry_run=True)
-                config.write_text('model = "changed-after-preview"\n')
-                with self.assertRaises(InstallError):
-                    install(expected_plan_token=preview["plan_token"])
-                self.assertFalse(Path(env["CODEX_COPILOT_STATE_DIR"]).exists())
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
+            preview = install(dry_run=True, implicit_invocation="off")
+            with self.assertRaisesRegex(InstallError, "plan changed"):
+                install(expected_plan_token=preview["plan_token"], implicit_invocation="on")
+            self.assertFalse(installer.manifest_path().exists())
 
     def test_symlink_mode_warns_and_can_be_replaced_by_copy(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -188,17 +219,7 @@ class InstallerTests(unittest.TestCase):
                 with self.assertRaises(InstallError):
                     install()
 
-    def test_uninstall_preserves_user_changed_managed_value(self):
-        with tempfile.TemporaryDirectory() as temp:
-            env = self.environment(temp)
-            with patch.dict(os.environ, env, clear=False):
-                install(mode="copy")
-                config = Path(env["CODEX_HOME"]) / "config.toml"
-                config.write_text('model = "custom"\n' + config.read_text())
-                result = uninstall()
-                self.assertEqual(tomllib.loads(config.read_text())["model"], "custom")
-
-    def test_uninstall_restores_config_after_the_installed_skill_was_deleted(self):
+    def test_uninstall_preserves_config_after_the_installed_skill_was_deleted(self):
         with tempfile.TemporaryDirectory() as temp:
             env = self.environment(temp)
             config = Path(env["CODEX_HOME"]) / "config.toml"
@@ -212,8 +233,8 @@ class InstallerTests(unittest.TestCase):
                 self.assertTrue(result["changed"])
                 restored = tomllib.loads(config.read_text())
                 self.assertEqual(restored["model"], "gpt-5.6-sol")
-                self.assertEqual(restored.get("features"), {})
-                self.assertEqual(restored.get("agents"), {})
+                self.assertNotIn("features", restored)
+                self.assertNotIn("agents", restored)
 
     def test_old_manifest_is_not_current_when_a_new_agent_is_required(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -227,9 +248,8 @@ class InstallerTests(unittest.TestCase):
                 manifest["artifacts"] = [
                     item for item in manifest["artifacts"] if item["target"] != astra_target
                 ]
-                config = tomllib.loads((Path(env["CODEX_HOME"]) / "config.toml").read_text())
                 self.assertIn("copilot-astra-reviewer.toml", AGENT_FILES)
-                self.assertFalse(_is_current_install(manifest, "copy", config))
+                self.assertFalse(_is_current_install(manifest, "copy", manifest["implicit_invocation"]))
 
     def test_upgrade_removes_unmodified_retired_roles_and_preserves_user_edits(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
@@ -275,29 +295,6 @@ class InstallerTests(unittest.TestCase):
                 self.assertFalse((agents / name).exists())
             self.assertIn("# user edit", edited.read_text(encoding="utf-8"))
 
-    def test_upgrade_retires_multi_agent_without_touching_the_user_value(self):
-        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
-            install()
-            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
-            text = config.read_text(encoding="utf-8").replace(
-                "fast_mode = false", "fast_mode = false\nmulti_agent = false")
-            config.write_text(text, encoding="utf-8")
-            manifest = load_manifest()
-            assert manifest is not None
-            manifest["config_changes"].append({"path": "features.multi_agent", "installed_value": True,
-                                               "previous_present": False, "previous_value": None})
-            manifest["version"] = "1.9.0"
-            installer.manifest_path().write_text(json.dumps(manifest), encoding="utf-8")
-
-            self.assertTrue(install()["changed"])
-            updated = load_manifest()
-            assert updated is not None
-            self.assertFalse(any(c["path"] == "features.multi_agent" for c in updated["config_changes"]))
-            self.assertTrue(any(c["path"] == "features.multi_agent" for c in updated["retired_config_changes"]))
-            self.assertIn("multi_agent = false", config.read_text(encoding="utf-8"))
-            uninstall()
-            self.assertIn("multi_agent = false", config.read_text(encoding="utf-8"))
-
     def legacy_manifest(self, changes):
         manifest = load_manifest()
         assert manifest is not None
@@ -305,30 +302,11 @@ class InstallerTests(unittest.TestCase):
         manifest["version"] = "1.9.0"
         installer.manifest_path().write_text(json.dumps(manifest), encoding="utf-8")
 
-    def test_direct_uninstall_uses_legacy_active_keys_and_leaves_user_tier(self):
-        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
-            install()
-            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
-            extra = 'model = "B"\nmodel_reasoning_effort = "high"\nservice_tier = "default"\n'
-            config.write_text(extra + config.read_text().replace("fast_mode = false",
-                              "fast_mode = false\nmulti_agent = true"))
-            self.legacy_manifest([dict(path=key, installed_value=now, previous_present=before is not None,
-                                       previous_value=before) for key, now, before in [
-                ("features.multi_agent", True, False), ("model", "B", "mine"),
-                ("model_reasoning_effort", "high", None), ("service_tier", "default", "fast")]])
-            uninstall()
-            values = tomllib.loads(config.read_text())
-            self.assertEqual(values["model"], "mine")
-            self.assertFalse(values["features"]["multi_agent"])
-            self.assertNotIn("model_reasoning_effort", values)
-            self.assertEqual(values["service_tier"], "default")
-            self.assertFalse(installer.manifest_path().exists())
-
     def test_upgrade_user_reselects_previous_model_and_residue_does_not_restore_twice(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
             install()
             config = Path(os.environ["CODEX_HOME"]) / "config.toml"
-            config.write_text('model = "B"\n' + config.read_text())
+            config.write_text('model = "B"\n')
             self.legacy_manifest([dict(path="model", installed_value="B", previous_present=True, previous_value="mine")])
             manifest = load_manifest()
             manifest["retired_config_changes"] = [dict(path="model", installed_value="A",
@@ -345,58 +323,6 @@ class InstallerTests(unittest.TestCase):
             config.write_text(config.read_text().replace('"A"', '"B"'))
             uninstall()
             self.assertEqual(tomllib.loads(config.read_text())["model"], "B")
-
-    def test_uninstall_removes_a_retired_1x_key_the_user_did_not_have(self):
-        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
-            install()
-            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
-            config.write_text(config.read_text(encoding="utf-8").replace(
-                "fast_mode = false", "fast_mode = false\nmulti_agent = true"), encoding="utf-8")
-            self.legacy_manifest([{"path": "features.multi_agent", "installed_value": True,
-                                   "previous_present": False, "previous_value": None}])
-            install()
-            self.assertIn("multi_agent = true", config.read_text(encoding="utf-8"))
-            uninstall()
-            self.assertNotIn("multi_agent", tomllib.loads(config.read_text(encoding="utf-8")).get("features", {}))
-
-    def test_uninstall_restores_a_retired_1x_key_the_user_had_set(self):
-        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
-            install()
-            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
-            config.write_text(config.read_text(encoding="utf-8").replace(
-                "fast_mode = false", "fast_mode = false\nmulti_agent = true"), encoding="utf-8")
-            self.legacy_manifest([{"path": "features.multi_agent", "installed_value": True,
-                                   "previous_present": True, "previous_value": False}])
-            install()
-            uninstall()
-            self.assertIs(tomllib.loads(config.read_text(encoding="utf-8"))["features"]["multi_agent"], False)
-
-    def test_uninstall_restores_a_retired_1x_default_model_change(self):
-        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
-            install()
-            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
-            config.write_text('model = "legacy-default"\n' + config.read_text(encoding="utf-8"), encoding="utf-8")
-            self.legacy_manifest([{"path": "model", "installed_value": "legacy-default",
-                                   "previous_present": True, "previous_value": "user-original"}])
-            install()
-            self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["model"], "legacy-default")
-            uninstall()
-            self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["model"], "user-original")
-
-    def test_uninstall_keeps_a_retired_key_edited_after_the_upgrade(self):
-        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
-            install()
-            config = Path(os.environ["CODEX_HOME"]) / "config.toml"
-            config.write_text(config.read_text(encoding="utf-8").replace(
-                "fast_mode = false", "fast_mode = false\nmulti_agent = true"), encoding="utf-8")
-            self.legacy_manifest([{"path": "features.multi_agent", "installed_value": True,
-                                   "previous_present": False, "previous_value": None}])
-            install()
-            config.write_text(config.read_text(encoding="utf-8").replace(
-                "multi_agent = true", "multi_agent = false"), encoding="utf-8")
-            result = uninstall()
-            self.assertIs(tomllib.loads(config.read_text(encoding="utf-8"))["features"]["multi_agent"], False)
-            self.assertTrue(any("features.multi_agent" in warning for warning in result["warnings"]))
 
     def policy(self):
         return (Path(os.environ["CODEX_COPILOT_SKILLS_HOME"]) /
@@ -522,7 +448,7 @@ class InstallerTests(unittest.TestCase):
                 manifest_file = Path(os.environ["CODEX_COPILOT_STATE_DIR"]) / "install.json"
                 original_manifest = manifest_file.read_bytes()
                 config = Path(os.environ["CODEX_HOME"]) / "config.toml"
-                original_config = config.read_bytes()
+                self.assertFalse(config.exists())
                 policy_source = source / "skill/codex-copilot/agents/openai.yaml"
                 original_policy = policy_source.read_text(encoding="utf-8")
                 line = "  allow_implicit_invocation: false"
@@ -532,7 +458,7 @@ class InstallerTests(unittest.TestCase):
                         with self.assertRaisesRegex(InstallError, "policy"):
                             install(implicit_invocation="on")
                         self.assertEqual(manifest_file.read_bytes(), original_manifest)
-                        self.assertEqual(config.read_bytes(), original_config)
+                        self.assertFalse(config.exists())
                         self.assertTrue(all(artifact_matches(a) for a in load_manifest()["artifacts"]))
                         self.assertIn(line, self.policy().read_text(encoding="utf-8"))
 

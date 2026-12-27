@@ -3,6 +3,14 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [2.9.0] - 2026-12-28
+
+- Stop managing Codex global settings. Install, upgrade, repair and uninstall
+  leave config.toml untouched, including values set by previous releases.
+  Keep any existing choices or change them in Codex. Doctor still reports
+  invalid TOML without enforcing model, effort or speed choices.
+- Copilot's role files, routing, call limits and review policy stay unchanged.
+
 ## [2.8.1] - 2026-12-28
 
 - Leave Codex subagent concurrency to the user. Installation and upgrade

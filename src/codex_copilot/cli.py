@@ -10,13 +10,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from . import VERSION, model_policy
-from .config_edit import parse_toml
-from .config_policy import config_checks
 from .installer import (
     AGENT_FILES,
     SYMLINK_RISK_WARNING,
@@ -41,7 +40,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    install_parser = sub.add_parser("install", help="Install the skill, agents, CLI, and managed config")
+    install_parser = sub.add_parser("install", help="Install the Skills, agents and CLI")
     install_parser.add_argument("--mode", choices=("symlink", "copy"),
                                 help="Installation mode (default: copy)")
     install_parser.add_argument("--dry-run", action="store_true")
@@ -79,25 +78,10 @@ def _print_result(result: dict[str, Any]) -> None:
         print("Done.")
 
 
-def _config_value(change: dict[str, Any], key: str) -> str:
-    if key == "previous_value" and not change["previous_present"]:
-        return "<unset>"
-    return json.dumps(change[key])
-
-
 def _print_install_plan(result: dict[str, Any]) -> None:
     print("Installation plan:")
     for action in result.get("actions", []):
         print(f"  {action}")
-    changes = result.get("config_changes", [])
-    if changes:
-        print(f"Managed settings in {result['config_path']}:")
-        for change in changes:
-            previous = _config_value(change, "previous_value")
-            installed = _config_value(change, "installed_value")
-            suffix = " (unchanged)" if previous == installed else ""
-            print(f"  {change['path']}: {previous} -> {installed}{suffix}")
-    print(f"Configuration backup directory: {result['config_backup_dir']}")
     for warning in result.get("warnings", []):
         print(f"warning: {warning}", file=sys.stderr)
 
@@ -184,11 +168,11 @@ def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
 
     config_path = codex_home() / "config.toml"
     try:
-        config = parse_toml(config_path.read_text(encoding="utf-8") if config_path.exists() else "")
+        if config_path.exists():
+            tomllib.loads(config_path.read_text(encoding="utf-8"))
         add("config", True, str(config_path))
     except (OSError, ValueError) as exc:
         add("config", False, "Codex configuration is unreadable or invalid")
-        config = {}
 
     try:
         manifest = load_manifest()
@@ -220,14 +204,6 @@ def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
         )
         checks[-1]["artifacts"] = artifact_checks
     skill = skills_home() / "codex-copilot" / "SKILL.md"
-    settings = config_checks(config)
-    if manifest:
-        settings_ok = not any(item["blocking"] for item in settings)
-        blocked_keys = [item["key"] for item in settings if item["blocking"]]
-        add("managed_config", settings_ok, "required settings match" if settings_ok else
-            "required settings differ: " + ", ".join(blocked_keys) +
-            "; preview repair from a reviewed source checkout with install --dry-run; "
-            "install only when authorized and verify the repair with doctor --skip-quota --json")
     add("skill", skill.exists(), str(skill))
     symlinked_agents = []
     for name in AGENT_FILES:
@@ -300,10 +276,9 @@ def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
         add("quota", True, quota_detail)
     if manifest and not skill.exists():
         warnings.append(
-            "Codex-Copilot installation residue detected: the Skill is missing, but managed settings may remain. "
-            "Run 'codex-copilot uninstall' to remove managed artifacts and restore eligible settings."
+            "Codex-Copilot installation residue detected. Run 'codex-copilot uninstall' to remove managed artifacts."
         )
-    installation_names = {"manifest", "installation_integrity", "managed_config", "skill", "launcher", "launcher_python_entry", "skill_registration", *AGENT_FILES}
+    installation_names = {"manifest", "installation_integrity", "skill", "launcher", "launcher_python_entry", "skill_registration", *AGENT_FILES}
     complete = bool(manifest) and manifest.get("status") != "uninstall-residue" and all(c["ok"] for c in checks if c["name"] in installation_names)
     residue = bool(manifest) or any((codex_home() / "agents" / name).exists() for name in AGENT_FILES) or executable.exists() or any(not c["ok"] for c in checks if c["name"] == "manifest_read")
     state = "complete" if complete else "incomplete" if residue else "skill-only"
@@ -322,7 +297,7 @@ def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
             "source_state": source_state if intact else "unknown", "source_verified": verified_copy,
             "ok": all(c["ok"] or c.get("severity") == "warning" for c in checks), "installation_state": state,
             "implicit_invocation": (manifest or {}).get("implicit_invocation", "unknown"),
-            "checks": checks, "warnings": warnings, "config_checks": settings,
+            "checks": checks, "warnings": warnings, "config_checks": [],
             "codex_runtime": resolution, "runtime_available": runtime_ok,
             "model_catalog": {"source": "PATH", "available": available is not None, "roles": roles},
             "quota_status": quota_status}
@@ -330,7 +305,7 @@ def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
 
 # Only fixed check names and statuses may leave the machine in share mode.
 _SHARE_CHECKS = frozenset({"platform", "python", "codex", "config", "manifest",
-                           "installation_integrity", "managed_config", "skill",
+                           "installation_integrity", "skill",
                            "launcher", "path", "skill_registration", "model_catalog",
                            "review_model"})
 
@@ -351,10 +326,6 @@ def _human_doctor(result: dict[str, Any]) -> None:
     for check in result["checks"]:
         marker = "WARNING" if check.get("severity") == "warning" else "OK" if check["ok"] else "FAIL"
         print(f"[{marker}] {check['name']}: {check['detail']}")
-    for item in result.get("config_checks", []):
-        if item["blocking"] or (item["impact"] == "preference" and not item["missing"]):
-            print(f"[{item['impact']}] {item['key']}: expected={json.dumps(item['expected'])}, "
-                  f"actual={json.dumps(item['actual'])}, missing={item['missing']}, blocking={item['blocking']}")
     for warning in result.get("warnings", []):
         print(f"warning: {warning}", file=sys.stderr)
 

@@ -3,7 +3,7 @@
 **Plan · build · review, without burning your allowance.** A small Skill for Codex Desktop that hands the tedious parts to cheap child agents and keeps the thinking with you.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![version](https://img.shields.io/badge/version-2.8.1-blue?style=flat-square)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-2.9.0-blue?style=flat-square)](CHANGELOG.md)
 [![python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![dependencies](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -52,7 +52,7 @@ Then check it, and open a fresh chat in Desktop so the Skills reload:
 codex-copilot doctor --json
 ```
 
-Look for `"ok": true` and `"installation_state": "complete"`. The installer prints the launcher's full path if your shell cannot find `codex-copilot` yet. It does not change your `PATH` unless you pass `--add-to-path` on Windows, and it never edits settings it does not own.
+Look for `"ok": true` and `"installation_state": "complete"`. The installer prints the launcher's full path if your shell cannot find `codex-copilot` yet. It does not change your `PATH` unless you pass `--add-to-path` on Windows, and it leaves `config.toml` untouched, including settings from older installations.
 
 ## Try it
 
@@ -104,7 +104,7 @@ Five, and that is on purpose.
 | `codex-copilot status --json` | Read the active account live. Show quota windows, the current band, and who reviews. |
 | `codex-copilot set review-model auto\|sol\|astra` | With `auto`, Plus, Pro variants and Business (`business`) use Astra. Other or unknown plans use Sol. Manual choices apply to the current account. This command requires live account verification. Old global choices stay on disk but are ignored. Set them again per account. Use `auto` to clear one override. |
 | `codex-copilot install` | Install or upgrade. Run it as `npx codex-copilot@latest install`, or from a checkout. |
-| `codex-copilot uninstall` | Remove managed files and restore settings you did not change. |
+| `codex-copilot uninstall` | Remove managed files and restore adopted originals. Leave Codex settings unchanged. |
 
 ## How it works
 
@@ -137,7 +137,7 @@ Without a design checkpoint, the main agent checks the affected UI in the render
 
 ## Upgrade and uninstall
 
-Finish or abandon any running 1.x managed task first — it cannot continue under 2.0. Settings migrate on first use, retired roles are removed unless you edited them, and your old `~/.codex-copilot` data stays on disk. Details in [install and troubleshooting](skill/codex-copilot/references/install.md).
+Finish or abandon any running 1.x managed task first — it cannot continue under 2.0. Copilot preferences migrate on first use, retired roles are removed unless you edited them, and your old `~/.codex-copilot` data stays on disk. Details in [install and troubleshooting](skill/codex-copilot/references/install.md).
 
 Run `npx codex-copilot@latest install` again, or `python3 bin/codex-copilot.py install` from an updated checkout. The first successful quota recording transactionally upgrades the local quota database from v0 to v2, preserving known restrictions separately. Older 2.0.0 readers cannot use v2. Update all copies sharing a state directory. If migration fails, keep the old database, pause dispatch and inspect diagnostics.
 
@@ -151,6 +151,7 @@ codex-copilot uninstall
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-28 | **2.9.0** | Install, upgrade and uninstall leave global Codex settings untouched. |
 | 2026-12-28 | **2.8.1** | Leave Codex subagent concurrency to the user across install, upgrade and uninstall. Task call budgets stay unchanged. |
 | 2026-12-28 | **2.8.0** | Check a risky user path before scaling up. Resume long plans across explicitly selected worktrees and check acceptance records before archive. |
 | 2026-12-27 | **2.7.1** | Suggest cleanup once at closeout only when removing temporary files from this task would help. Moving or deleting still requires separate approval. |

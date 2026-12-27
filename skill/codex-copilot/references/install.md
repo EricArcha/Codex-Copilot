@@ -16,10 +16,10 @@ Finish or abandon 1.x runs before upgrading. Preserve execution.sqlite3, edited 
 
 ## Diagnose
 
-Check installation_state, checks and config_checks with codex-copilot doctor --skip-quota --json. Report failing keys. Verify dispatch separately per §4. Inspect quota windows via codex-copilot status --refresh --json. Migration warnings may accompany valid JSON.
+Check installation_state and checks with codex-copilot doctor --skip-quota --json. The config check reports readability and TOML syntax only. config_checks stays empty for compatibility. Verify dispatch separately per §4. Inspect quota windows via codex-copilot status --refresh --json. Migration warnings may accompany valid JSON.
 
 Use `codex-copilot set review-model auto|sol|astra` per verified account. Reapply old global choices. Auto clears overrides and selects Astra for Plus, Pro variants and Business (business), Sol otherwise. Astra needs CLI 0.177.1+.
 
 ## Uninstall
 
-Preview codex-copilot uninstall --dry-run before uninstall. Missing launcher? Use npx codex-copilot@latest or a fresh checkout. Only unchanged managed settings revert. Keep modified files and the recovery manifest under ~/.codex-copilot or CODEX_COPILOT_STATE_DIR. On rollback failure report the recovery location and stop until resolved.
+Preview codex-copilot uninstall --dry-run before uninstall. Missing launcher? Use npx codex-copilot@latest or a fresh checkout. Install, upgrade and uninstall leave Codex config.toml untouched, including earlier values. Keep modified files and the recovery manifest under ~/.codex-copilot or CODEX_COPILOT_STATE_DIR. On rollback failure report the recovery location and stop until resolved.

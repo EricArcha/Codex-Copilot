@@ -1,5 +1,21 @@
 # Verification evidence
 
+## 2026-12-28 — Leave global Codex configuration untouched
+
+On 2.8.1 an isolated fresh install created config.toml and proposed writing
+agent defaults and Fast mode over user choices. Direct uninstall of an old
+manifest could remove the current model and multi-agent setting when they
+matched historical values. The user requested full retirement of global
+settings management. Check actual file identity, contents and timestamps
+across install, repair, failure and uninstall, including old records.
+The configuration syntax check remains read-only. The installer still owns
+its role files, Skill policies, launcher, runtime and private state.
+
+Independent review reproduced a second route: a malformed old manifest
+listed config.toml as an obsolete agent, so upgrade and uninstall proposed
+removing it. An overridden share directory could also occupy the missing
+configuration path. Reject overlapping targets before any transaction.
+
 ## 2026-12-28 — User-controlled subagent concurrency
 
 The 2.8.0 preview proposed changing a user's limit from 6 to 3, blocking

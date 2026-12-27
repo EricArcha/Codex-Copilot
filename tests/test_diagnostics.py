@@ -45,41 +45,59 @@ class InstallationDiagnosticsTests(unittest.TestCase):
         installer.uninstall()
         self.assertIn('service_tier = "default"', self.config.read_text(encoding="utf-8"))
 
-    def test_unset_user_settings_are_not_created(self):
-        self.config.write_text("", encoding="utf-8")
+    def test_missing_config_is_never_created(self):
+        self.config.unlink()
         installer.install()
-        self.assertNotIn("service_tier", self.config.read_text(encoding="utf-8"))
-        self.assertNotIn("max_concurrent_threads_per_session", self.config.read_text(encoding="utf-8"))
+        self.assertFalse(self.config.exists())
+        self.assertEqual(self.doctor()["installation_state"], "complete")
+        installer.uninstall()
+        self.assertFalse(self.config.exists())
 
-    def test_concurrency_is_user_owned_through_install_and_uninstall(self):
-        key = "agents.max_concurrent_threads_per_session"
-        self.config.write_text(f"{key} = 6 # user\n")
-        installer.install()
-        self.assertIn(f"{key} = 6 # user\n", self.config.read_text())
-        self.assertNotIn(key, [c["path"] for c in installer.load_manifest()["config_changes"]])
-        self.config.write_text(self.config.read_text().replace("6 # user", "8 # user"))
-        result = self.doctor()
-        self.assertEqual(result["installation_state"], "complete")
-        self.assertNotIn(key, [c["key"] for c in result["config_checks"]])
+    def test_global_settings_are_neither_enforced_nor_backed_up(self):
+        original = (b'model = "custom"\r\n[agents]\r\nmax_concurrent_threads_per_session = 6\r\n'
+                    b'default_subagent_model = "chosen"\r\ndefault_subagent_reasoning_effort = "low"\r\n'
+                    b'[features]\r\nfast_mode = true # keep')
+        self.config.write_bytes(original)
+        before = self.config.stat()
+        preview = installer.install(dry_run=True)
+        self.assertEqual(preview["config_changes"], [])
+        installer.install(expected_plan_token=preview["plan_token"])
+        manifest = installer.load_manifest()
+        self.assertFalse(manifest["config_changes"])
+        self.assertFalse(manifest.get("config_backup"))
+        recovery = Path(manifest["backup_dir"]) / "recovery.json"
+        self.assertNotIn(str(self.config), json.loads(recovery.read_text()))
+        self.assertEqual(self.doctor()["installation_state"], "complete")
         self.assertFalse(installer.install()["changed"])
         installer.uninstall()
-        self.assertIn(f"{key} = 8 # user\n", self.config.read_text())
+        self.assertEqual(self.config.read_bytes(), original)
+        self.assertTrue(os.path.samestat(before, self.config.stat()))
+        self.assertEqual(self.config.stat().st_mtime_ns, before.st_mtime_ns)
 
-    def test_old_concurrency_records_never_restore_an_earlier_value(self):
-        for key, upgrade in (("max_concurrent_threads_per_session", False),
-                             ("max_concurrent_threads_per_session", True), ("max_threads", True)):
-            with self.subTest(key=key, upgrade=upgrade):
-                self.config.write_text(f"[agents]\n{key} = 3\n")
+    def test_old_active_and_retired_keys_are_inert(self):
+        for upgrade in (False, True):
+            with self.subTest(upgrade=upgrade):
                 installer.install()
+                text = ('model = "prior"\n[agents]\nmax_concurrent_threads_per_session = 6\n'
+                        'default_subagent_model = "gpt-6-luna"\ndefault_subagent_reasoning_effort = "high"\n'
+                        '[features]\nfast_mode = false\nmulti_agent = true\n')
+                self.config.write_text(text)
                 manifest = installer.load_manifest()
-                manifest["config_changes"].append(dict(path=f"agents.{key}", previous_present=True,
-                                                       previous_value=2, installed_value=3))
+                manifest["version"] = "2.8.1"
+                def change(key, value):
+                    return dict(path=key, installed_value=value, previous_present=False, previous_value=None)
+                manifest["config_changes"] = [change("agents.default_subagent_model", "gpt-6-luna"),
+                                              change("agents.default_subagent_reasoning_effort", "high"),
+                                              change("features.fast_mode", False)]
+                manifest["retired_config_changes"] = [change("model", "prior"), change("features.multi_agent", True),
+                                                      change("agents.max_concurrent_threads_per_session", 6)]
                 installer.manifest_path().write_text(json.dumps(manifest))
                 if upgrade:
                     self.assertTrue(installer.install()["changed"])
                     self.assertFalse(installer.install()["changed"])
+                    self.assertEqual(self.config.read_text(), text)
                 installer.uninstall()
-                self.assertIn(f"{key} = 3\n", self.config.read_text())
+                self.assertEqual(self.config.read_text(), text)
 
     def test_doctor_can_verify_installation_without_live_quota(self):
         installer.install()
@@ -169,28 +187,10 @@ class InstallationDiagnosticsTests(unittest.TestCase):
             target.write_bytes(target.read_bytes() + b'\n# private instructions\n')
             self.assertFalse(installer.artifact_matches(record))
 
-    def test_legacy_tier_ownership_is_retired_with_original_record(self):
+    def test_failure_restores_legacy_manifest_and_leaves_configuration_untouched(self):
         installer.install()
         manifest = installer.load_manifest()
-        record = {"path": "service_tier", "installed_value": "standard", "previous_present": True,
-                  "previous_value": "original"}
-        manifest["config_changes"].append(record)
-        manifest["version"] = "1.0.0"
-        manifest.pop("retired_config_changes", None)
-        installer.manifest_path().write_text(json.dumps(manifest), encoding="utf-8")
-        before = self.config.read_bytes()
-        self.assertTrue(installer.install()["changed"])
-        updated = installer.load_manifest()
-        self.assertEqual(updated["retired_config_changes"], [record])
-        self.assertFalse(any(c["path"] == "service_tier" for c in updated["config_changes"]))
-        self.assertEqual(self.config.read_bytes(), before)
-        self.assertFalse(installer.install()["changed"])
-        installer.uninstall()
-        self.assertIn('service_tier = "default"', self.config.read_text(encoding="utf-8"))
-
-    def test_retirement_rolls_back_manifest_and_configuration_on_failure(self):
-        installer.install()
-        manifest = installer.load_manifest()
+        manifest["version"] = "2.8.1"
         manifest["config_changes"].append({"path": "service_tier", "installed_value": "standard",
                                            "previous_present": False, "previous_value": None})
         installer.manifest_path().write_text(json.dumps(manifest), encoding="utf-8")
@@ -204,7 +204,7 @@ class InstallationDiagnosticsTests(unittest.TestCase):
             installer.install()
         self.assertEqual((installer.manifest_path().read_bytes(), self.config.read_bytes()), before)
 
-    def test_source_check_precedes_config_write(self):
+    def test_rollback_does_not_revert_a_concurrent_config_edit(self):
         before = self.config.read_text()
         def source_changed(root):
             self.assertEqual(self.config.read_text(), before)
@@ -216,40 +216,6 @@ class InstallationDiagnosticsTests(unittest.TestCase):
         self.assertIn("concurrent = true", self.config.read_text())
         self.assertFalse(installer.share_dir().exists())
 
-    def test_journal_failure_or_edit_during_config_backup_preserves_user_change(self):
-        original = installer._atomic_write
-        for operation in (installer.install, installer.uninstall):
-            if operation == installer.uninstall:
-                installer.install()
-            for fail in (True, False):
-                before = self.config.read_text()
-                edited = before + "# concurrent edit\n"
-                def journal(target, content, *args, **kwargs):
-                    if target.name == "recovery.json" and str(self.config) in json.loads(content):
-                        self.config.write_text(edited)
-                        if fail:
-                            raise OSError("journal unavailable")
-                    return original(target, content, *args, **kwargs)
-                with patch.object(installer, "_atomic_write", journal), self.assertRaisesRegex(
-                        installer.InstallError, "journal unavailable" if fail else "changed while backing up"):
-                    operation()
-                self.assertEqual(self.config.read_text(), edited)
-                self.assertEqual(installer.share_dir().exists(), operation == installer.uninstall)
-
-    def test_rollback_preserves_concurrent_config_edit(self):
-        original = installer._Transaction.text
-        def fail_after_write(tx, target, *args, **kwargs):
-            original(tx, target, *args, **kwargs)
-            if target == self.config:
-                target.write_text(target.read_text() + "\n[concurrent_edit]\nvalue = 2\n")
-                raise OSError("interrupted")
-        with patch.object(installer._Transaction, "text", fail_after_write), self.assertRaisesRegex(
-                installer.InstallError, "Rollback incomplete"):
-            installer.install()
-        self.assertIn("[concurrent_edit]", self.config.read_text())
-        self.assertTrue(list((installer.state_dir() / "backups").glob("*/recovery.json")))
-        self.assertFalse(installer.share_dir().exists())
-
     def test_uninstall_preserves_edit_while_removing_artifacts(self):
         installer.install()
         original = installer._Transaction.remove
@@ -257,12 +223,11 @@ class InstallationDiagnosticsTests(unittest.TestCase):
             original(tx, target)
             if target == installer.share_dir():
                 self.config.write_text(self.config.read_text() + "\n[concurrent_edit]\nvalue = 2\n")
-        with patch.object(installer._Transaction, "remove", concurrent), self.assertRaisesRegex(
-                installer.InstallError, "configuration changed"):
+        with patch.object(installer._Transaction, "remove", concurrent):
             installer.uninstall()
         self.assertIn("[concurrent_edit]", self.config.read_text())
-        self.assertTrue(installer.share_dir().exists())
-        self.assertTrue(installer.manifest_path().exists())
+        self.assertFalse(installer.share_dir().exists())
+        self.assertFalse(installer.manifest_path().exists())
 
     def test_clean_clone_cmd_line_endings_and_product_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -284,51 +249,15 @@ class InstallationDiagnosticsTests(unittest.TestCase):
             (root / "src/extra.txt").write_text("extra")
             self.assertEqual(installer.source_identity(root)["source_state"], "modified")
 
-    def test_required_setting_is_reported_as_blocking_config(self):
+    def test_doctor_reports_invalid_toml_separately_without_repair(self):
+        self.config.write_text("[broken")
         installer.install()
-        self.config.write_text(self.config.read_text(encoding="utf-8").replace("fast_mode = false", "fast_mode = true"), encoding="utf-8")
         result = self.doctor()
-        self.assertEqual(result["installation_state"], "incomplete")
-        blocked = [c for c in result["config_checks"] if c["blocking"]]
-        self.assertEqual([c["key"] for c in blocked], ["features.fast_mode"])
-
-    def test_missing_agent_defaults_are_actionable_and_repair_is_idempotent(self):
-        installer.install()
-        original = self.config.read_text(encoding="utf-8")
-        drifted = original.replace('default_subagent_model = "gpt-6-luna"\n', "").replace(
-            'default_subagent_reasoning_effort = "high"\n', "")
-        drifted += '\n[[skills.config]]\npath = "user-skill"\nenabled = true\n'
-        self.assertNotEqual(original, drifted)
-        self.config.write_text(drifted, encoding="utf-8")
-        result = self.doctor()
-        self.assertEqual(result["installation_state"], "incomplete")
-        self.assertTrue(next(c for c in result["checks"] if c["name"] == "installation_integrity")["ok"])
-        detail = next(c for c in result["checks"] if c["name"] == "managed_config")["detail"]
-        for key in ("agents.default_subagent_model", "agents.default_subagent_reasoning_effort"):
-            self.assertIn(key, detail)
-        self.assertIn("install --dry-run", detail)
-        self.assertIn("only when authorized", detail)
-        installer.install(dry_run=True)
-        self.assertEqual(self.config.read_text(encoding="utf-8"), drifted)
-        installer.install()
-        self.assertEqual(self.doctor()["installation_state"], "complete")
-        self.assertIn('private = "secret"', self.config.read_text(encoding="utf-8"))
-        self.assertIn('path = "user-skill"', self.config.read_text(encoding="utf-8"))
-        self.assertFalse(installer.install()["changed"])
-
-    def test_wrong_scalar_type_does_not_pass_as_equal_setting(self):
-        installer.install()
-        self.config.write_text(self.config.read_text(encoding="utf-8").replace("fast_mode = false", "fast_mode = 0"), encoding="utf-8")
-        self.assertTrue(next(c for c in self.doctor()["config_checks"] if c["key"] == "features.fast_mode")["blocking"])
-
-    def test_multi_agent_key_is_no_longer_managed_or_removed(self):
-        self.config.write_text('private = "secret"\n[features]\nmulti_agent = false\n', encoding="utf-8")
-        installer.install()
-        checks = self.doctor()["config_checks"]
-        self.assertFalse(any(c["key"] == "features.multi_agent" for c in checks))
-        self.assertIn("multi_agent = false", self.config.read_text(encoding="utf-8"))
+        self.assertEqual(result["installation_state"], "complete")
+        self.assertFalse(next(c for c in result["checks"] if c["name"] == "config")["ok"])
+        self.assertFalse(result["config_checks"])
         installer.uninstall()
-        self.assertIn("multi_agent = false", self.config.read_text(encoding="utf-8"))
+        self.assertEqual(self.config.read_text(), "[broken")
 
     def test_doctor_warns_when_astra_review_roles_are_needed_but_missing(self):
         from dataclasses import replace

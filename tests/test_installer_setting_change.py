@@ -67,15 +67,13 @@ class SettingOnlyInstallTests(unittest.TestCase):
             installer.install(implicit_invocation="off", expected_plan_token=preview["plan_token"])
         self.assertEqual(installer.manifest_path().read_bytes(), before)
 
-    def test_changed_config_invalidates_preview_without_overwriting_user_edit(self):
+    def test_global_edit_does_not_invalidate_skill_only_preview(self):
         preview = installer.install(dry_run=True, implicit_invocation="on")
-        self.config.write_text(self.config.read_text(encoding="utf-8") + "# edited after preview\n", encoding="utf-8")
-        edited = self.config.read_bytes()
-        before = installer.manifest_path().read_bytes(), self.policy.read_bytes()
-        with self.assertRaisesRegex(installer.InstallError, "plan changed"):
-            installer.install(implicit_invocation="on", expected_plan_token=preview["plan_token"])
-        self.assertEqual(self.config.read_bytes(), edited)
-        self.assertEqual((installer.manifest_path().read_bytes(), self.policy.read_bytes()), before)
+        edited = "[features]\nfast_mode = true\n"
+        self.config.write_text(edited)
+        result = installer.install(implicit_invocation="on", expected_plan_token=preview["plan_token"])
+        self.assertTrue(result["changed"])
+        self.assertEqual(self.config.read_text(), edited)
 
     def test_modified_skill_is_preserved_and_refused(self):
         self.policy.write_text(self.policy.read_text(encoding="utf-8") + "# user edit\n", encoding="utf-8")
@@ -83,15 +81,6 @@ class SettingOnlyInstallTests(unittest.TestCase):
         with self.assertRaises(installer.InstallError):
             installer.install(implicit_invocation="on")
         self.assertEqual((installer.manifest_path().read_bytes(), self.policy.read_bytes()), before)
-
-    def test_incomplete_config_cannot_use_setting_only_path(self):
-        text = self.config.read_text(encoding="utf-8")
-        self.assertIn("fast_mode = false", text)
-        self.config.write_text(text.replace("fast_mode = false", "fast_mode = true"), encoding="utf-8")
-        before = installer.manifest_path().read_bytes(), self.policy.read_bytes(), self.config.read_bytes()
-        with self.assertRaisesRegex(installer.InstallError, "source checkout outside the installed copy"):
-            installer.install(implicit_invocation="on")
-        self.assertEqual((installer.manifest_path().read_bytes(), self.policy.read_bytes(), self.config.read_bytes()), before)
 
     def test_legacy_manifest_requires_real_upgrade(self):
         record = installer.load_manifest()

@@ -8,20 +8,16 @@ import stat
 import subprocess
 import time
 import uuid
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from . import VERSION
-from .config_edit import apply_updates, parse_toml, restore_updates
 from .paths import SKILL_NAMES, bin_dir, codex_home, repo_root, share_dir, skill_locations, skills_home, state_dir
 from . import model_policy
 from .known_skills import KNOWN_DISTRIBUTION_DIGESTS, KNOWN_SKILL_DIGESTS
 from . import user_path
-from .config_policy import REQUIRED_CONFIG, config_checks
 
 
-CONFIG_UPDATES: dict[str, Any] = REQUIRED_CONFIG
 AGENT_FILES = tuple(role.replace("_", "-") + ".toml" for role in model_policy.ROLE_CONFIGURATION)
 SYMLINK_RISK_WARNING = (
     "WARNING: Codex may reject symlinked custom-agent configuration files and report "
@@ -85,6 +81,22 @@ def _parse_manifest(text: str) -> dict[str, Any]:
     if not valid:
         raise InstallError("Invalid installation manifest fields; preserve the state directory for recovery")
     return manifest
+
+
+def _protect_config(manifest, targets=()) -> None:
+    """Neither an old artifact record nor an override can claim the global config."""
+    def locations(path):
+        # Protect both a symlink entry and its destination on case-insensitive volumes.
+        return {Path(str(p).casefold()) for p in (path.parent.resolve() / path.name, os.path.realpath(path))}
+
+    protected = locations(codex_home() / "config.toml")
+    paths = {manifest_path(), state_dir() / "backups", *targets}
+    if manifest:
+        protected.update(locations(Path(manifest["config_path"])))
+        paths.update(Path(item["target"]) for item in manifest["artifacts"])
+    for path in paths:
+        if any(p.is_relative_to(c) or c.is_relative_to(p) for p in locations(path) for c in protected):
+            raise InstallError(f"Installation target overlaps Codex config.toml: {path}")
 
 
 def _atomic_write(path: Path, content: str, mode: int | None = None) -> None:
@@ -269,14 +281,10 @@ def launcher_ready(path: Path) -> bool:
     return path.is_file() and (os.name == "nt" or os.access(path, os.X_OK))
 
 
-def _is_current_install(manifest: dict[str, Any] | None, mode: str, config: dict[str, Any], implicit_invocation: str = "off") -> bool:
+def _is_current_install(manifest: dict[str, Any] | None, mode: str, implicit_invocation: str = "off") -> bool:
     if not manifest or manifest.get("status") == "uninstall-residue" or manifest.get("mode") != mode or manifest.get("version") != VERSION:
         return False
     if manifest.get("implicit_invocation") != implicit_invocation:
-        return False
-    if any(item["blocking"] for item in config_checks(config)):
-        return False
-    if any(c["path"] not in REQUIRED_CONFIG for c in manifest.get("config_changes", [])):
         return False
     artifacts = manifest.get("artifacts", [])
     if not artifacts or any(not artifact_matches(item) for item in artifacts):
@@ -401,13 +409,9 @@ class _Transaction:
         self.replaced[target] = expected
         return previous
 
-    def text(self, target: Path, content: str, mode: int | None = None, *, original=...) -> None:
+    def text(self, target: Path, content: str, mode: int | None = None) -> None:
         self.backup(target)
         self.parent(target)
-        if original is not ...:
-            current = target.read_text(encoding="utf-8") if target.exists() else None
-            if current != original:
-                raise InstallError("Codex configuration changed while backing up")
         self._check(target)
         self.expected_text[target] = content
         _atomic_write(target, content, mode)
@@ -497,9 +501,8 @@ def _preflight(target: Path, source: Path | None, kind: str, managed: dict[str, 
     raise InstallError(f"Refusing to overwrite unmanaged path: {target}")
 
 
-def _plan_token(config: str, current: dict[str, Any] | None, planned: list[tuple[Path | None, Path, str]], actions: list[str], path_before: dict[str, Any] | None) -> str:
+def _plan_token(current: dict[str, Any] | None, planned: list[tuple[Path | None, Path, str]], actions: list[str], path_before: dict[str, Any] | None) -> str:
     digest = hashlib.sha256()
-    digest.update(config.encode())
     digest.update(json.dumps([current, actions, path_before], sort_keys=True).encode())
     for source, target, kind in planned:
         if source:
@@ -553,7 +556,7 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
         raise InstallError("Previous uninstall preserved modified files. Resolve them and run uninstall again before installing.")
     planned = _planned()
     config_path = codex_home() / "config.toml"
-    if current and Path(current["config_path"]).resolve() != config_path.resolve():
+    if current and Path(current["config_path"]).parent.resolve() != config_path.parent.resolve():
         raise InstallError("Uninstall before changing CODEX_HOME for an existing managed installation")
     old_skill = next((a for a in (current or {}).get("artifacts", []) if a["kind"] == "skill"), None)
     if old_skill and Path(old_skill["target"]).absolute() != (skills_home() / "codex-copilot").absolute():
@@ -561,17 +564,12 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
     previous_path = (current or {}).get("user_path")
     if previous_path and previous_path.get("added") and user_path.normalize(previous_path["entry"]) != user_path.normalize(str(bin_dir().resolve())):
         raise InstallError("Uninstall before changing BIN_DIR for a PATH-managed installation; this preserves PATH ownership")
-    original_config = config_path.read_text(encoding="utf-8") if config_path.exists() else None
-    config_text = original_config or ""
-    config = parse_toml(config_text)
-    previous_changes = (current or {}).get("config_changes", [])
     setting_only = (mode == "copy" and not add_to_path and current is not None
                     and current.get("implicit_invocation") in {"on", "off"}
                     and current["implicit_invocation"] != implicit_invocation
-                    and _is_current_install(current, mode, config, current["implicit_invocation"])
+                    and _is_current_install(current, mode, current["implicit_invocation"])
                     and {item["target"] for item in current["artifacts"]} == expected_artifact_targets(mode))
-    updated, changes = apply_updates(config_text, CONFIG_UPDATES)
-    current_install = _is_current_install(current, mode, config, implicit_invocation)
+    current_install = _is_current_install(current, mode, implicit_invocation)
     if mode == "copy" and not current_install and not setting_only:
         root, destination = repo_root().resolve(), share_dir().resolve()
         if root == destination or root.is_relative_to(destination) or destination.is_relative_to(root):
@@ -587,6 +585,7 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
         preflight.append((repo_root(), share_dir(), "distribution"))
     # Ensure a copied distribution cannot swallow another managed/user location.
     targets = [target.absolute() for _, target, _ in preflight]
+    _protect_config(current, targets)
     for index, target in enumerate(targets):
         if any(target == other or target.is_relative_to(other) or other.is_relative_to(target) for other in targets[index + 1:]):
             raise InstallError("Installation target directories overlap; choose separate skill, runtime, bin and state directories")
@@ -617,7 +616,7 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
             actions.append(f"restore executable launcher: {launcher}")
         if mode == "symlink" and not launcher_ready(repo_root() / "bin" / launcher.name):
             raise InstallError("Source launcher is not executable; repair the source before linking")
-    actions.extend([f"write runtime location: {pointer}", f"merge managed settings: {config_path}"])
+    actions.append(f"write runtime location: {pointer}")
     actions.append(f"set implicit invocation: {implicit_invocation}")
     if mode == "copy":
         actions.insert(0, f"copy distribution: {repo_root()} -> {share_dir()}")
@@ -637,13 +636,12 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
         warnings.insert(0, SYMLINK_RISK_WARNING)
     if os.name == "nt":
         warnings.append(f"Launcher: {bin_dir() / 'codex-copilot.cmd'}. Open a new terminal after persistent PATH changes; default installation does not change PATH.")
-    token = _plan_token(config_text, current, preflight, actions, path_before)
+    token = _plan_token(current, preflight, actions, path_before)
     if expected_plan_token is not None and expected_plan_token != token:
         raise InstallError("Installation plan changed; run 'codex-copilot install --dry-run' and review it again")
     no_changes = current_install and not (ownership and ownership["added"])
     result = {"changed": False, "dry_run": dry_run, "actions": ["Already installed; no changes."] if no_changes else actions,
-              "warnings": warnings, "needs_confirmation": not no_changes, "config_changes": [] if no_changes else [asdict(c) for c in changes],
-              "config_path": str(config_path), "config_backup_dir": str(state_dir() / "backups"), "plan_token": token}
+              "warnings": warnings, "needs_confirmation": not no_changes, "config_changes": [], "plan_token": token}
     if dry_run or no_changes:
         return result
     previous_implicit = current.get("implicit_invocation", "on") if current else "off"
@@ -655,8 +653,7 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
     if (any(_agent_file_will_change(source, target, mode)
             for source, target, kind in planned if kind == "agent")
             or any(item["kind"] == "agent" and (Path(item["target"]).exists() or Path(item["target"]).is_symlink())
-                   for item in stale)
-            or any(check["blocking"] and check["impact"] == "dispatch_safety" for check in config_checks(config))):
+                   for item in stale)):
         warnings.append(RESTART_NOTICE)
     transaction = _Transaction(checked)
     path_written = False
@@ -692,22 +689,6 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
         provenance = source_identity(repo_root())
         if mode == "copy" and _distribution_fingerprint(repo_root()) != _distribution_fingerprint(share_dir()):
             raise InstallError("The product tree changed while installing")
-        latest_config = config_path.read_text(encoding="utf-8") if config_path.exists() else None
-        if latest_config != original_config:
-            raise InstallError("Codex configuration changed during installation; review a new dry run")
-        transaction.text(config_path, updated, original=original_config)
-        retired_paths = {c["path"] for c in previous_changes if c["path"] not in REQUIRED_CONFIG}
-        retired_changes = [*(current or {}).get("retired_config_changes", []),
-                           *[c for c in previous_changes if c["path"] in retired_paths]]
-        owned_changes = {c["path"]: c for c in previous_changes if c["path"] not in retired_paths}
-        for change in changes:
-            prior = owned_changes.get(change.path)
-            if (prior and change.previous_present and type(change.previous_value) is type(prior["installed_value"])
-                    and change.previous_value == prior["installed_value"]):
-                owned_changes[change.path] = dict(prior, installed_value=change.installed_value)
-            else:
-                owned_changes[change.path] = asdict(change)
-        previous_path = (current or {}).get("user_path")
         if path_before != path_after:
             if user_path.read() != path_before:
                 raise InstallError("User PATH changed after preview; review the installation again")
@@ -715,9 +696,8 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
             user_path.write(path_after)
         manifest = {**provenance, "schema": 2, "version": VERSION, "mode": mode, "installed_at": int(time.time()), "repo_root": str(repo_root()),
                     "implicit_invocation": implicit_invocation,
-                    "artifacts": artifacts, "config_path": str(config_path), "config_backup": str(transaction.originals.get(config_path)),
-                    "config_changes": list(owned_changes.values()), "user_path": previous_path if previous_path and previous_path.get("added") else ownership,
-                    "retired_config_changes": retired_changes,
+                    "artifacts": artifacts, "config_path": str(config_path), "config_changes": [],
+                    "user_path": previous_path if previous_path and previous_path.get("added") else ownership,
                     "backup_dir": str(transaction.root)}
         transaction.text(manifest_path(), json.dumps(manifest, indent=2, sort_keys=True) + "\n", 0o600)
     except Exception as exc:
@@ -730,6 +710,7 @@ def uninstall(*, dry_run: bool = False) -> dict[str, Any]:
     manifest = load_manifest()
     if not manifest:
         return {"changed": False, "dry_run": dry_run, "actions": [], "warnings": ["Not installed"]}
+    _protect_config(manifest)
     actions, warnings, removable, preserved = [], [], [], []
     checked = {}
     for item in reversed(manifest.get("artifacts", [])):
@@ -750,15 +731,6 @@ def uninstall(*, dry_run: bool = False) -> dict[str, Any]:
             raise InstallError(f"Original artifact backup missing; preserve installation and restore backup: {previous}")
         actions.append(f"restore original: {target}" if previous else f"remove: {target}")
         removable.append(item)
-    config_path = Path(manifest["config_path"])
-    original_config = config_path.read_text(encoding="utf-8") if config_path.exists() else None
-    config_text = original_config or ""
-    history = [*manifest.get("retired_config_changes", []), *manifest["config_changes"]]
-    user_settings = {"service_tier", "agents.max_concurrent_threads_per_session", "agents.max_threads"}
-    restorable = [c for c in history if c["path"] not in user_settings]
-    restored, config_warnings = restore_updates(config_text, restorable)
-    warnings.extend(config_warnings)
-    actions.append(f"restore managed settings: {config_path}")
     path_before = path_after = None
     if os.name == "nt" and manifest.get("user_path"):
         path_before, path_after = user_path.removal(manifest["user_path"])
@@ -776,11 +748,6 @@ def uninstall(*, dry_run: bool = False) -> dict[str, Any]:
                 transaction.replace(Path(item["previous_backup"]), target)
             else:
                 transaction.remove(target)
-        latest_config = config_path.read_text(encoding="utf-8") if config_path.exists() else None
-        if latest_config != original_config:
-            raise InstallError("Codex configuration changed during uninstall")
-        if restored != config_text:
-            transaction.text(config_path, restored, original=original_config)
         if path_before != path_after:
             if user_path.read() != path_before:
                 raise InstallError("User PATH changed during uninstall; retry after reviewing it")
