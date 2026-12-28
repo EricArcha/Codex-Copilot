@@ -15,7 +15,7 @@ Calls: used 0 / cap <n>
 Review: <self | required>
 
 ## Steps
-- [ ] S1 <main | terra> <path and change> — <acceptance command and expected result>
+- [ ] S1 <main | worker> <path and change> — <acceptance command and expected result>
 ## Evidence
 - <result or gap>
 ```

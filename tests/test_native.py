@@ -381,38 +381,39 @@ class NativeInstallTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(installer.load_manifest()["version"], "1.1.0")
 
-    def test_v110_upgrade_adds_terra_preserves_state_and_uninstalls(self):
+    def test_v110_upgrade_replaces_legacy_worker_preserves_state_and_uninstalls(self):
         from codex_copilot import VERSION
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
             self.install_v110(temp)
             config = Path(os.environ["CODEX_HOME"]) / "config.toml"
             config.write_text('model = "user-choice"\nservice_tier = "priority"\n' + config.read_text(encoding="utf-8"), encoding="utf-8")
             config_before = config.read_bytes()
-            terra = Path(os.environ["CODEX_HOME"]) / "agents/copilot-terra-worker.toml"
-            self.assertFalse(terra.exists())
+            worker = Path(os.environ["CODEX_HOME"]) / "agents/copilot-worker.toml"
+            original = worker.read_bytes()
             preview = installer.install(dry_run=True)
-            self.assertFalse(terra.exists())
+            self.assertEqual(worker.read_bytes(), original)
             self.assertTrue(installer.install(expected_plan_token=preview["plan_token"])["changed"])
             self.assertEqual(installer.load_manifest()["version"], VERSION)
             self.assertEqual(config.read_bytes(), config_before)
             self.assertTrue(all(installer.artifact_matches(a) for a in installer.load_manifest()["artifacts"]))
             self.assertFalse(installer.install()["changed"])
             installer.uninstall()
-            self.assertFalse(terra.exists())
+            self.assertFalse(worker.exists())
             self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["model"], "user-choice")
             self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["service_tier"], "priority")
 
-    def test_v110_upgrade_preserves_unknown_terra_file_and_rolls_back_new_agent(self):
+    def test_v110_upgrade_preserves_edited_legacy_worker_and_rolls_back_new_agent(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, environment(temp)):
             self.install_v110(temp)
-            terra = Path(os.environ["CODEX_HOME"]) / "agents/copilot-terra-worker.toml"
-            terra.write_text("user-owned", encoding="utf-8")
+            worker = Path(os.environ["CODEX_HOME"]) / "agents/copilot-worker.toml"
+            original_worker = worker.read_bytes()
+            worker.write_text("user-owned", encoding="utf-8")
             manifest_before = installer.manifest_path().read_bytes()
             with self.assertRaises(installer.InstallError):
                 installer.install()
-            self.assertEqual(terra.read_text(encoding="utf-8"), "user-owned")
+            self.assertEqual(worker.read_text(encoding="utf-8"), "user-owned")
             self.assertEqual(installer.manifest_path().read_bytes(), manifest_before)
-            terra.unlink()
+            worker.write_bytes(original_worker)
             config = Path(os.environ["CODEX_HOME"]) / "config.toml"
             config_before = config.read_bytes()
             original = installer._atomic_write
@@ -423,7 +424,7 @@ class NativeInstallTests(unittest.TestCase):
             with patch("codex_copilot.installer._atomic_write", side_effect=fail_manifest):
                 with self.assertRaises(installer.InstallError):
                     installer.install()
-            self.assertFalse(terra.exists())
+            self.assertEqual(worker.read_bytes(), original_worker)
             self.assertEqual(config.read_bytes(), config_before)
             self.assertEqual(installer.manifest_path().read_bytes(), manifest_before)
             self.assertTrue(all(installer.artifact_matches(a) for a in installer.load_manifest()["artifacts"]))

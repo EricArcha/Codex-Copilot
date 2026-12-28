@@ -18,7 +18,7 @@ from .known_skills import KNOWN_DISTRIBUTION_DIGESTS, KNOWN_SKILL_DIGESTS
 from . import user_path
 
 
-AGENT_FILES = tuple(role.replace("_", "-") + ".toml" for role in model_policy.ROLE_CONFIGURATION)
+AGENT_FILES = tuple(role.replace("_", "-") + ".toml" for role in (*model_policy.FIXED_ROLES, model_policy.WORKER))
 SYMLINK_RISK_WARNING = (
     "WARNING: Codex may reject symlinked custom-agent configuration files and report "
     "'agent type is currently not available'. Use regular copies when reliability matters: "

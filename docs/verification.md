@@ -1,5 +1,38 @@
 # Verification evidence
 
+## 2026-12-28 — Isolated worker preflight
+
+In a recent development task the first Terra assignment returned without
+an edit. Ten later assignments left verification to the parent. The parent
+also received engineering rejections after taking over. These observations
+do not establish a model performance difference.
+
+Checked [subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents),
+[skills](https://learn.chatgpt.com/docs/build-skills),
+[pricing](https://learn.chatgpt.com/codex/pricing),
+[agent usage](https://help.openai.com/en/articles/20001275),
+[Astra usage](https://help.openai.com/en/articles/20001516),
+[Astra launch](https://openai.com/index/introducing-gpt-6-3-astra/) and
+[Terra release notes](https://help.openai.com/en/articles/9624314-model-release-notes).
+The role file's fixed model takes precedence over a spawn request. CLI
+0.180.0 and the Desktop catalog list gpt-6.3-astra and gpt-6.1-terra at
+high effort. Catalog presence alone cannot verify runtime selection.
+
+Desktop 26.1218.51550 loaded one project worker with no model pin.
+From an Astra Medium parent the recorded child turns matched explicit
+Astra High and Terra High requests with fork_turns=none. Astra fixed a
+failing correction/deletion example, ran two checks, then passed four
+on continuation with the original marker and model. Terra performed a
+separate edit and two checks. Neither saw a later parent marker, and
+Terra lacked Astra's marker. The initial thread delegation was visible.
+Large logs stayed local apart from requested samples. This tests client
+records and context separation only. Files remain shared.
+
+A previous deletion fix missed longer revision chains. A separate path
+check missed aliases of the protected directory. Keep related failures
+together for repair and verify each original finding independently.
+These examples support regression checks, not a predicted saving.
+
 ## 2026-12-28 — Leave global Codex configuration untouched
 
 On 2.8.1 an isolated fresh install created config.toml and proposed writing

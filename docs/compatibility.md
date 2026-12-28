@@ -30,7 +30,11 @@ earlier versions of this file.
   `incomplete` or `skill-only`), `checks` and `config_checks`.
   `status --json` reports the quota windows, `band`, `band_label` (`enough`,
   `tight`, `stop` or `unknown`), `plan_class`, `review_model` and
-  `review_roles`.
+  `review_roles`. Since 3.0, `worker_policy` describes conditional choices,
+  not a dispatch. A hard stop exposes only the blocked gate. The task owner
+  checks eligibility, required consent, budget and actual session settings.
+  Doctor lists each available worker model under `model_catalog.roles.copilot_worker.options`
+  using the PATH CLI catalog only.
 - Quota diagnostics keep `error_category` and `retryable`. `retryable` means
   retry after resolving the condition, never permission to poll. A successful
   live observation stays `source=app-server` even when the cache cannot be
@@ -55,12 +59,19 @@ earlier versions of this file.
 - Unknown files are protected. Modified installed files are kept with a
   recovery manifest in `~/.codex-copilot` (or `CODEX_COPILOT_STATE_DIR`).
 - The installer manages three Skill entries and five roles
-  (`copilot_scout`, `copilot_terra_worker`, `copilot_reviewer`,
+  (`copilot_scout`, `copilot_worker`, `copilot_reviewer`,
   `copilot_astra_reviewer`, `copilot_astra_final_reviewer`). Copy and symlink
   modes and the Skill-only install remain available. Installing through npx
   always copies, because the npm cache is temporary; symlink mode needs a
   checkout.
-- A retired role file edited by the user is kept with a notice.
+- 3.0 retires `copilot_terra_worker`. Complete active assignments first.
+  Start a fresh chat after upgrading. Never rebind a live task to the new
+  role. If the original session cannot be verified, pause with its budget.
+  An edited retired file is kept with a notice. A conflicting unowned or
+  edited `copilot-worker.toml` blocks installation.
+- Spawn `copilot_worker` without parent turns and specify both model and
+  effort. Initial delegation instructions can still travel with the session.
+  This does not restrict access to shared files.
 
 ## Review settings on upgrade
 

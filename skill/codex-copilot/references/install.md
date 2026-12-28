@@ -12,7 +12,7 @@ npx copies from cache (no symlinks, unknown source revision). Without Node or fo
 
 Use full paths if needed. Default bin is ~/.local/bin unless CODEX_COPILOT_BIN_DIR overrides it. Only Windows --add-to-path manages user PATH.
 
-Finish or abandon 1.x runs before upgrading. Preserve execution.sqlite3, edited files and backups. Investigate unknown content and duplicates. Upgrade shared clients together (quota database v0 migrates to v2, unreadable by 2.0.0). Preserve blocked databases. Never replace a whole configuration.
+Finish active assignments before upgrading. Version 3 retires `copilot_terra_worker`. Never rebind old sessions. Pause if the original role cannot resume. Finish or abandon 1.x runs before upgrading. Preserve execution.sqlite3, edited files and backups. Investigate unknown content and duplicates. Upgrade shared clients together (quota database v0 migrates to v2, unreadable by 2.0.0). Preserve blocked databases. Never replace a whole configuration.
 
 ## Diagnose
 

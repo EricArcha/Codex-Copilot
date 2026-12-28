@@ -10,6 +10,20 @@ from codex_copilot.routing import (
 
 
 class RoutingTests(unittest.TestCase):
+    def test_worker_options_are_conditional_and_never_clear_a_stop(self):
+        from codex_copilot.routing import worker_policy
+
+        for band, gate in (("green", "eligible"), ("yellow", "necessary_only"),
+                           ("unknown", "refresh"), ("red", "consent"), ("critical", "critical_consent")):
+            self.assertEqual(worker_policy(band, blocked=True), {"gate": "blocked"})
+            policy = worker_policy(band, blocked=False)
+            self.assertEqual(policy["gate"], gate)
+            self.assertNotIn("model", policy)  # No task facts in status.
+            if band in ("green", "yellow"):
+                self.assertEqual(policy["models"]["priority"], "gpt-6.3-astra")
+                self.assertEqual(policy["models"]["standard"], "gpt-6.3-astra")
+                self.assertEqual(policy["models"]["low_risk_repetition"], "gpt-6.1-terra")
+
     def test_single_window_uses_the_threshold_for_its_duration(self):
         five_hour = [(55, QuotaBand.GREEN), (50, QuotaBand.GREEN), (49.9, QuotaBand.YELLOW),
                      (30, QuotaBand.YELLOW), (29.9, QuotaBand.RED), (10, QuotaBand.RED),

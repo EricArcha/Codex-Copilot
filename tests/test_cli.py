@@ -247,6 +247,11 @@ class CliTests(unittest.TestCase):
                 payload = json.loads(output.getvalue())
                 self.assertEqual(payload["band"], "green")
                 self.assertEqual(payload["plan_class"], "full_astra")
+                policy = payload["worker_policy"]
+                self.assertEqual(policy["agent_type"], "copilot_worker")
+                self.assertEqual(policy["fork_turns"], "none")
+                self.assertEqual(policy["reasoning_effort"], "high")
+                self.assertEqual(policy["gate"], "eligible")
                 self.assertEqual(payload["review_model"], "auto")
                 self.assertEqual(payload["review_roles"],
                                  {"review": "copilot_astra_reviewer", "final_review": "copilot_astra_final_reviewer"})

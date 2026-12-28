@@ -1,4 +1,4 @@
-"""Fixed Copilot pins. A client catalog can rule out a pin, never grant a new one."""
+"""Allowed Copilot models. Catalog presence does not prove Desktop execution."""
 from __future__ import annotations
 
 import json
@@ -12,14 +12,17 @@ SOL = "gpt-6.2-sol"
 TERRA = "gpt-6.1-terra"
 LUNA = "gpt-6-luna"
 
-ROLE_CONFIGURATION = MappingProxyType({
+FIXED_ROLES = MappingProxyType({
     "copilot_scout": (LUNA, "high"),
-    "copilot_terra_worker": (TERRA, "high"),
     "copilot_reviewer": (SOL, "high"),
     "copilot_astra_reviewer": (ASTRA, "medium"),
     "copilot_astra_final_reviewer": (ASTRA, "high"),
 })
-WRITER_ROLES = frozenset({"copilot_terra_worker"})
+WORKER = "copilot_worker"
+WORKER_EFFORT = "high"
+WORKER_MODELS = MappingProxyType({
+    "priority": ASTRA, "standard": ASTRA, "low_risk_repetition": TERRA,
+})
 
 
 def catalog() -> set[tuple[str, str]] | None:

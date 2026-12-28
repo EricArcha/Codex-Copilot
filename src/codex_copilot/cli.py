@@ -31,7 +31,7 @@ from .paths import SKILL_NAMES, bin_dir, codex_home, skill_locations, skills_hom
 from .process import codex_resolution, run_codex
 from .user_path import normalize
 from .quota import QuotaSnapshot, get_quota, unknown_snapshot
-from .routing import QuotaBand, band_label, plan_class, review_roles
+from .routing import QuotaBand, band_label, plan_class, review_roles, worker_policy
 from .settings import REVIEW_MODELS, active_review_model, set_review_model
 
 
@@ -240,14 +240,20 @@ def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
     quota = (unknown_snapshot("Live quota check skipped. Run 'codex-copilot status --refresh --json' separately.")
              if skip_quota else get_quota(refresh=True))
     available = model_policy.catalog() if resolution else None
-    roles = {role: {"model": pin[0], "effort": pin[1],
-                    "listed": pin in available if available is not None else None}
-             for role, pin in model_policy.ROLE_CONFIGURATION.items()}
+    def listed(pair):
+        return pair in available if available is not None else None
+
+    roles = {role: {"model": pin[0], "effort": pin[1], "listed": listed(pin)}
+             for role, pin in model_policy.FIXED_ROLES.items()}
+    effort = model_policy.WORKER_EFFORT
+    options = {model: listed((model, effort)) for model in model_policy.WORKER_MODELS.values()}
+    roles[model_policy.WORKER] = {"effort": effort, "options": options,
+                                  "listed": all(options.values()) if available is not None else None}
     missing = [role for role, entry in roles.items() if not entry["listed"]]
     add("model_catalog", not missing,
         "PATH CLI catalog unavailable. Check codex debug models" if available is None else
         "PATH CLI missing required model or effort for: " + ", ".join(missing) if missing else
-        "PATH CLI lists all managed role pins. Verify Desktop roles separately",
+        "PATH CLI lists all role options. Verify Desktop roles separately",
         severity="warning" if missing else "ok")
     review_model = active_review_model(quota.scope)
     classification = plan_class(quota.plan_type)
@@ -357,7 +363,8 @@ def main(argv: list[str] | None = None) -> int:
                 review_model = active_review_model(snapshot.scope)
                 payload = dict(snapshot.to_dict(), band_label=band_label(snapshot.band),
                                plan_class=plan_class(snapshot.plan_type), review_model=review_model,
-                               review_roles=review_roles(snapshot.plan_type, review_model))
+                               review_roles=review_roles(snapshot.plan_type, review_model),
+                               worker_policy=worker_policy(snapshot.band, blocked=snapshot.blocked))
                 print(json.dumps(payload, indent=2))
             else:
                 print(_status_text(snapshot))

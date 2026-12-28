@@ -20,7 +20,7 @@ Check design obligations at kickoff, scope changes and before acceptance. Propos
 Classify by highest behavioral risk. Counts, interfaces and installation mentions prompt investigation only. Check delivery separately (§7).
 
 - **L0** — questions or deterministic edits preserving behavior, contracts, permissions and persistence. Check the relevant result directly. No quota read, child or task files unless the user wants a written plan (plan only, zero calls). Any behavior change starts at L1 or higher.
-- **L1** — known, bounded, compatible work with objective checks. Main writes by default. Terra may handle repetition. Require independent review for shared logic, a released regression, compatibility risk, a critical startup or installation path, a user requirement or a repository requirement. Otherwise main self-checks.
+- **L1** — known, bounded, compatible work with objective checks. Main writes by default. Require independent review for shared logic, a released regression, compatibility risk, a critical startup or installation path, a user requirement or a repository requirement. Otherwise main self-checks.
 - **L2** — material trade-offs, changed contract semantics or behaviors that need coordinated design. Require independent review.
 - **L3** — significant changes to trust or permissions, risk of data loss, destructive overwrite or deletion, irreversible migration, or changes to rollback or quota hard-stop mechanisms. Require failure and recovery checks and `final_review`.
 
@@ -55,12 +55,16 @@ Keep runnable checks, baseline and commit points (§7) in task files. Link and b
 Use roles by exact name. Read-only children return summaries and never write.
 
 - Explore: `copilot_scout` (Luna High).
-- Write: `copilot_terra_worker` (Terra High). One writer at a time, steps in order.
+- Write: one writer at a time, steps in order. Main keeps decisions, small edits, integration and final checks. Delegate only a bounded, independently testable step when isolating source, debugging or logs saves work. Keep unresolved interfaces with main.
 - Review: for the first review take the role from `review_roles` in `status --json`: `review` for L1 and L2, `final_review` for L3. Do not infer it from the plan type.
 
 Before counting or dispatching verify role loading and exact model and effort in the executing client’s catalog (`codex debug models` for matching CLI). Reuse while role and client stay unchanged. PATH diagnostics cannot establish Desktop support. Pause unverified calls and explain. Ignore unrelated missing models. Never silently substitute.
 
-Send assigned steps, checks, boundaries and dependencies. Batch related work subject to §3. Give reviewers the candidate hash, original requirements, approved changes, references, spec and decision log. Require separate goal and engineering conclusions with evidence or gaps in one review.
+For new writers use `worker_policy` from live status after §2. Without it pause new worker calls. A policy is conditional, never authorization. Respect its gate (refresh unknown per §2, yellow necessary only). Select `models.priority` for explicit user/project priorities, L3 or complex work. Otherwise use `standard`, reserving `low_risk_repetition` for mechanical low-risk steps. Explicitly spawn `copilot_worker` with that model, High and `fork_turns="none"`. Check actual session role, model and effort against the request before accepting work. Pause on missing evidence or mismatch.
+
+Send only the goal, relevant original requirements or spec excerpts, boundaries, constraints and focused checks. Initial delegation text may be shared. Keep logs local. Check the worker's diff, results, evidence locations and gaps. Main owns shared and full tests. Batch related work subject to §3.
+
+Give reviewers the candidate hash, original requirements, approved changes, references, spec and decision log. Require separate goal and engineering conclusions with evidence or gaps in one review.
 
 Compare `git status --porcelain` before and after every read-only child. Stop and report changes. This misses edits within modified files and cannot prove sandbox enforcement. Also compare review trees.
 
@@ -72,11 +76,11 @@ Count child calls including scouts and continuations. Reserve mandatory review f
 |---|---|---|---|
 | L0 or L1 main self-check | 0 | 0 | none |
 | L1 main + review | 1 | 2 | one main fix and same reviewer |
-| L1 Terra + self-check by main | 1 | 1 | none |
-| L1 Terra + review | 2 | 2 | none |
-| L2 or L3 Terra + review | 2 | 4 | one original pair |
+| L1 Worker + self-check by main | 1 | 1 | none |
+| L1 Worker + review | 2 | 2 | none |
+| L2 or L3 Worker + review | 2 | 4 | one original pair |
 
-For fixes continue the original writer session if delegated and original reviewer session once each. Preserve role, model and effort despite preferences or plan type changes. Recheck quota and capability. If either required session cannot resume verifiably, pause with remaining budget intact. Never substitute sessions.
+For fixes continue the original writer session if delegated (unless main took over under §6) and original reviewer session once each. Preserve role, model and effort despite preferences or plan type changes. Recheck quota and capability. If either required session cannot resume verifiably, pause with remaining budget intact. Never substitute sessions.
 
 Log quota band and role pins at dispatch in plan.md. Increment only for a call actually made and add its session reference when returned. Record stops without charging a call. At the cap stop before any extra call and ask the user. Only explicit approval may extend the default budget, up to three fix rounds total.
 
@@ -84,11 +88,11 @@ Log quota band and role pins at dispatch in plan.md. Increment only for a call a
 
 At each step, resume or scope change, compare observed user behavior with the request and approved changes (§3). Update that step with evidence, gaps and next check. Explain ambiguous trade-offs in user terms before asking. Reuse evidence only for the same candidate, environment and scope. Recheck affected fixes. Verify behavior at L1, add integration and full suite at L2, failure and recovery at L3. Honor repository and release requirements.
 
-Before marking ACCEPTED, signing off or handing off, check the whole authorized user path and callers. Reassess §1, recheck all six reasons at L1 and reconcile Review, budget, steps and evidence. Passing steps cannot replace required independent review of the final candidate. Require both goal and engineering to pass. Report partial results, integration, formal acceptance and optional field observations separately. Assign required gaps and keep open. Main may take over after writer stops. Record why and preserve §5 history.
+Before marking ACCEPTED, signing off or handing off, check the whole authorized user path and callers. Reassess §1, recheck all six reasons at L1 and reconcile Review, budget, steps and evidence. Passing steps cannot replace required independent review of the final candidate. Require both goal and engineering to pass. Report partial results, integration, formal acceptance and optional field observations separately. Assign required gaps and keep open. For cross-module decisions, blocked checks or recurring patches, main may take over after the writer stops. Verify the handoff, log why and preserve §5 history and reviewers.
 
 Without a design checkpoint, main checks the rendered UI changes and affected interactions against requirements and references. For small edits check only the affected area. Reuse valid evidence. Use authorized safe test environments and synthetic or redacted data only. Never change live data. Report gaps, never assume approval.
 
-For independent review freeze via `tools/snapshot.py` per task-files.md. Give reviewer hash and command to recompute at review start and end. Withhold verdict on failure or drift. Log verdict in plan.md. P0/P1 block acceptance and require fixes within budget. Record P2 only.
+For independent review freeze via `tools/snapshot.py` per task-files.md. Give reviewer hash and command to recompute at review start and end. Withhold verdict on failure or drift. Log verdict in plan.md. P0/P1 block acceptance. Record P2 only. For each blocker have the reviewer state the required behavior, reproduction, key adjacent case and normal control. Distinguish observed failures from hypotheses. Group fixes by confirmed cause within budget, retain each finding, test the group and have the original reviewer close each item.
 
 ## 7. Deliver and archive
 
@@ -111,7 +115,7 @@ Suggest Persistent only for long, clear, automatically verifiable goals. Warn of
 
 ## Avoid loops
 
-1. When a similar failure recurs or before requesting more calls, compare triggers, affected behavior and root cause. Separate unrelated faults. What confirmed need or safeguard fails without the addition? Remove unnecessary work. Preserve compatibility, safety, recovery and checks. Continue a repeated fix only with fresh evidence, a different approach and a discriminating retest. Otherwise pause it. Never reset limits.
+1. On recurrence or before requesting more calls, compare triggers, behavior and causes. Separate unrelated work. Drop unnecessary additions. Preserve compatibility, safety, recovery and checks. For the same cause explain why diagnosis and tests missed it. Require fresh evidence, a different approach and a discriminating retest or pause. Extra calls never reset limits or history.
 2. Run a required full suite once at final acceptance and once per changed fix round.
 3. Stop after two consecutive real acceptance failures on a step. Write what happened under "Surprises and findings" in plan.md and ask the user. No third attempt. A failure before tests run (permission, path, cache) does not count. Fix the command once and record it in the step.
 4. Use `/compact` at milestones. Start separate tasks only for unrelated goals.

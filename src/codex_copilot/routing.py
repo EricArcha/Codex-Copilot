@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from enum import Enum
 
+from . import model_policy
+
 
 class QuotaBand(str, Enum):
     GREEN = "green"
@@ -47,6 +49,16 @@ def review_roles(plan_type: str | None, review_model: str) -> dict[str, str]:
     """Pick the review role pair for the selected review model and plan class."""
     use_astra = review_model == "astra" or (review_model == "auto" and plan_class(plan_type) == FULL_ASTRA)
     return dict(ASTRA_REVIEW_ROLES if use_astra else SOL_REVIEW_ROLES)
+
+
+def worker_policy(band: str, *, blocked: bool) -> dict:
+    """Offer options for a new assignment. Only the caller knows the task and consent."""
+    if blocked:
+        return {"gate": "blocked"}
+    gate = {"green": "eligible", "yellow": "necessary_only",
+            "red": "consent", "critical": "critical_consent"}.get(band, "refresh")
+    return {"gate": gate, "agent_type": model_policy.WORKER, "fork_turns": "none",
+            "reasoning_effort": model_policy.WORKER_EFFORT, "models": dict(model_policy.WORKER_MODELS)}
 
 
 def _window_thresholds(duration_mins: int | None) -> tuple[int, int]:

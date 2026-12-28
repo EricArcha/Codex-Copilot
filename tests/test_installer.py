@@ -251,6 +251,17 @@ class InstallerTests(unittest.TestCase):
                 self.assertIn("copilot-astra-reviewer.toml", AGENT_FILES)
                 self.assertFalse(_is_current_install(manifest, "copy", manifest["implicit_invocation"]))
 
+    def test_unmanaged_worker_collision_cannot_be_overwritten(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
+            worker = installer.codex_home() / "agents/copilot-worker.toml"
+            worker.parent.mkdir(parents=True)
+            worker.write_text("user-owned")
+            for preview in (True, False):
+                with self.assertRaisesRegex(InstallError, "unmanaged"):
+                    install(dry_run=preview)
+                self.assertEqual(worker.read_text(), "user-owned")
+                self.assertIsNone(load_manifest())
+
     def test_upgrade_removes_unmodified_retired_roles_and_preserves_user_edits(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, self.environment(temp)):
             install()
@@ -258,13 +269,13 @@ class InstallerTests(unittest.TestCase):
             assert manifest is not None
             agents = Path(os.environ["CODEX_HOME"]) / "agents"
             retired = ("copilot-planner.toml", "copilot-investigator.toml",
-                       "copilot-worker.toml", "copilot-final-reviewer.toml")
+                       "copilot-terra-worker.toml", "copilot-final-reviewer.toml")
             for name in retired:
                 target = agents / name
                 target.write_text(f'name = "{name}"\n', encoding="utf-8")
                 manifest["artifacts"].append({"kind": "agent", "source": str(target), "target": str(target),
                                               "fingerprint": installer.artifact_fingerprint(target)})
-            edited = agents / "copilot-worker.toml"
+            edited = agents / "copilot-terra-worker.toml"
             edited.write_text(edited.read_text(encoding="utf-8") + "# user edit\n", encoding="utf-8")
             manifest["version"] = "1.9.0"
             installer.manifest_path().write_text(json.dumps(manifest), encoding="utf-8")

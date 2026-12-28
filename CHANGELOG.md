@@ -3,6 +3,16 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [3.0.0] - 2026-12-28
+
+- Replace `copilot_terra_worker` with `copilot_worker`. Finish active
+  assignments before upgrading. New isolated assignments explicitly select
+  Astra High or, for low-risk repetition, Terra High.
+- Expose conditional worker options in status and check both models in doctor.
+  Workers run focused tests. Main keeps integration and final verification.
+  Group confirmed related fixes and recheck each original finding.
+  Preserve review roles, budgets, quota rules and user settings.
+
 ## [2.9.0] - 2026-12-28
 
 - Stop managing Codex global settings. Install, upgrade, repair and uninstall

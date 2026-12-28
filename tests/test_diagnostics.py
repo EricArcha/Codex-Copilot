@@ -124,6 +124,11 @@ class InstallationDiagnosticsTests(unittest.TestCase):
                 diagnostic = result["model_catalog"]
                 self.assertEqual(diagnostic["source"], "PATH")
                 self.assertIs(diagnostic["roles"]["copilot_astra_final_reviewer"]["listed"], listed)
+                worker = diagnostic["roles"]["copilot_worker"]
+                self.assertNotIn("model", worker)
+                self.assertIs(worker["options"]["gpt-6.3-astra"], listed)
+                self.assertIs(worker["options"]["gpt-6.1-terra"], None if pairs is None else False)
+                self.assertEqual(worker["effort"], "high")
             reader.assert_not_called()
 
     def test_catalog_protocol_errors_do_not_disclose_output(self):

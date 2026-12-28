@@ -627,7 +627,7 @@ task.write_handoff = changed
         rules = (self.helper.parents[1] / "references/task-files.md").read_text(encoding="utf-8")
         blocks = re.findall(r"```markdown\n(.*?)```", rules, re.DOTALL)
         plan, = [block for block in blocks if "Level: L1" in block]
-        for field in ("# <goal>", "Status:", "Calls:", "cap", "## Steps", "main | terra", "acceptance", "## Evidence"):
+        for field in ("# <goal>", "Status:", "Calls:", "cap", "## Steps", "main | worker", "acceptance", "## Evidence"):
             self.assertIn(field, plan)
         for optional in ("Dispatch", "Review result", "Decision log", "Delivery", "session", "snapshot"):
             self.assertNotIn(optional, plan)
@@ -753,6 +753,17 @@ task.write_handoff = changed
         handoff = (base.parent / "codex-copilot-handoff/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("needed retest materials", handoff)
 
+    def test_installed_worker_accepts_explicit_model_and_isolated_input(self):
+        installer.install()
+        path = Path(os.environ["CODEX_HOME"]) / "agents/copilot-worker.toml"
+        role = tomllib.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(role["name"], "copilot_worker")
+        self.assertEqual(role["sandbox_mode"], "workspace-write")
+        self.assertFalse({"model", "model_reasoning_effort"} & role.keys())
+        main = (self.helper.parents[1] / "SKILL.md").read_text(encoding="utf-8")
+        for term in ("worker_policy", "copilot_worker", 'fork_turns="none"', "low_risk_repetition"):
+            self.assertIn(term, main)
+
     def test_installed_child_call_caps(self):
         installer.install()
         main = (self.helper.parents[1] / "SKILL.md").read_text(encoding="utf-8")
@@ -760,9 +771,9 @@ task.write_handoff = changed
         self.assertEqual({path: (int(first), int(cap)) for path, first, cap in rows}, {
             "L0 or L1 main self-check": (0, 0),
             "L1 main + review": (1, 2),
-            "L1 Terra + self-check by main": (1, 1),
-            "L1 Terra + review": (2, 2),
-            "L2 or L3 Terra + review": (2, 4),
+            "L1 Worker + self-check by main": (1, 1),
+            "L1 Worker + review": (2, 2),
+            "L2 or L3 Worker + review": (2, 4),
         })
         self.assertIn("Reserve mandatory review", main)
         self.assertIn("scouts", main)
@@ -776,7 +787,8 @@ task.write_handoff = changed
         handoff = (base.parent / "codex-copilot-handoff/SKILL.md").read_text(encoding="utf-8")
         for text in ("Before counting or dispatching", "executing client", "exact model and effort",
                      "original writer session", "original reviewer session", "preferences or plan type change",
-                     "remaining budget intact", "tools/snapshot.py", "review start and end"):
+                     "remaining budget intact", "tools/snapshot.py", "review start and end",
+                     "P0/P1 block acceptance", "original reviewer close each item", "discriminating retest"):
             self.assertIn(text, main)
         self.assertIn("session reference", templates)
         self.assertIn("snapshot.py", templates)
