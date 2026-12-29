@@ -11,18 +11,19 @@
 [![流程](https://img.shields.io/badge/flow-%E8%A7%84%E5%88%92%20%E2%86%92%20%E5%AE%9E%E7%8E%B0%20%E2%86%92%20%E5%AE%A1%E6%9F%A5-2563eb?style=flat-square)](#怎么工作)
 [![English](https://img.shields.io/badge/Language-English-2563eb?style=flat-square)](README.md)
 
-## 我修好了 BUG，猫进化了！
+## Codex-Copilot 3.0 · The Seat Beside You · 你身旁的副驾驶
 
-猫学会了疯狂连点喂鱼按钮。Codex-Copilot 先查额度，再让 Terra 加上冷却时间。独立审查者追问了一句：“刚好 1 秒呢？”
+告诉 Codex 你想做什么。Codex-Copilot 帮你规划步骤、留意额度、核对结果。
 
 <p align="center">
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/fish-demo/codex-copilot.mp4">
-    <img src="videos/fish-demo/preview.gif" width="768" alt="观看动画演示。猫疯狂连点喂鱼按钮，Terra 加上冷却时间，独立审查者检查刚好 1 秒时的行为。">
+  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/launch-3.0/Codex-Copilot-3.0-The-Seat-Beside-You-1080p.mp4">
+    <img src="videos/launch-3.0/the-seat-beside-you-preview.gif" width="768" alt="观看《你身旁的副驾驶》。地球夜景过渡到一张连接伦敦、罗马和开罗的旅行地图。">
   </a>
 </p>
 <p align="center">
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/fish-demo/codex-copilot.mp4"><strong>▶ 观看 30 秒有声演示</strong></a><br>
-  <sub>流程动画 · 中文画面 · MP4 · 18 MB &nbsp;·&nbsp; <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4">原版 24 秒介绍</a></sub>
+  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/launch-3.0/Codex-Copilot-3.0-The-Seat-Beside-You-1080p.mp4"><strong>▶ 观看 59 秒宣传片</strong></a><br>
+  <sub>英文字幕 · 配乐 · 1080p MP4 · 41 MB</sub><br>
+  <sub><a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/fish-demo/codex-copilot.mp4">30 秒喂鱼演示</a> &nbsp;·&nbsp; <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/codex-copilot-demo/exports/codex-copilot-intro-web.mp4">原版 24 秒介绍</a></sub>
 </p>
 
 ## 它能给你什么
