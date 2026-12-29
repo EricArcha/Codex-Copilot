@@ -11,15 +11,12 @@
 [![流程](https://img.shields.io/badge/flow-%E8%A7%84%E5%88%92%20%E2%86%92%20%E5%AE%9E%E7%8E%B0%20%E2%86%92%20%E5%AE%A1%E6%9F%A5-2563eb?style=flat-square)](#怎么工作)
 [![English](https://img.shields.io/badge/Language-English-2563eb?style=flat-square)](README.md)
 
+![地球夜景缓缓掠过，随后出现 Codex-Copilot 3.0 片名。](https://raw.githubusercontent.com/EricArcha/Codex-Copilot/main/videos/launch-3.0/flight-preview.gif)
+
 ## Codex-Copilot 3.0 · The Seat Beside You · 你身旁的副驾驶
 
 告诉 Codex 你想做什么。Codex-Copilot 帮你规划步骤、留意额度、核对结果。
 
-<p align="center">
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/launch-3.0/Codex-Copilot-3.0-The-Seat-Beside-You-1080p.mp4">
-    <img src="videos/launch-3.0/the-seat-beside-you-preview.gif" width="768" alt="观看《你身旁的副驾驶》。地球夜景过渡到一张连接伦敦、罗马和开罗的旅行地图。">
-  </a>
-</p>
 <p align="center">
   <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/launch-3.0/Codex-Copilot-3.0-The-Seat-Beside-You-1080p.mp4"><strong>▶ 观看 59 秒宣传片</strong></a><br>
   <sub>英文字幕 · 配乐 · 1080p MP4 · 41 MB</sub><br>

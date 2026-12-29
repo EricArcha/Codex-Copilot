@@ -11,15 +11,12 @@
 [![flow](https://img.shields.io/badge/flow-plan%20%E2%86%92%20build%20%E2%86%92%20review-2563eb?style=flat-square)](#how-it-works)
 [![简体中文](https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-2563eb?style=flat-square)](README.zh-CN.md)
 
+![You don’t have to fly solo. Earth at night fades into the Codex-Copilot 3.0 title.](https://raw.githubusercontent.com/EricArcha/Codex-Copilot/main/videos/launch-3.0/flight-preview.gif)
+
 ## Codex-Copilot 3.0 · The Seat Beside You
 
 Tell Codex what you want to build. Codex-Copilot helps plan the steps, keep an eye on your quota and check the result.
 
-<p align="center">
-  <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/launch-3.0/Codex-Copilot-3.0-The-Seat-Beside-You-1080p.mp4">
-    <img src="videos/launch-3.0/the-seat-beside-you-preview.gif" width="768" alt="Watch The Seat Beside You. Earth at night gives way to a travel map connecting London, Rome and Cairo.">
-  </a>
-</p>
 <p align="center">
   <a href="https://github.com/EricArcha/Codex-Copilot/raw/refs/heads/main/videos/launch-3.0/Codex-Copilot-3.0-The-Seat-Beside-You-1080p.mp4"><strong>▶ Watch the 59-second film</strong></a><br>
   <sub>English titles · Music · 1080p MP4 · 41 MB</sub><br>
