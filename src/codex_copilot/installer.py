@@ -3,11 +3,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
 import time
+import tomllib
 import uuid
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -81,6 +84,106 @@ def _parse_manifest(text: str) -> dict[str, Any]:
     if not valid:
         raise InstallError("Invalid installation manifest fields; preserve the state directory for recovery")
     return manifest
+
+
+# Only historical keys. These values never participate in installation policy.
+_LEGACY_WRITES = {
+    "agents.max_concurrent_threads_per_session": (3,),
+    "agents.default_subagent_model": ("gpt-5.6-luna", "gpt-6-luna"),
+    "agents.default_subagent_reasoning_effort": ("low", "high"),
+    "features.fast_mode": (False,),
+}
+
+
+def _read_local(folder, *parts):
+    """Read a bounded regular file, anchoring each component at its parent."""
+    with ExitStack() as stack:
+        parent = None
+        for directory in (folder, *parts[:-1]):
+            parent = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            stack.callback(os.close, parent)
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("unexpected file")
+            data = stream.read(1024 * 1024 + 1)
+            if len(data) > 1024 * 1024:
+                raise ValueError("oversized file")
+            return data.decode("utf-8")
+
+
+def _legacy_changes(current):
+    # 2.9–3.0.1 cleared the active list. Follow only our own numbered
+    # install.json backups, never a config backup or an arbitrary path.
+    for _ in range(8):
+        if current["config_path"] != str(codex_home() / "config.toml"):
+            raise ValueError("different configuration")
+        changes = current["config_changes"] + current.get("retired_config_changes", [])
+        if changes:
+            return changes
+        folder = Path(current["backup_dir"])
+        if folder.parent != state_dir() / "backups" or not re.fullmatch("[0-9a-f]{32}", folder.name):
+            raise ValueError("invalid transaction")
+        location = (state_dir(), "backups", folder.name)
+        recovery = json.loads(_read_local(*location, "recovery.json"))
+        previous = recovery[str(manifest_path())]
+        if previous is None:
+            return []
+        path = Path(previous)
+        if path.parent != folder or not re.fullmatch("[0-9]+", path.name):
+            raise ValueError("invalid backup")
+        current = _parse_manifest(_read_local(*location, path.name))
+    raise ValueError("history limit")
+
+
+def migration_notice(current):
+    """Advice only. Never display arbitrary strings from TOML or old manifests."""
+    if not current or os.name == "nt":
+        return None
+    try:
+        changes = _legacy_changes(current)
+        if not changes:
+            return None
+        try:
+            config = tomllib.loads(_read_local(codex_home(), "config.toml"))
+        except FileNotFoundError:
+            return None
+        hints = []
+        for key, writes in _LEGACY_WRITES.items():
+            records = [row for row in changes if row["path"] == key]
+            if len(records) != 1:
+                continue
+            item = records[0]
+            section, name = key.split(".")
+            table = config.get(section)
+            value = table.get(name) if isinstance(table, dict) else None
+            old, installed = item["previous_value"], item["installed_value"]
+            kind = type(writes[0])
+            if (type(value) is not kind or type(installed) is not kind
+                    or installed not in writes or value != installed):
+                continue
+            if item["previous_present"] != (old is not None):
+                continue
+            if not item["previous_present"]:
+                hint = "previously unset (remove this key to use the default)"
+            elif type(old) is not kind:
+                raise ValueError("unexpected old value")
+            elif old == installed:
+                continue
+            elif kind is str:
+                hint = "previously set to a different value"
+            else:
+                hint = f"previously {str(old).lower()}"
+            hints.append(f"  {key}: {hint}")
+        if hints:
+            return ("Some settings still match values written by older Codex-Copilot versions. "
+                    "Keep them or manually restore your preferences in config.toml. "
+                    "Copilot leaves this file unchanged.\n" + "\n".join(hints))
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, InstallError):
+        return ("Could not verify settings history. If you used Copilot before 2.9, "
+                "review your Codex preferences. Copilot leaves config.toml unchanged.")
+    return None
 
 
 def _protect_config(manifest, targets=()) -> None:
@@ -629,6 +732,8 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
     if setting_only:
         actions = [f"set implicit invocation: {implicit_invocation}"]
     warnings = [IMPLICIT_INVOCATION_NOTICE]
+    if current and current["version"] != VERSION and (notice := migration_notice(current)):
+        warnings.append(notice)
     warnings.extend(f"Preserved user-modified retired role: {item['target']}" for item in preserved)
     if current and "implicit_invocation" not in current:
         warnings.append(LEGACY_IMPLICIT_INVOCATION_NOTICE)

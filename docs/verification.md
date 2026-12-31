@@ -1,5 +1,14 @@
 # Verification evidence
 
+## 2027-01-01 — Missing upgrade advice
+
+In an isolated home the official 2.5.0 npm package set four global
+preferences. Upgrading to 3.0.1 left them in place without a reminder.
+The 3.0.1 manifest had an empty change list, but the transaction's
+recovery.json still identified the prior install.json. A 2.5.0 install
+also recorded entries when all four settings already matched. A later
+manual change from 3 to 6 must never be presented as needing reversal.
+
 ## 2026-12-31 — Cross-page UI review
 
 The user reported that individually approved pages presented an equivalent

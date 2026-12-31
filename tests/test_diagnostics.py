@@ -74,6 +74,118 @@ class InstallationDiagnosticsTests(unittest.TestCase):
         self.assertTrue(os.path.samestat(before, self.config.stat()))
         self.assertEqual(self.config.stat().st_mtime_ns, before.st_mtime_ns)
 
+    def legacy_install(self):
+        installer.install()
+        self.config.write_text('[agents]\nmax_concurrent_threads_per_session = 3\n'
+                               'default_subagent_model = "gpt-6-luna"\n'
+                               'default_subagent_reasoning_effort = "high"\n[features]\nfast_mode = false\n')
+        def entry(key, installed, previous=None):
+            return dict(path=key, installed_value=installed, previous_present=previous is not None,
+                        previous_value=previous)
+        manifest = installer.load_manifest()
+        manifest.update(version="2.5.0", config_changes=[
+            entry("agents.default_subagent_model", "gpt-6-luna", "private-model"),
+            entry("agents.default_subagent_reasoning_effort", "high", "high"),
+            entry("features.fast_mode", False, True)],
+            retired_config_changes=[entry("agents.max_concurrent_threads_per_session", 3)])
+        installer.manifest_path().write_text(json.dumps(manifest))
+        return manifest
+
+    def test_direct_and_bridged_advice_preserves_config(self):
+        old = self.legacy_install()
+        original = self.config.read_bytes()
+        before = self.config.stat()
+        direct = installer.install(dry_run=True)
+        notice = installer.migration_notice(old)
+        self.assertIn(notice, direct["warnings"])
+        self.assertIn("max_concurrent_threads_per_session: previously unset", notice)
+        self.assertIn("features.fast_mode: previously true", notice)
+        self.assertIn("default_subagent_model", notice)
+        self.assertNotIn("private-model", notice)
+        self.assertNotIn("reasoning_effort", notice)
+        with patch.object(installer, "VERSION", "3.0.1"):
+            installer.install()
+        self.assertEqual(installer.load_manifest()["config_changes"], [])
+        self.assertIn(notice, installer.install(dry_run=True)["warnings"])
+        self.assertIn(notice, installer.install()["warnings"])
+        self.assertNotIn(notice, installer.install(dry_run=True)["warnings"])
+        with patch.object(cli.shutil, "which", return_value=None):
+            plain = cli.doctor(skip_quota=True, show_migration=True)
+            structured = cli.doctor(skip_quota=True)
+        self.assertEqual(plain["installation_state"], "complete")
+        self.assertEqual(plain["ok"], structured["ok"])
+        self.assertIn(notice, plain["warnings"])
+        self.assertNotIn(notice, structured["warnings"])
+        self.assertEqual(structured["config_checks"], [])
+        installer.uninstall()
+        self.assertEqual(before.st_ino, self.config.stat().st_ino)
+        self.assertEqual(before.st_mtime_ns, self.config.stat().st_mtime_ns)
+        self.assertEqual(self.config.read_bytes(), original)
+
+    def test_later_edits_absence_equal_values_and_type_mismatch_are_silent(self):
+        old = self.legacy_install()
+        self.config.write_text('[agents]\nmax_concurrent_threads_per_session = 6\n'
+                               'default_subagent_reasoning_effort = "high"\n[features]\nfast_mode = 0\n')
+        self.assertIsNone(installer.migration_notice(old))
+        self.config.unlink()
+        self.assertIsNone(installer.migration_notice(old))
+        self.assertFalse(self.config.exists())
+
+    def test_contradictory_records_never_suggest_reverting_user_choices(self):
+        old = self.legacy_install()
+        entry = old["retired_config_changes"][0]
+        self.config.write_text("[agents]\nmax_concurrent_threads_per_session = 6\n")
+        entry["installed_value"] = 6
+        self.assertNotIn("max_concurrent_threads_per_session", installer.migration_notice(old) or "")
+        self.config.write_text("[agents]\nmax_concurrent_threads_per_session = 3\n")
+        entry.update(installed_value=3, previous_value=3)
+        self.assertNotIn("previously unset", installer.migration_notice(old) or "")
+        entry["previous_value"] = None
+        old["config_changes"].append(dict(entry, previous_present=True, previous_value=8))
+        self.assertNotIn("max_concurrent_threads_per_session", installer.migration_notice(old) or "")
+        self.config.write_text('[agents]\ndefault_subagent_model = "custom"\n'
+                               'default_subagent_reasoning_effort = "medium"\n[features]\nfast_mode = true\n')
+        for record, value in zip(old["config_changes"], ["custom", "medium", True]):
+            record.update(installed_value=value, previous_present=False, previous_value=None)
+        self.assertNotIn("previously unset", installer.migration_notice(old) or "")
+
+    def test_unverified_legacy_backups_give_only_general_guidance(self):
+        self.legacy_install()
+        with patch.object(installer, "VERSION", "3.0.1"):
+            installer.install()
+        current = installer.load_manifest()
+        folder = Path(current["backup_dir"])
+        record = folder / "recovery.json"
+        key = str(installer.manifest_path())
+        saved = record.read_bytes()
+        target = Path(json.loads(saved)[key])
+        def general():
+            notice = installer.migration_notice(current)
+            self.assertIn("Could not verify", notice)
+            self.assertNotIn("fast_mode", notice)
+            self.assertNotIn("private-model", notice)
+        record.unlink()
+        general()
+        record.write_text("{")
+        general()
+        record.write_text(json.dumps({key: str(target.parent / ".." / folder.name / target.name)}))
+        general()
+        record.write_bytes(saved)
+        data = target.read_bytes()
+        target.write_text(json.dumps(dict(json.loads(data), config_path="/other/config.toml")))
+        general()
+        target.write_text(json.dumps(current))
+        general()
+        target.unlink()
+        other = folder / "other"
+        other.write_bytes(data)
+        target.symlink_to(other)
+        general()
+        self.assertTrue(installer.install(dry_run=True)["needs_confirmation"])
+        target.unlink()
+        target.write_bytes(data)
+        self.assertIn("features.fast_mode", installer.migration_notice(current))
+
     def test_old_active_and_retired_keys_are_inert(self):
         for upgrade in (False, True):
             with self.subTest(upgrade=upgrade):

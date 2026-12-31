@@ -3,6 +3,12 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [3.0.2] - 2027-01-01
+
+- Restore missing upgrade guidance for settings left by pre-2.9 installs,
+  including upgrades through 3.0.1. Review it again with `codex-copilot doctor`.
+  No settings are written or restored.
+
 ## [3.0.1] - 2026-12-31
 
 - Compare equivalent actions across full screens, preserve justified differences

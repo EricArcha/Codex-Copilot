@@ -53,7 +53,12 @@ earlier versions of this file.
   is transactional. Failed upgrades roll back and keep recovery evidence.
 - Since 2.9.0, install, repair, upgrade and uninstall never create, back up,
   change or restore Codex `config.toml`. Earlier settings stay as they are.
-  Keep them or change them in Codex. Old configuration history is ignored.
+  Keep them or change them in Codex. On macOS, 3.0.2 uses history only for
+  advice during version changes and in plain-text doctor. It compares the
+  four legacy preferences to recorded writes, including retired entries.
+  With empty lists it checks up to eight manifests via local transaction
+  links. It never opens backed-up TOML. Missing or invalid backup links
+  produce general guidance. Fresh installs need no migration.
   Doctor checks TOML syntax separately from installation integrity.
   Its `config_checks` array stays empty for compatibility.
 - Unknown files are protected. Modified installed files are kept with a

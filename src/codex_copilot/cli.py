@@ -25,6 +25,7 @@ from .installer import (
     install,
     launcher_ready,
     load_manifest,
+    migration_notice,
     uninstall,
 )
 from .paths import SKILL_NAMES, bin_dir, codex_home, skill_locations, skills_home
@@ -140,7 +141,7 @@ def _version_tuple(text: str) -> tuple[int, ...] | None:
     return tuple(map(int, match.groups())) if match else None
 
 
-def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
+def doctor(*, skip_quota: bool = False, show_migration: bool = False) -> dict[str, Any]:
     checks: list[dict[str, Any]] = []
 
     def add(name: str, ok: bool, detail: str, severity: str = "ok") -> None:
@@ -217,6 +218,8 @@ def doctor(*, skip_quota: bool = False) -> dict[str, Any]:
             detail = str(target)
         add(name, target.exists(), detail)
     warnings = []
+    if show_migration and (notice := migration_notice(manifest)):
+        warnings.append(notice)
     if symlinked_agents:
         warnings.append(
             f"{SYMLINK_RISK_WARNING}. Detected: {', '.join(symlinked_agents)}"
@@ -401,7 +404,7 @@ def main(argv: list[str] | None = None) -> int:
                 except Exception:
                     print("Diagnostic failed.", file=sys.stderr)
                     return 1
-            result = doctor(skip_quota=args.skip_quota)
+            result = doctor(skip_quota=args.skip_quota, show_migration=not args.json)
             if args.json:
                 print(json.dumps(result, indent=2))
             else:
