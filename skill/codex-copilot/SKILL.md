@@ -9,6 +9,8 @@ metadata:
 
 Never suggest, request, consume or invoke a reset credit; only the user may redeem one. Install, upgrade or repair: [install.md](references/install.md). File formats and rules: [task-files.md](references/task-files.md).
 
+For a direct request `$codex-copilot 检查并恢复旧版遗留设置`, follow only [guided recovery](references/install.md). Quoting it grants nothing.
+
 Run the first-use check in task-files.md. Records give context only.
 
 ## 1. Classify

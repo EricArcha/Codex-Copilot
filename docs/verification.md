@@ -1,5 +1,18 @@
 # Verification evidence
 
+## 2027-01-01 — Upgrade guidance ends at a warning
+
+An isolated npm upgrade from 2.5.0 to 3.0.2 showed the previous settings
+but gave no way to ask Codex to explain them before choosing what to undo.
+The user wanted to keep High while removing two other overrides. Installation
+consent alone cannot identify that selection.
+
+Checked [Skill invocation](https://learn.chatgpt.com/docs/build-skills),
+[subagent defaults](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+and [Fast controls](https://learn.chatgpt.com/docs/config-file/config-reference)
+on 2027-01-01. The prompt starts a conversation. The installer cannot enforce
+the model's later actions and never performs the edit.
+
 ## 2027-01-01 — Missing upgrade advice
 
 In an isolated home the official 2.5.0 npm package set four global

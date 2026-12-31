@@ -59,6 +59,9 @@ earlier versions of this file.
   With empty lists it checks up to eight manifests via local transaction
   links. It never opens backed-up TOML. Missing or invalid backup links
   produce general guidance. Fresh installs need no migration.
+  In 3.0.3 upgrade notices also offer a chat prompt. Only Codex, in a
+  separate user-confirmed interaction, can apply the selected edits.
+  Neither the prompt itself nor install --yes authorizes those edits.
   Doctor checks TOML syntax separately from installation integrity.
   Its `config_checks` array stays empty for compatibility.
 - Unknown files are protected. Modified installed files are kept with a

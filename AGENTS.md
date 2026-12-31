@@ -59,6 +59,10 @@ Only explicit npm authorization permits pushing a release tag.
 
 ## Verification
 
+Checked 2027-01-01: [explicit Skill invocation](https://learn.chatgpt.com/docs/build-skills),
+[subagent settings](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+and [configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference).
+
 Checked 2026-12-28: [Skill resources](https://learn.chatgpt.com/docs/build-skills)
 and [custom subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents).
 

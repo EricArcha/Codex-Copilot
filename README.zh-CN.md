@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-3.0.2-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-3.0.3-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -143,6 +143,14 @@ Copilot 会对照你的原始要求检查计划和实际成果。例如，要求
 
 ## 升级与卸载
 
+如果升级时提示旧版遗留设置，安装后可在新的 Codex 对话中发送这句话。
+
+```text
+$codex-copilot 检查并恢复旧版遗留设置
+```
+
+Codex 会先检查并解释每项影响。你可以全部保留，或逐项确认要恢复的设置和目标值。只有单独确认后，Codex 才会修改所选项并验证结果。
+
 **用过 2.9 之前的 Copilot？** 即使已升级到 3.0.1，也可以在 macOS 上查看安装预览，或升级后运行 `codex-copilot doctor`。旧版可能调整过并发上限、默认子代理模型、推理强度和快速模式。新版保留 `config.toml` 原样。
 
 符合偏好的设置可以保留。想撤销某项改动时，可手动改回原值。只有标为 “previously unset”（原先未设置）的项，才建议通过删除该项恢复 Codex 默认行为。提示会隐藏原有字符串。历史记录不完整时，请先核对自己的记录。
@@ -163,6 +171,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
+| 2027-01-01 | **3.0.3** | 升级提醒提供恢复指令，由 Codex 先解释、等确认，再按选择恢复并验证。 |
 | 2027-01-01 | **3.0.2** | 升级和文本诊断时提醒旧版遗留设置，覆盖已升级到 3.0.1 的用户。 |
 | 2026-12-31 | **3.0.1** | 跨页对照同类操作的视觉与反馈，工程审查追踪实际回调和受影响页面。 |
 | 2026-12-28 | **3.0.0** | 开发写手使用独立上下文、明确选模并自行验证。升级前先结束在途派单。 |

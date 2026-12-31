@@ -734,6 +734,8 @@ def install(*, mode: str = "copy", dry_run: bool = False, expected_plan_token: s
     warnings = [IMPLICIT_INVOCATION_NOTICE]
     if current and current["version"] != VERSION and (notice := migration_notice(current)):
         warnings.append(notice)
+        warnings.append("After upgrading, paste this into a new Codex chat. Review options first. "
+                        "Changes require separate confirmation.\n$codex-copilot 检查并恢复旧版遗留设置")
     warnings.extend(f"Preserved user-modified retired role: {item['target']}" for item in preserved)
     if current and "implicit_invocation" not in current:
         warnings.append(LEGACY_IMPLICIT_INVOCATION_NOTICE)

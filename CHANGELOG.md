@@ -3,6 +3,12 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [3.0.3] - 2027-01-01
+
+- Add a copyable Codex prompt to legacy upgrade notices. Codex explains
+  the options and waits for a separate choice before any manual edit.
+  The installer continues to leave global settings untouched.
+
 ## [3.0.2] - 2027-01-01
 
 - Restore missing upgrade guidance for settings left by pre-2.9 installs,

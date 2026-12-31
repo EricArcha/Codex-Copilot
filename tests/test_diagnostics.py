@@ -91,6 +91,25 @@ class InstallationDiagnosticsTests(unittest.TestCase):
         installer.manifest_path().write_text(json.dumps(manifest))
         return manifest
 
+    def test_recovery_prompt_only_with_upgrade_notice(self):
+        prompt = "$codex-copilot 检查并恢复旧版遗留设置"
+        def prompts():
+            warnings = installer.install(dry_run=True)["warnings"]
+            return [line for warning in warnings for line in warning.splitlines() if line == prompt]
+        self.assertEqual(prompts(), [])
+        self.legacy_install()
+        original = self.config.read_bytes()
+        self.assertEqual(prompts(), [prompt])
+        installer.install()
+        self.assertEqual(prompts(), [])
+        self.assertEqual(original, self.config.read_bytes())
+        skill = installer.skills_home() / "codex-copilot"
+        self.assertIn(prompt, (skill / "SKILL.md").read_text())
+        guide = (skill / "references/install.md").read_text().split("## Install")[0]
+        inspect, consent, edit, verify = [guide.index(step) for step in (
+            "doctor --skip-quota", "Wait for explicit confirmation", "Edit only confirmed", "Recheck doctor")]
+        self.assertTrue(inspect < consent < edit < verify)
+
     def test_direct_and_bridged_advice_preserves_config(self):
         old = self.legacy_install()
         original = self.config.read_bytes()

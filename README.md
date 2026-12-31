@@ -3,7 +3,7 @@
 **Plan · build · review, without burning your allowance.** A small Skill for Codex Desktop that hands the tedious parts to cheap child agents and keeps the thinking with you.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![version](https://img.shields.io/badge/version-3.0.2-blue?style=flat-square)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-3.0.3-blue?style=flat-square)](CHANGELOG.md)
 [![python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![dependencies](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -156,6 +156,14 @@ Without a design checkpoint, the main agent checks the affected UI in the render
 
 ## Upgrade and uninstall
 
+If the upgrade flags legacy settings, paste this into a fresh Codex chat after installation.
+
+```text
+$codex-copilot 检查并恢复旧版遗留设置
+```
+
+Codex checks the evidence and explains the impact first. Choose which settings to restore or keep them all. Only a separate confirmation of the keys and values permits Codex to edit them and verify the result.
+
 **Used Copilot before 2.9?** Even if you already upgraded to 3.0.1, check the installation preview or run `codex-copilot doctor` on macOS. Older versions could set the concurrency limit, default subagent model, reasoning effort and fast mode. Copilot leaves `config.toml` untouched.
 
 Keep the settings you want. To undo a change, restore the previous value manually or remove only a key marked “previously unset” to use the Codex default. The notice omits private strings. If history is incomplete, check your own records before editing.
@@ -176,6 +184,7 @@ codex-copilot uninstall
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2027-01-01 | **3.0.3** | Guide legacy settings recovery in Codex after separate user confirmation. |
 | 2027-01-01 | **3.0.2** | Flag legacy settings during upgrades and in plain-text diagnostics, including after 3.0.1. |
 | 2026-12-31 | **3.0.1** | Compare equivalent actions across screens and trace their callbacks in UI reviews. |
 | 2026-12-28 | **3.0.0** | Isolated workers with explicit model selection and focused verification. Finish active assignments before upgrading. |
