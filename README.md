@@ -36,13 +36,34 @@ Tell Codex what you want to build. Codex-Copilot helps plan the steps, keep an e
 After 2.1.1, development will focus exclusively on macOS. Windows and Linux
 adaptation is paused. See the [compatibility policy](docs/compatibility.md).
 
-One line. Needs Node.js 18+ (for `npx`), Python 3.11+, and a Codex CLI signed in with your ChatGPT account.
+You'll need Python 3.11+ and a Codex CLI signed in with your ChatGPT account. With Node.js 18+ installed, choose one of the following commands.
+
+**npm — latest release**
 
 ```bash
 npx codex-copilot@latest install
 ```
 
-It shows the plan and asks before changing anything. The files are copied out of the npm cache, so nothing depends on it afterwards. Without Node.js, install from a checkout instead: `git clone https://github.com/EricArcha/Codex-Copilot.git && python3 Codex-Copilot/bin/codex-copilot.py install` (on Windows, `py -3` instead of `python3`).
+**GitHub — `main` branch**
+
+Use this to get changes on `main` before they reach npm. Both commands may install the same version.
+
+```bash
+npx EricArcha/Codex-Copilot install
+```
+
+<details>
+<summary>No Node.js? Install with Git</summary>
+
+Run this in a directory that doesn't already contain a `Codex-Copilot` folder. On Windows, replace `python3` with `py -3`.
+
+```bash
+git clone --depth 1 --branch main https://github.com/EricArcha/Codex-Copilot.git && python3 Codex-Copilot/bin/codex-copilot.py install
+```
+
+</details>
+
+The installer shows the plan and asks for confirmation before copying files. The installed copy works independently of the npm cache or checkout.
 
 Then check it, and open a fresh chat in Desktop so the Skills reload:
 

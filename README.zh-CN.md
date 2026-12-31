@@ -34,13 +34,34 @@
 
 **平台支持**　2.1.1 支持 macOS、Windows 和 Linux。后续版本仅面向 macOS 开发，暂停 Windows 和 Linux 的适配工作。详见[兼容性说明](docs/compatibility.md)。
 
-一行命令。需要 Node.js 18+（用来跑 `npx`）、Python 3.11+，以及已用 ChatGPT 账号登录的 Codex CLI。
+需要 Python 3.11+ 和已用 ChatGPT 账号登录的 Codex CLI。已安装 Node.js 18+ 的用户可任选以下一条命令。
+
+**npm 最新发布版**
 
 ```bash
 npx codex-copilot@latest install
 ```
 
-它会先列出安装计划，等你确认才动手。文件会从 npm 缓存复制出来，之后不再依赖缓存。没有 Node.js 时改用源码安装：`git clone https://github.com/EricArcha/Codex-Copilot.git && python3 Codex-Copilot/bin/codex-copilot.py install`（Windows 上把 `python3` 换成 `py -3`）。
+**GitHub `main` 分支**
+
+想提前使用已合入 `main`、尚未发布到 npm 的更新，可直接从 GitHub 安装。两种方式也可能装到同一版本。
+
+```bash
+npx EricArcha/Codex-Copilot install
+```
+
+<details>
+<summary>没有 Node.js？用 Git 安装</summary>
+
+在没有 `Codex-Copilot` 子目录的位置运行以下命令。Windows 上把 `python3` 换成 `py -3`。
+
+```bash
+git clone --depth 1 --branch main https://github.com/EricArcha/Codex-Copilot.git && python3 Codex-Copilot/bin/codex-copilot.py install
+```
+
+</details>
+
+安装器会先展示计划，等你确认后再复制文件。安装完成后不再依赖 npm 缓存或克隆目录。
 
 装完检查一下，然后新开一个对话，Desktop 才会重新加载 Skill：
 
