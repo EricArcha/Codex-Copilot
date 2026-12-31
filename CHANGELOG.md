@@ -3,6 +3,12 @@
 Changes on `main` are grouped by date, newest first. The commit identifies the
 exact source snapshot. Each product delivery records its version.
 
+## [3.0.1] - 2026-12-31
+
+- Compare equivalent actions across full screens, preserve justified differences
+  and distinguish captured states from tested flows. Trace UI callbacks and
+  affected screens in engineering review. Review triggers and budgets are unchanged.
+
 ## [3.0.0] - 2026-12-28
 
 - Replace `copilot_terra_worker` with `copilot_worker`. Finish active

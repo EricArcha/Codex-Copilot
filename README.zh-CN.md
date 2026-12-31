@@ -3,7 +3,7 @@
 **先规划，再实现，按风险独立审查。** 一个给 Codex Desktop 用的小 Skill：把琐碎的活交给便宜的子代理，思考留给你。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![版本](https://img.shields.io/badge/version-3.0.0-blue?style=flat-square)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-3.0.1-blue?style=flat-square)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![零依赖](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -138,6 +138,7 @@ codex-copilot uninstall
 
 | 日期 | 版本 | 变化 |
 | --- | --- | --- |
+| 2026-12-31 | **3.0.1** | 跨页对照同类操作的视觉与反馈，工程审查追踪实际回调和受影响页面。 |
 | 2026-12-28 | **3.0.0** | 开发写手使用独立上下文、明确选模并自行验证。升级前先结束在途派单。 |
 | 2026-12-28 | **2.9.0** | 安装、升级和卸载不再写入 Codex 全局配置，现有设置保持原样。 |
 | 2026-12-28 | **2.8.1** | 由用户决定 Codex 子代理并发上限。安装、升级和卸载均保留当前设置，任务调用预算不变。 |

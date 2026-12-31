@@ -725,6 +725,27 @@ task.write_handoff = changed
         self.assertIn("taste is not a defect", design.casefold())
         self.assertIn("evidence mode", records)
 
+    def test_installed_cross_page_review(self):
+        installer.install()
+        base = self.helper.parents[1]
+        main = (base / "SKILL.md").read_text(encoding="utf-8")
+        design = (base / "references/design-review.md").read_text(encoding="utf-8")
+        visual, experience = design.split("- Visual:", 1)[1].split("- Experience:", 1)
+        for section, terms in (
+            (main, ("shared components", "bound callbacks", "other affected screens",
+                    "matching actions across affected screens")),
+            (visual, ("approved designs", "full screens", "equivalent controls",
+                      "size, weight, color, spacing, wrapping", "state feedback")),
+            (experience, ("entry through action, feedback and return", "error recovery")),
+            (design, ("same frozen candidate", "intended priority", "locales", "themes",
+                      "narrow windows", "accessibility text sizes",
+                      "system controls", "intentional layout differences",
+                      "captured states", "untested interactions", "impair use")),
+        ):
+            for term in terms:
+                with self.subTest(term=term):
+                    self.assertIn(term, section)
+
     def test_planning_summary_keeps_checks_in_files_and_fallback_in_chat(self):
         installer.install()
         base = self.helper.parents[1]

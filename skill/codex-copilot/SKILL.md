@@ -64,7 +64,7 @@ For new writers use `worker_policy` from live status after §2. Without it pause
 
 Send only the goal, relevant original requirements or spec excerpts, boundaries, constraints and focused checks. Initial delegation text may be shared. Keep logs local. Check the worker's diff, results, evidence locations and gaps. Main owns shared and full tests. Batch related work subject to §3.
 
-Give reviewers the candidate hash, original requirements, approved changes, references, spec and decision log. Require separate goal and engineering conclusions with evidence or gaps in one review.
+Give reviewers the candidate hash, original requirements, approved changes, references, spec and decision log. Require separate goal and engineering conclusions with evidence or gaps in one review. For UI engineering, ask reviewers to trace actions through shared components to bound callbacks and verify effects on other affected screens.
 
 Compare `git status --porcelain` before and after every read-only child. Stop and report changes. This misses edits within modified files and cannot prove sandbox enforcement. Also compare review trees.
 
@@ -90,7 +90,7 @@ At each step, resume or scope change, compare observed user behavior with the re
 
 Before marking ACCEPTED, signing off or handing off, check the whole authorized user path and callers. Reassess §1, recheck all six reasons at L1 and reconcile Review, budget, steps and evidence. Passing steps cannot replace required independent review of the final candidate. Require both goal and engineering to pass. Report partial results, integration, formal acceptance and optional field observations separately. Assign required gaps and keep open. For cross-module decisions, blocked checks or recurring patches, main may take over after the writer stops. Verify the handoff, log why and preserve §5 history and reviewers.
 
-Without a design checkpoint, main checks the rendered UI changes and affected interactions against requirements and references. For small edits check only the affected area. Reuse valid evidence. Use authorized safe test environments and synthetic or redacted data only. Never change live data. Report gaps, never assume approval.
+Without a design checkpoint, main checks the rendered UI changes and affected interactions against requirements and references. Compare matching actions across affected screens. For small edits check only affected areas. Reuse valid evidence. Use authorized safe test environments and synthetic or redacted data only. Never change live data. Report gaps, never assume approval.
 
 For independent review freeze via `tools/snapshot.py` per task-files.md. Give reviewer hash and command to recompute at review start and end. Withhold verdict on failure or drift. Log verdict in plan.md. P0/P1 block acceptance. Record P2 only. For each blocker have the reviewer state the required behavior, reproduction, key adjacent case and normal control. Distinguish observed failures from hypotheses. Group fixes by confirmed cause within budget, retain each finding, test the group and have the original reviewer close each item.
 

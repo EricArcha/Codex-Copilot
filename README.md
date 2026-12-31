@@ -3,7 +3,7 @@
 **Plan · build · review, without burning your allowance.** A small Skill for Codex Desktop that hands the tedious parts to cheap child agents and keeps the thinking with you.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EricArcha/Codex-Copilot/tests.yml?branch=main&style=flat-square&label=CI)](https://github.com/EricArcha/Codex-Copilot/actions)
-[![version](https://img.shields.io/badge/version-3.0.0-blue?style=flat-square)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-3.0.1-blue?style=flat-square)](CHANGELOG.md)
 [![python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![Codex Desktop](https://img.shields.io/badge/Codex-Desktop-412991?style=flat-square)](https://openai.com/codex/)
 [![dependencies](https://img.shields.io/badge/dependencies-0-3fb950?style=flat-square)](pyproject.toml)
@@ -151,6 +151,7 @@ codex-copilot uninstall
 
 | Date | Version | What changed |
 | --- | --- | --- |
+| 2026-12-31 | **3.0.1** | Compare equivalent actions across screens and trace their callbacks in UI reviews. |
 | 2026-12-28 | **3.0.0** | Isolated workers with explicit model selection and focused verification. Finish active assignments before upgrading. |
 | 2026-12-28 | **2.9.0** | Install, upgrade and uninstall leave global Codex settings untouched. |
 | 2026-12-28 | **2.8.1** | Leave Codex subagent concurrency to the user across install, upgrade and uninstall. Task call budgets stay unchanged. |

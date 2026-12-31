@@ -1,5 +1,35 @@
 # Verification evidence
 
+## 2026-12-31 — Cross-page UI review
+
+The user reported that individually approved pages presented an equivalent
+primary action as either a button or plain text. Typography, color, spacing,
+wrapping and feedback lacked comparison across screens. The original reviews
+were unavailable for attribution. In 3.0.0 a reviewer could sample pages in
+isolation, check feedback separately from return and recovery, and inspect
+a shared control without tracing the callback used by each screen.
+
+Checked [Skill references](https://learn.chatgpt.com/docs/build-skills) and
+[subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+on 2026-12-31. Keep the existing review and follow-up paths.
+
+Synthetic browser exercise with three editors sharing a save control. Compare
+a Chinese label at 440 px in light mode and English and French labels at
+320 px in dark mode with text enlarged from 16 to 26 px. In each editor,
+save normally and after a simulated offline failure, return and reopen from
+another editor. Use A as the design reference.
+
+- Flag B's primary action styled as plain text and its clipped French label
+  (48 px of content in 27 px). The still shows “Saved”. Reopening showed
+  the old value in all six B runs. Its callback wrote only to a draft.
+  Each failed attempt also discarded input before retry.
+- Preserve C's intentional full-width action, native checkbox appearance
+  across themes and readable two-line labels. A and C retained edits and
+  showed the new value after return in all twelve runs.
+
+These are checks against seeded cases, not a measured reviewer detection
+rate or native device coverage. Installed tests check the instructions only.
+
 ## 2026-12-28 — Isolated worker preflight
 
 In a recent development task the first Terra assignment returned without

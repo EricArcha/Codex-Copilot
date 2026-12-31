@@ -1,6 +1,6 @@
 {
   "name": "codex-copilot",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Quota-aware Codex development orchestration: plan, delegate and review by risk",
   "license": "MIT",
   "repository": {
